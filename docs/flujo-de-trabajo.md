@@ -42,7 +42,8 @@ Así no hay dos lugares diciendo cosas distintas.
    git push -u origin feat/12-devoluciones
    gh pr create --fill
    ```
-   En la descripción escribir `Cierra #12` para que el issue se cierre solo al mezclar.
+   En la descripción escribir `Closes #12` para que el issue se cierre solo al mezclar.
+   Tiene que ser en inglés (`Closes`, `Fixes` o `Resolves`): GitHub no reconoce "Cierra" y el issue queda abierto.
 5. **Otro integrante** revisa y aprueba. Nadie mezcla su propio PR sin revisión.
 6. Mezclar con **Squash and merge** y borrar la rama.
 
@@ -53,3 +54,17 @@ Nunca se hace push directo a `main` (el plan gratis no permite bloquearlo en rep
 1. Crear issue con la plantilla **Reto o pedido de ILUX**.
 2. Dejarlo en **Backlog** con `decisión pendiente` hasta tener claro el alcance.
 3. Cuando esté claro: dividir en issues pequeños (tamaño S o M), ponerles milestone y prioridad.
+
+## 5. Épicas y sub-issues (desde el roadmap V1)
+
+| Nivel | Qué es | Ejemplo |
+|---|---|---|
+| **Épica** | Issue padre con etiqueta `épica`; una por fase del roadmap | "Épica 2 · Módulo 1: Solicitudes" |
+| **Feature** | Sub-issue de la épica; tamaño S o M; un issue = una rama = un PR | "[§6.2] Buscador dinámico de materiales" |
+| **Paso** | Checklist dentro del issue (criterios de aceptación) | "- [ ] Busca desde 2 letras" |
+
+- El título lleva la sección del documento de requerimientos (`[§7.4]`) o la decisión (`[D11]`): así se encuentra en segundos cuando ILUX pregunta por un punto.
+- Backend y frontend van en el mismo issue (corte vertical). Si pasa de tamaño M, se divide en dos sub-issues de la misma épica ("API" y "pantalla").
+- **Terminado** = pruebas nuevas y CI en verde, permisos por perfil revisados, cambios de datos en la bitácora, funciona sin conexión (si aplica) y revisión de otro integrante.
+- Un bug encontrado en el camino = issue aparte con la plantilla Bug, colgado de la épica donde apareció.
+- Requerimientos: `docs/requerimientos-v1.md`. Decisiones con ILUX: `docs/decisiones.md`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.
