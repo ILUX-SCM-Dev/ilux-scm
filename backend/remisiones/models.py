@@ -39,6 +39,9 @@ class Consecutivo(models.Model):
 
     ultimo = models.PositiveIntegerField(default=0)
 
+    def __str__(self):
+        return f"Último número: {self.ultimo}"
+
     @classmethod
     def siguiente(cls):
         fila, _ = cls.objects.select_for_update().get_or_create(pk=1)
@@ -61,9 +64,7 @@ class Remision(models.Model):
     entregada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_entregadas"
     )
-    recibida_por = models.ForeignKey(
-        Empleado, on_delete=models.PROTECT, related_name="remisiones_recibidas"
-    )
+    recibida_por = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="remisiones_recibidas")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.BORRADOR)
     observaciones = models.TextField(blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
@@ -73,7 +74,10 @@ class Remision(models.Model):
     motivo_anulacion = models.TextField(blank=True)
     anulada_en = models.DateTimeField(null=True, blank=True)
     anulada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
         related_name="remisiones_anuladas",
     )
 
@@ -83,20 +87,18 @@ class Remision(models.Model):
     def __str__(self):
         return f"Remisión {self.numero_formato or 'borrador'} - {self.proyecto}"
 
-    @property
-    def numero_formato(self):
-        return f"{self.numero:06d}" if self.numero else None
-
     def save(self, *args, **kwargs):
         if not self._state.adding:
             anterior = Remision.objects.filter(pk=self.pk).values_list("estado", flat=True).first()
             if anterior == self.Estado.ANULADA:
                 raise ValidationError("Una remisión anulada no se puede modificar.")
             if anterior == self.Estado.FIRMADA and self.estado != self.Estado.ANULADA:
-                raise ValidationError(
-                    "Una remisión firmada no se puede modificar: anúlala y crea una nueva."
-                )
+                raise ValidationError("Una remisión firmada no se puede modificar: anúlala y crea una nueva.")
         super().save(*args, **kwargs)
+
+    @property
+    def numero_formato(self):
+        return f"{self.numero:06d}" if self.numero else None
 
     @transaction.atomic
     def firmar(self, archivo_firma, nombre, cedula, ip=None):
@@ -106,9 +108,7 @@ class Remision(models.Model):
             raise ValidationError("La remisión no tiene ítems.")
         if not (nombre or "").strip() or not (cedula or "").strip():
             raise ValidationError("La firma requiere nombre y cédula de quien recibe.")
-        Firma.objects.create(
-            remision=self, imagen=archivo_firma, nombre=nombre.strip(), cedula=cedula.strip(), ip=ip
-        )
+        Firma.objects.create(remision=self, imagen=archivo_firma, nombre=nombre.strip(), cedula=cedula.strip(), ip=ip)
         self.numero = Consecutivo.siguiente()
         self.estado = self.Estado.FIRMADA
         self.firmada_en = timezone.now()
@@ -142,6 +142,17 @@ class ItemRemision(models.Model):
             models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="cantidad_positiva"),
         ]
 
+    def __str__(self):
+        return f"{self.cantidad} {self.material.unidad} - {self.material.nombre}"
+
+    def save(self, *args, **kwargs):
+        self.clean()
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        self._validar_borrador()
+        return super().delete(*args, **kwargs)
+
     def _validar_borrador(self):
         if self.remision.estado != Remision.Estado.BORRADOR:
             raise ValidationError("Solo se pueden modificar ítems de una remisión en borrador.")
@@ -153,20 +164,8 @@ class ItemRemision(models.Model):
             raise ValidationError("La cantidad debe ser mayor que cero.")
         if not self.material.admite_decimales and cantidad != cantidad.to_integral_value():
             raise ValidationError(
-                f"'{self.material.nombre}' se maneja en {self.material.unidad}: "
-                "la cantidad debe ser un número entero."
+                f"'{self.material.nombre}' se maneja en {self.material.unidad}: la cantidad debe ser un número entero."
             )
-
-    def save(self, *args, **kwargs):
-        self.clean()
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        self._validar_borrador()
-        return super().delete(*args, **kwargs)
-
-    def __str__(self):
-        return f"{self.cantidad} {self.material.unidad} - {self.material.nombre}"
 
 
 class Firma(models.Model):
@@ -176,6 +175,9 @@ class Firma(models.Model):
     cedula = models.CharField(max_length=20)
     firmada_en = models.DateTimeField(auto_now_add=True)
     ip = models.GenericIPAddressField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Firma de {self.nombre} ({self.remision})"
 
 
 class Devolucion(models.Model):
@@ -190,3 +192,6 @@ class Devolucion(models.Model):
 
     class Meta:
         ordering = ["-devuelta_en"]
+
+    def __str__(self):
+        return f"Devolución de {self.item}"

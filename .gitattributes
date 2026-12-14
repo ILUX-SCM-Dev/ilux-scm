@@ -1,0 +1,13 @@
+# Finales de línea iguales en Windows y Linux: Prettier y ruff esperan LF (issue #64)
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Binarios: git no los toca
+*.png binary
+*.ico binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.xls binary
+*.xlsx binary
+*.pdf binary

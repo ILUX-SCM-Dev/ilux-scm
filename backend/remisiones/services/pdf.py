@@ -3,6 +3,7 @@
 Solo cambia la presentación: los datos, el QR de verificación y la firma son los mismos de siempre.
 Si las fuentes no se pueden cargar, usa Helvetica y el documento se genera igual.
 """
+
 from io import BytesIO
 from pathlib import Path
 
@@ -17,7 +18,17 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import BaseDocTemplate, Frame, Image, KeepTogether, PageTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    BaseDocTemplate,
+    Frame,
+    Image,
+    KeepTogether,
+    PageTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 LOGO = ASSETS / "logo-ilux.png"
@@ -25,7 +36,7 @@ LOGO = ASSETS / "logo-ilux.png"
 # Paleta de ILUX (la misma de la aplicación)
 AMBAR = colors.HexColor("#F3B600")
 TINTA = colors.HexColor("#1C1B1B")
-TINTA_3 = colors.HexColor("#66645F")   # texto secundario (5,3:1 sobre blanco)
+TINTA_3 = colors.HexColor("#66645F")  # texto secundario (5,3:1 sobre blanco)
 LINEA = colors.HexColor("#DDDCD7")
 FONDO = colors.HexColor("#F3F3F0")
 OK, OK_FONDO = colors.HexColor("#176B42"), colors.HexColor("#E2F3E9")
@@ -37,11 +48,15 @@ def _registrar_fuentes():
     """Barlow (texto) y Barlow Semi Condensed (títulos y cifras). Devuelve los nombres a usar."""
     try:
         for nombre, archivo in (
-            ("Barlow", "Barlow-Regular.ttf"), ("Barlow-SemiBold", "Barlow-SemiBold.ttf"),
-            ("Barlow-Bold", "Barlow-Bold.ttf"), ("BarlowSC-Bold", "BarlowSemiCondensed-Bold.ttf"),
+            ("Barlow", "Barlow-Regular.ttf"),
+            ("Barlow-SemiBold", "Barlow-SemiBold.ttf"),
+            ("Barlow-Bold", "Barlow-Bold.ttf"),
+            ("BarlowSC-Bold", "BarlowSemiCondensed-Bold.ttf"),
         ):
             pdfmetrics.registerFont(TTFont(nombre, str(ASSETS / "fonts" / archivo)))
-        pdfmetrics.registerFontFamily("Barlow", normal="Barlow", bold="Barlow-Bold", italic="Barlow", boldItalic="Barlow-Bold")
+        pdfmetrics.registerFontFamily(
+            "Barlow", normal="Barlow", bold="Barlow-Bold", italic="Barlow", boldItalic="Barlow-Bold"
+        )
         return {"txt": "Barlow", "semi": "Barlow-SemiBold", "neg": "Barlow-Bold", "tit": "BarlowSC-Bold"}
     except Exception:  # noqa: BLE001 - sin fuentes, el PDF sigue funcionando con Helvetica
         return {"txt": "Helvetica", "semi": "Helvetica-Bold", "neg": "Helvetica-Bold", "tit": "Helvetica-Bold"}
@@ -91,6 +106,7 @@ def _escape(t):
 
 def _decorar(estado):
     """Encabezado (logo + banda ámbar como en ilux.com.co), pie y marca de agua."""
+
     def dibujar(canvas, doc):
         canvas.saveState()
         ancho, alto = LETTER
@@ -123,7 +139,11 @@ def _decorar(estado):
         if estado in ("ANULADA", "BORRADOR"):
             canvas.translate(ancho / 2, alto / 2)
             canvas.rotate(35)
-            canvas.setFillColor(colors.Color(0.63, 0.11, 0.07, alpha=0.12) if estado == "ANULADA" else colors.Color(0.4, 0.39, 0.37, alpha=0.13))
+            canvas.setFillColor(
+                colors.Color(0.63, 0.11, 0.07, alpha=0.12)
+                if estado == "ANULADA"
+                else colors.Color(0.4, 0.39, 0.37, alpha=0.13)
+            )
             canvas.setFont(F["neg"], 96)
             canvas.drawCentredString(0, 0, "ANULADA" if estado == "ANULADA" else "BORRADOR")
         canvas.restoreState()
@@ -148,25 +168,50 @@ def _chip_estado(estado):
     }[estado]
     p = Paragraph(texto, _estilo("chip" + estado, fontName=F["neg"], fontSize=10, leading=12, textColor=fg))
     chip = Table([[p]], colWidths=[pdfmetrics.stringWidth(texto, F["neg"], 10) + 20], hAlign="RIGHT")
-    chip.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), bg), ("ROUNDEDCORNERS", [4, 4, 4, 4]),
-        ("LEFTPADDING", (0, 0), (-1, -1), 9), ("RIGHTPADDING", (0, 0), (-1, -1), 9),
-        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-    ]))
+    chip.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), bg),
+                ("ROUNDEDCORNERS", [4, 4, 4, 4]),
+                ("LEFTPADDING", (0, 0), (-1, -1), 9),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 9),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
     return chip
 
 
 def generar_pdf(remision, url_verificacion):
     buf = BytesIO()
     doc = BaseDocTemplate(
-        buf, pagesize=LETTER, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=34 * mm, bottomMargin=20 * mm,
-        title=f"Remisión {remision.numero_formato or 'borrador'}", author="ILUX Ingeniería S.A.S.",
+        buf,
+        pagesize=LETTER,
+        leftMargin=18 * mm,
+        rightMargin=18 * mm,
+        topMargin=34 * mm,
+        bottomMargin=20 * mm,
+        title=f"Remisión {remision.numero_formato or 'borrador'}",
+        author="ILUX Ingeniería S.A.S.",
     )
     ancho = LETTER[0] - 36 * mm
     # Marco sin relleno interno: así el texto, las tablas, el logo y el pie quedan alineados al mismo margen
-    marco = Frame(18 * mm, 20 * mm, ancho, LETTER[1] - 34 * mm - 20 * mm, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    marco = Frame(
+        18 * mm,
+        20 * mm,
+        ancho,
+        LETTER[1] - 34 * mm - 20 * mm,
+        leftPadding=0,
+        rightPadding=0,
+        topPadding=0,
+        bottomPadding=0,
+    )
     doc.addPageTemplates([PageTemplate(id="remision", frames=[marco], onPage=_decorar(remision.estado))])
-    P = lambda t, s="normal": Paragraph(_escape(t), ST[s])
+
+    def P(t, s="normal"):
+        return Paragraph(_escape(t), ST[s])
+
     story = []
 
     numero = remision.numero_formato or "SIN NÚMERO"
@@ -174,10 +219,17 @@ def generar_pdf(remision, url_verificacion):
         [[Paragraph(f"Remisión No. {_escape(numero)}", ST["titulo"]), _chip_estado(remision.estado)]],
         colWidths=[ancho * 0.66, ancho * 0.34],
     )
-    cab.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (1, 0), (1, 0), "RIGHT"),
-        ("LEFTPADDING", (0, 0), (0, 0), 0), ("RIGHTPADDING", (1, 0), (1, 0), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-    ]))
+    cab.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("ALIGN", (1, 0), (1, 0), "RIGHT"),
+                ("LEFTPADDING", (0, 0), (0, 0), 0),
+                ("RIGHTPADDING", (1, 0), (1, 0), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+            ]
+        )
+    )
     story += [cab, Spacer(1, 4 * mm)]
 
     entregada = remision.entregada_por.get_full_name() or remision.entregada_por.username
@@ -188,12 +240,20 @@ def generar_pdf(remision, url_verificacion):
         [P(entregada, "valor"), P(f"{remision.recibida_por.nombre} — C.C. {remision.recibida_por.cedula}", "valor")],
     ]
     t = Table(datos, colWidths=[ancho * 0.5, ancho * 0.5])
-    t.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), FONDO), ("BOX", (0, 0), (-1, -1), 0.6, LINEA),
-        ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
-        ("TOPPADDING", (0, 0), (-1, 0), 7), ("TOPPADDING", (0, 2), (-1, 2), 5), ("BOTTOMPADDING", (0, 3), (-1, 3), 8),
-        ("LEFTPADDING", (0, 0), (-1, -1), 10),
-    ]))
+    t.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), FONDO),
+                ("BOX", (0, 0), (-1, -1), 0.6, LINEA),
+                ("TOPPADDING", (0, 0), (-1, -1), 2.5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+                ("TOPPADDING", (0, 0), (-1, 0), 7),
+                ("TOPPADDING", (0, 2), (-1, 2), 5),
+                ("BOTTOMPADDING", (0, 3), (-1, 3), 8),
+                ("LEFTPADDING", (0, 0), (-1, -1), 10),
+            ]
+        )
+    )
     story += [t, Spacer(1, 6 * mm)]
 
     filas = [[P("#", "hdr"), P("Código", "hdr"), P("Descripción", "hdr"), P("Unidad", "hdr"), P("Cantidad", "hdrd")]]
@@ -205,31 +265,64 @@ def generar_pdf(remision, url_verificacion):
         if it.devolver_antes_de:
             extra.append(f"Devolver antes del {it.devolver_antes_de.strftime('%d/%m/%Y')}")
         desc_p = Paragraph(
-            _escape(it.material.nombre) + (f'<br/><font size="7.5" color="#66645F">{_escape(" · ".join(extra))}</font>' if extra else ""),
+            _escape(it.material.nombre)
+            + (f'<br/><font size="7.5" color="#66645F">{_escape(" · ".join(extra))}</font>' if extra else ""),
             ST["normal"],
         )
-        filas.append([P(str(i)), P(it.material.codigo), desc_p, P(it.material.unidad), Paragraph(f"<b>{_fmt_cantidad(it.cantidad)}</b>", ST["der"])])
+        filas.append(
+            [
+                P(str(i)),
+                P(it.material.codigo),
+                desc_p,
+                P(it.material.unidad),
+                Paragraph(f"<b>{_fmt_cantidad(it.cantidad)}</b>", ST["der"]),
+            ]
+        )
     tabla = Table(filas, colWidths=[ancho * 0.06, ancho * 0.16, ancho * 0.52, ancho * 0.12, ancho * 0.14], repeatRows=1)
-    tabla.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), AMBAR), ("LINEBELOW", (0, 0), (-1, 0), 1.4, TINTA),
-        ("LINEBELOW", (0, 1), (-1, -1), 0.5, LINEA),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-        ("LEFTPADDING", (0, 0), (-1, -1), 6), ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-    ]))
+    tabla.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), AMBAR),
+                ("LINEBELOW", (0, 0), (-1, 0), 1.4, TINTA),
+                ("LINEBELOW", (0, 1), (-1, -1), 0.5, LINEA),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
+    )
     story += [tabla, Spacer(1, 3 * mm), P(f"Total de ítems: {len(items)}", "peq")]
 
     if remision.observaciones:
         story += [Spacer(1, 4 * mm), P("Observaciones", "etq"), P(remision.observaciones)]
     if remision.estado == "ANULADA":
         quien = remision.anulada_por.get_full_name() or remision.anulada_por.username if remision.anulada_por else ""
-        aviso = Table([[Paragraph(
-            f"<b>Remisión anulada</b> el {_fecha(remision.anulada_en)} por {_escape(quien)}. "
-            f"Motivo: {_escape(remision.motivo_anulacion)}", _estilo("anul", textColor=MAL))]], colWidths=[ancho])
-        aviso.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), MAL_FONDO), ("ROUNDEDCORNERS", [4, 4, 4, 4]),
-            ("LEFTPADDING", (0, 0), (-1, -1), 10), ("RIGHTPADDING", (0, 0), (-1, -1), 10),
-            ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-        ]))
+        aviso = Table(
+            [
+                [
+                    Paragraph(
+                        f"<b>Remisión anulada</b> el {_fecha(remision.anulada_en)} por {_escape(quien)}. "
+                        f"Motivo: {_escape(remision.motivo_anulacion)}",
+                        _estilo("anul", textColor=MAL),
+                    )
+                ]
+            ],
+            colWidths=[ancho],
+        )
+        aviso.setStyle(
+            TableStyle(
+                [
+                    ("BACKGROUND", (0, 0), (-1, -1), MAL_FONDO),
+                    ("ROUNDEDCORNERS", [4, 4, 4, 4]),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 10),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 10),
+                    ("TOPPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+                ]
+            )
+        )
         story += [Spacer(1, 4 * mm), aviso]
 
     # Firma + QR
@@ -239,16 +332,35 @@ def generar_pdf(remision, url_verificacion):
             img = Image(f.imagen.path, width=60 * mm, height=22 * mm, kind="proportional")
         except Exception:  # noqa: BLE001
             img = P("(imagen de firma no disponible)", "peq")
-        firma_celda = [img, Paragraph(f"<b>{_escape(f.nombre)}</b><br/>C.C. {_escape(f.cedula)}<br/>Firmado el {_fecha(f.firmada_en)}", ST["peq"])]
+        firma_celda = [
+            img,
+            Paragraph(
+                f"<b>{_escape(f.nombre)}</b><br/>C.C. {_escape(f.cedula)}<br/>Firmado el {_fecha(f.firmada_en)}",
+                ST["peq"],
+            ),
+        ]
     else:
         firma_celda = [Spacer(1, 22 * mm), P("Sin firma de quien recibe", "peq")]
     qr_celda = [_qr(url_verificacion), Paragraph("Escanee para verificar<br/>la remisión", ST["peq"])]
     firma_tabla = Table([[firma_celda, qr_celda]], colWidths=[ancho * 0.7, ancho * 0.3])
-    firma_tabla.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LINEABOVE", (0, 0), (0, 0), 0.9, TINTA),
-        ("TOPPADDING", (0, 0), (0, 0), 3), ("RIGHTPADDING", (0, 0), (0, 0), 20), ("LEFTPADDING", (0, 0), (0, 0), 0),
-    ]))
-    bloque_firma = [Spacer(1, 10 * mm), P("Firma de quien recibe", "etq"), firma_tabla, Spacer(1, 2 * mm), P(f"ID: {remision.id}", "peq")]
+    firma_tabla.setStyle(
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
+                ("LINEABOVE", (0, 0), (0, 0), 0.9, TINTA),
+                ("TOPPADDING", (0, 0), (0, 0), 3),
+                ("RIGHTPADDING", (0, 0), (0, 0), 20),
+                ("LEFTPADDING", (0, 0), (0, 0), 0),
+            ]
+        )
+    )
+    bloque_firma = [
+        Spacer(1, 10 * mm),
+        P("Firma de quien recibe", "etq"),
+        firma_tabla,
+        Spacer(1, 2 * mm),
+        P(f"ID: {remision.id}", "peq"),
+    ]
     story.append(KeepTogether(bloque_firma))
 
     doc.build(story)

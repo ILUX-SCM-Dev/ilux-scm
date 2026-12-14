@@ -12,13 +12,25 @@ export default function Herramientas() {
   const [error, setError] = useState('')
 
   const cargar = useCallback(() => {
-    api.get('/herramientas/pendientes/').then(setLista).catch((e) => setError(e.message))
+    api
+      .get('/herramientas/pendientes/')
+      .then(setLista)
+      .catch((e) => setError(e.message))
   }, [])
-  useEffect(() => { cargar() }, [cargar, version])
+  useEffect(() => {
+    cargar()
+  }, [cargar, version])
 
   async function devolver(it) {
     if (!window.confirm(`¿Registrar la devolución de ${it.nombre}?`)) return
-    try { await api.post(`/items/${it.id}/devolver/`, {}); avisar('Devolución registrada.'); cargar(); refrescar() } catch (e) { avisar(e.message, 'error') }
+    try {
+      await api.post(`/items/${it.id}/devolver/`, {})
+      avisar('Devolución registrada.')
+      cargar()
+      refrescar()
+    } catch (e) {
+      avisar(e.message, 'error')
+    }
   }
 
   return (
@@ -26,11 +38,24 @@ export default function Herramientas() {
       <div className="fila-titulo">
         <div className="cab-pagina">
           <h1>Herramientas y equipos en campo</h1>
-          <p className="muted">Entregados con remisión firmada y aún sin devolver. Para que aparezcan, el ítem debe estar clasificado como herramienta o equipo en el catálogo.</p>
+          <p className="muted">
+            Entregados con remisión firmada y aún sin devolver. Para que aparezcan, el ítem debe estar clasificado como
+            herramienta o equipo en el catálogo.
+          </p>
         </div>
-        <button className="btn btn-sec" onClick={() => descargar('/herramientas/pendientes/excel/').catch((e) => avisar(e.message, 'error'))}><Icono n="excel" /> Excel</button>
+        <button
+          className="btn btn-sec"
+          onClick={() => descargar('/herramientas/pendientes/excel/').catch((e) => avisar(e.message, 'error'))}
+        >
+          <Icono n="excel" /> Excel
+        </button>
       </div>
-      {error && <p className="msg-error" role="alert"><Icono n="alerta" size={18} />{error}</p>}
+      {error && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {error}
+        </p>
+      )}
       {lista === null && !error && <Esqueleto />}
       {lista && lista.length === 0 && (
         <div className="vacio">
@@ -47,15 +72,32 @@ export default function Herramientas() {
                 <div className="fila-herr-nombre">
                   <strong>{it.nombre}</strong>
                   <span className="cant-chip">× {Number(it.cantidad)}</span>
-                  {it.vencida
-                    ? <span className="chip chip-mal"><Icono n="alerta" size={14} trazo={2.2} />Vencida</span>
-                    : <span className="chip"><Icono n="reloj" size={14} trazo={2.2} />En campo</span>}
+                  {it.vencida ? (
+                    <span className="chip chip-mal">
+                      <Icono n="alerta" size={14} trazo={2.2} />
+                      Vencida
+                    </span>
+                  ) : (
+                    <span className="chip">
+                      <Icono n="reloj" size={14} trazo={2.2} />
+                      En campo
+                    </span>
+                  )}
                 </div>
-                <small>{it.codigo} · Remisión <Link to={`/remisiones/${it.remision_id}`}>No. {it.remision_numero}</Link> · {it.proyecto_nombre}</small>
+                <small>
+                  {it.codigo} · Remisión <Link to={`/remisiones/${it.remision_id}`}>No. {it.remision_numero}</Link> ·{' '}
+                  {it.proyecto_nombre}
+                </small>
                 <small>En poder de {it.recibida_por_nombre}</small>
-                {it.devolver_antes_de && <small className={it.vencida ? 'txt-bad' : ''}>Devolver antes del {fmtDia(it.devolver_antes_de)}</small>}
+                {it.devolver_antes_de && (
+                  <small className={it.vencida ? 'txt-bad' : ''}>
+                    Devolver antes del {fmtDia(it.devolver_antes_de)}
+                  </small>
+                )}
               </div>
-              <button className="btn btn-sec" onClick={() => devolver(it)}>Registrar devolución</button>
+              <button className="btn btn-sec" onClick={() => devolver(it)}>
+                Registrar devolución
+              </button>
             </article>
           ))}
         </div>

@@ -41,9 +41,9 @@ class Material(models.Model):
     class Meta:
         ordering = ["nombre"]
 
+    def __str__(self):
+        return f"{self.codigo} - {self.nombre}"
+
     @property
     def admite_decimales(self):
         return self.unidad in self.UNIDADES_DECIMALES
-
-    def __str__(self):
-        return f"{self.codigo} - {self.nombre}"

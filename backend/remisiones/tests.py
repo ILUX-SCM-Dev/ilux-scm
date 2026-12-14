@@ -39,7 +39,9 @@ class Base(TestCase):
         g = Grupo.objects.create(nombre="G")
         cls.cable = Material.objects.create(codigo="100", nombre="CABLE 12", grupo=g, unidad="MT")
         cls.tornillo = Material.objects.create(codigo="200", nombre="TORNILLO", grupo=g, unidad="UNIDAD")
-        cls.pala = Material.objects.create(codigo="609011-1", nombre="PALA", grupo=g, unidad="UNIDAD", tipo="HERRAMIENTA")
+        cls.pala = Material.objects.create(
+            codigo="609011-1", nombre="PALA", grupo=g, unidad="UNIDAD", tipo="HERRAMIENTA"
+        )
         cls.proy = Proyecto.objects.create(nombre="Proyecto A")
         cls.emp = Empleado.objects.create(nombre="Carlos Pérez", cedula="123")
 
@@ -112,6 +114,7 @@ class ReglasDeNegocioTests(Base):
             ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=0)
         ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=1)
         from django.db import IntegrityError, transaction
+
         with self.assertRaises(IntegrityError), transaction.atomic():
             ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=2)
 
@@ -124,8 +127,14 @@ class ApiRemisionesTests(Base):
 
     def payload(self, **kw):
         d = {
-            "id": str(uuid.uuid4()), "proyecto": self.proy.id, "recibida_por": self.emp.id, "observaciones": "",
-            "items": [{"material": self.cable.id, "cantidad": "12.50"}, {"material": self.tornillo.id, "cantidad": "4"}],
+            "id": str(uuid.uuid4()),
+            "proyecto": self.proy.id,
+            "recibida_por": self.emp.id,
+            "observaciones": "",
+            "items": [
+                {"material": self.cable.id, "cantidad": "12.50"},
+                {"material": self.tornillo.id, "cantidad": "4"},
+            ],
             "firmar": False,
         }
         d.update(kw)
@@ -136,7 +145,9 @@ class ApiRemisionesTests(Base):
 
     def test_login_y_me(self):
         c = APIClient()
-        self.assertEqual(c.post("/api/auth/login/", {"username": "op", "password": "mala"}, format="json").status_code, 400)
+        self.assertEqual(
+            c.post("/api/auth/login/", {"username": "op", "password": "mala"}, format="json").status_code, 400
+        )
         r = c.post("/api/auth/login/", {"username": "op", "password": "x"}, format="json").json()
         self.assertEqual(r["user"]["rol"], "OPERADOR")
         c.credentials(HTTP_AUTHORIZATION="Token " + r["token"])
@@ -177,8 +188,12 @@ class ApiRemisionesTests(Base):
         r = self.c.post("/api/remisiones/guardar/", malo, format="json")
         self.assertEqual(r.status_code, 400)
         self.assertIn("entero", r.json()["detail"])
-        self.assertEqual(self.c.post("/api/remisiones/guardar/", self.payload(items=[]), format="json").status_code, 400)
-        dup = self.payload(items=[{"material": self.cable.id, "cantidad": "1"}, {"material": self.cable.id, "cantidad": "2"}])
+        self.assertEqual(
+            self.c.post("/api/remisiones/guardar/", self.payload(items=[]), format="json").status_code, 400
+        )
+        dup = self.payload(
+            items=[{"material": self.cable.id, "cantidad": "1"}, {"material": self.cable.id, "cantidad": "2"}]
+        )
         self.assertEqual(self.c.post("/api/remisiones/guardar/", dup, format="json").status_code, 400)
         sin_firma = self.payload(firmar=True)
         self.assertEqual(self.c.post("/api/remisiones/guardar/", sin_firma, format="json").status_code, 400)
@@ -187,15 +202,24 @@ class ApiRemisionesTests(Base):
         self.assertEqual(Remision.objects.count(), 0)  # todo o nada
 
     def test_fallo_a_mitad_no_deja_basura(self):
-        p = self.payload(items=[{"material": self.cable.id, "cantidad": "1"}, {"material": self.tornillo.id, "cantidad": "1.5"}])
+        p = self.payload(
+            items=[{"material": self.cable.id, "cantidad": "1"}, {"material": self.tornillo.id, "cantidad": "1.5"}]
+        )
         self.c.post("/api/remisiones/guardar/", p, format="json")
         self.assertEqual(Remision.objects.count(), 0)
 
     def test_solo_admin_anula(self):
         d = self.c.post("/api/remisiones/guardar/", self.firmar_payload(), format="json").json()
-        self.assertEqual(self.c.post(f"/api/remisiones/{d['id']}/anular/", {"motivo": "Error de digitación"}, format="json").status_code, 403)
+        self.assertEqual(
+            self.c.post(
+                f"/api/remisiones/{d['id']}/anular/", {"motivo": "Error de digitación"}, format="json"
+            ).status_code,
+            403,
+        )
         self.c.force_authenticate(self.admin)
-        self.assertEqual(self.c.post(f"/api/remisiones/{d['id']}/anular/", {"motivo": "x"}, format="json").status_code, 400)
+        self.assertEqual(
+            self.c.post(f"/api/remisiones/{d['id']}/anular/", {"motivo": "x"}, format="json").status_code, 400
+        )
         r = self.c.post(f"/api/remisiones/{d['id']}/anular/", {"motivo": "Error de digitación"}, format="json")
         self.assertEqual(r.json()["estado"], "ANULADA")
 
@@ -251,10 +275,12 @@ class ApiRemisionesTests(Base):
 
     def test_herramientas_y_devoluciones(self):
         manana = (timezone.localdate() - timedelta(days=2)).isoformat()
-        p = self.firmar_payload(items=[
-            {"material": self.pala.id, "cantidad": "1", "devolver_antes_de": manana},
-            {"material": self.tornillo.id, "cantidad": "3", "devolver_antes_de": manana},
-        ])
+        p = self.firmar_payload(
+            items=[
+                {"material": self.pala.id, "cantidad": "1", "devolver_antes_de": manana},
+                {"material": self.tornillo.id, "cantidad": "3", "devolver_antes_de": manana},
+            ]
+        )
         d = self.c.post("/api/remisiones/guardar/", p, format="json").json()
         pend = self.c.get("/api/herramientas/pendientes/").json()
         self.assertEqual(len(pend), 1)  # el tornillo (material) no se rastrea
@@ -272,8 +298,12 @@ class ApiRemisionesTests(Base):
         self.assertEqual(self.c.post("/api/proyectos/", {"nombre": "X"}, format="json").status_code, 403)
         self.c.force_authenticate(self.admin)
         self.assertEqual(self.c.post("/api/proyectos/", {"nombre": "X"}, format="json").status_code, 201)
-        self.assertEqual(self.c.post("/api/empleados/", {"nombre": "Y", "cedula": "999"}, format="json").status_code, 201)
-        self.assertEqual(self.c.post("/api/empleados/", {"nombre": "Z", "cedula": "999"}, format="json").status_code, 400)
+        self.assertEqual(
+            self.c.post("/api/empleados/", {"nombre": "Y", "cedula": "999"}, format="json").status_code, 201
+        )
+        self.assertEqual(
+            self.c.post("/api/empleados/", {"nombre": "Z", "cedula": "999"}, format="json").status_code, 400
+        )
 
     def test_resumen(self):
         self.c.post("/api/remisiones/guardar/", self.firmar_payload(), format="json")

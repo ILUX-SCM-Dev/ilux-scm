@@ -26,7 +26,10 @@ export default function FirmaModal({ receptor, resumen, enviando, error, onCance
     pad.current.addEventListener('endStroke', () => setVacia(pad.current.isEmpty()))
     ajustar()
     window.addEventListener('resize', ajustar)
-    return () => { window.removeEventListener('resize', ajustar); pad.current.off() }
+    return () => {
+      window.removeEventListener('resize', ajustar)
+      pad.current.off()
+    }
   }, [])
 
   function confirmar() {
@@ -45,18 +48,47 @@ export default function FirmaModal({ receptor, resumen, enviando, error, onCance
         </div>
       </div>
       <div className="grid2">
-        <label>Nombre<input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" /></label>
-        <label>Cédula<input value={cedula} onChange={(e) => setCedula(e.target.value)} inputMode="numeric" autoComplete="off" /></label>
+        <label>
+          Nombre
+          <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoComplete="off" />
+        </label>
+        <label>
+          Cédula
+          <input value={cedula} onChange={(e) => setCedula(e.target.value)} inputMode="numeric" autoComplete="off" />
+        </label>
       </div>
       <div className="firma-caja">
-        <canvas ref={canvas} className="firma-canvas" data-testid="firma-canvas" aria-label="Recuadro de firma. Dibuja con el dedo o el mouse." />
+        <canvas
+          ref={canvas}
+          className="firma-canvas"
+          data-testid="firma-canvas"
+          aria-label="Recuadro de firma. Dibuja con el dedo o el mouse."
+        />
         {vacia && <span className="firma-hint">Firme aquí</span>}
       </div>
-      {(aviso || error) && <p className="msg-error" role="alert"><Icono n="alerta" size={18} />{aviso || error}</p>}
+      {(aviso || error) && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {aviso || error}
+        </p>
+      )}
       <div className="fila-botones">
-        <button className="btn btn-sec" onClick={() => { pad.current.clear(); setVacia(true) }} disabled={enviando}>Limpiar</button>
-        <button className="btn btn-sec" onClick={onCancelar} disabled={enviando}>Cancelar</button>
-        <button className="btn btn-pri" onClick={confirmar} disabled={enviando}>{enviando ? 'Guardando…' : 'Firmar y guardar'}</button>
+        <button
+          className="btn btn-sec"
+          onClick={() => {
+            pad.current.clear()
+            setVacia(true)
+          }}
+          disabled={enviando}
+        >
+          Limpiar
+        </button>
+        <button className="btn btn-sec" onClick={onCancelar} disabled={enviando}>
+          Cancelar
+        </button>
+        <button className="btn btn-pri" onClick={confirmar} disabled={enviando}>
+          {enviando ? 'Guardando…' : 'Firmar y guardar'}
+        </button>
       </div>
     </Dialogo>
   )

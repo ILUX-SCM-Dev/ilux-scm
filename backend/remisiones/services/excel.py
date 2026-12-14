@@ -3,6 +3,7 @@
 Las hojas llevan una Tabla de Excel con nombre fijo y el encabezado en la fila 1, para que Power Automate
 pueda usar 'List rows present in a table'. Por eso el diseño no agrega filas encima de la tabla.
 """
+
 from io import BytesIO
 
 from django.utils import timezone
@@ -20,7 +21,9 @@ BASE = Border(bottom=LINEA)
 CABECERA = Border(bottom=Side(style="medium", color=TINTA))
 # Estados con texto y color (el color nunca va solo): (color de letra, fondo)
 ESTADOS = {
-    "Firmada": ("176B42", "E2F3E9"), "Borrador": ("7A5200", "FFF1C2"), "Anulada": ("A11D13", "FBE6E3"),
+    "Firmada": ("176B42", "E2F3E9"),
+    "Borrador": ("7A5200", "FFF1C2"),
+    "Anulada": ("A11D13", "FBE6E3"),
     "Sí": ("A11D13", "FBE6E3"),
 }
 # Columnas de cifras: alineadas a la derecha
@@ -40,7 +43,9 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
         c.font = Font(name=FUENTE, bold=True, size=11, color="000000")
         c.fill = AMBAR
         c.border = CABECERA
-        c.alignment = Alignment(vertical="center", horizontal="right" if c.value in NUMEROS else "left", indent=1, wrap_text=True)
+        c.alignment = Alignment(
+            vertical="center", horizontal="right" if c.value in NUMEROS else "left", indent=1, wrap_text=True
+        )
     ws.row_dimensions[1].height = 28
     for fila in ws.iter_rows(min_row=2):
         ws.row_dimensions[fila[0].row].height = 20
@@ -57,7 +62,9 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
     for i, h in enumerate(encabezados, 1):
         # ancho = el mayor entre el indicado, el del encabezado y el del contenido más largo (tope 60)
         contenido = max((len(str(c.value)) for c in ws[get_column_letter(i)][1:] if c.value is not None), default=0)
-        ws.column_dimensions[get_column_letter(i)].width = min(max((anchos or {}).get(h, 0), len(str(h)) + 4, contenido + 4, 12), 60)
+        ws.column_dimensions[get_column_letter(i)].width = min(
+            max((anchos or {}).get(h, 0), len(str(h)) + 4, contenido + 4, 12), 60
+        )
     for col, fmt in (formatos or {}).items():
         idx = encabezados.index(col) + 1
         for r in range(2, ws.max_row + 1):
@@ -87,24 +94,66 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
 
 def excel_remisiones(remisiones):
     """Una fila por ítem de cada remisión."""
-    enc = ["Número", "Estado", "Fecha", "Proyecto", "Entregado por", "Recibido por", "Cédula receptor",
-           "Código", "Material", "Unidad", "Cantidad", "Observación ítem", "Devolver antes de", "Observaciones", "ID"]
+    enc = [
+        "Número",
+        "Estado",
+        "Fecha",
+        "Proyecto",
+        "Entregado por",
+        "Recibido por",
+        "Cédula receptor",
+        "Código",
+        "Material",
+        "Unidad",
+        "Cantidad",
+        "Observación ítem",
+        "Devolver antes de",
+        "Observaciones",
+        "ID",
+    ]
     filas = []
     for r in remisiones:
         entregada = r.entregada_por.get_full_name() or r.entregada_por.username
         items = list(r.items.select_related("material").order_by("id"))
         for it in items:
-            filas.append([
-                r.numero_formato or "", r.get_estado_display(), _local(r.firmada_en or r.creada_en),
-                r.proyecto.nombre, entregada, r.recibida_por.nombre, r.recibida_por.cedula,
-                it.material.codigo, it.material.nombre, it.material.unidad, float(it.cantidad),
-                it.observacion, it.devolver_antes_de, r.observaciones, str(r.id),
-            ])
+            filas.append(
+                [
+                    r.numero_formato or "",
+                    r.get_estado_display(),
+                    _local(r.firmada_en or r.creada_en),
+                    r.proyecto.nombre,
+                    entregada,
+                    r.recibida_por.nombre,
+                    r.recibida_por.cedula,
+                    it.material.codigo,
+                    it.material.nombre,
+                    it.material.unidad,
+                    float(it.cantidad),
+                    it.observacion,
+                    it.devolver_antes_de,
+                    r.observaciones,
+                    str(r.id),
+                ]
+            )
     wb = Workbook()
     wb.remove(wb.active)
-    _hoja(wb, "Remisiones", "Remisiones", enc, filas,
-          anchos={"Material": 48, "Proyecto": 32, "Entregado por": 22, "Recibido por": 24, "Fecha": 18, "ID": 38, "Observaciones": 30},
-          formatos={"Fecha": "dd/mm/yyyy hh:mm", "Devolver antes de": "dd/mm/yyyy"})
+    _hoja(
+        wb,
+        "Remisiones",
+        "Remisiones",
+        enc,
+        filas,
+        anchos={
+            "Material": 48,
+            "Proyecto": 32,
+            "Entregado por": 22,
+            "Recibido por": 24,
+            "Fecha": 18,
+            "ID": 38,
+            "Observaciones": 30,
+        },
+        formatos={"Fecha": "dd/mm/yyyy hh:mm", "Devolver antes de": "dd/mm/yyyy"},
+    )
     return _bytes(wb)
 
 
@@ -113,37 +162,77 @@ def excel_pendientes_firma(remisiones):
     ahora = timezone.now()
     filas = []
     for r in remisiones:
-        filas.append([
-            r.numero_formato or "", r.proyecto.nombre, r.entregada_por.get_full_name() or r.entregada_por.username,
-            r.recibida_por.nombre, _local(r.creada_en), round((ahora - r.creada_en).total_seconds() / 3600, 1),
-            r.items.count(), str(r.id),
-        ])
+        filas.append(
+            [
+                r.numero_formato or "",
+                r.proyecto.nombre,
+                r.entregada_por.get_full_name() or r.entregada_por.username,
+                r.recibida_por.nombre,
+                _local(r.creada_en),
+                round((ahora - r.creada_en).total_seconds() / 3600, 1),
+                r.items.count(),
+                str(r.id),
+            ]
+        )
     wb = Workbook()
     wb.remove(wb.active)
-    _hoja(wb, "Remisiones pendientes", "RemisionesPendientes", enc, filas,
-          anchos={"Proyecto": 32, "Entregado por": 22, "Recibido por": 24, "Creada en": 18, "ID": 38},
-          formatos={"Creada en": "dd/mm/yyyy hh:mm"})
+    _hoja(
+        wb,
+        "Remisiones pendientes",
+        "RemisionesPendientes",
+        enc,
+        filas,
+        anchos={"Proyecto": 32, "Entregado por": 22, "Recibido por": 24, "Creada en": 18, "ID": 38},
+        formatos={"Creada en": "dd/mm/yyyy hh:mm"},
+    )
     return _bytes(wb)
 
 
 def excel_herramientas(items):
-    enc = ["Código", "Herramienta / equipo", "Tipo", "Cantidad", "Remisión", "Proyecto", "Recibido por",
-           "Entregada el", "Devolver antes de", "Días de retraso", "Vencida"]
+    enc = [
+        "Código",
+        "Herramienta / equipo",
+        "Tipo",
+        "Cantidad",
+        "Remisión",
+        "Proyecto",
+        "Recibido por",
+        "Entregada el",
+        "Devolver antes de",
+        "Días de retraso",
+        "Vencida",
+    ]
     hoy = timezone.localdate()
     filas = []
     for it in items:
         r = it.remision
         retraso = (hoy - it.devolver_antes_de).days if it.devolver_antes_de and it.devolver_antes_de < hoy else 0
-        filas.append([
-            it.material.codigo, it.material.nombre, it.material.get_tipo_display(), float(it.cantidad),
-            r.numero_formato, r.proyecto.nombre, r.recibida_por.nombre, _local(r.firmada_en),
-            it.devolver_antes_de, retraso, "Sí" if retraso else "No",
-        ])
+        filas.append(
+            [
+                it.material.codigo,
+                it.material.nombre,
+                it.material.get_tipo_display(),
+                float(it.cantidad),
+                r.numero_formato,
+                r.proyecto.nombre,
+                r.recibida_por.nombre,
+                _local(r.firmada_en),
+                it.devolver_antes_de,
+                retraso,
+                "Sí" if retraso else "No",
+            ]
+        )
     wb = Workbook()
     wb.remove(wb.active)
-    _hoja(wb, "Herramientas entregadas", "HerramientasEntregadas", enc, filas,
-          anchos={"Herramienta / equipo": 44, "Proyecto": 32, "Recibido por": 24, "Entregada el": 18},
-          formatos={"Entregada el": "dd/mm/yyyy hh:mm", "Devolver antes de": "dd/mm/yyyy"})
+    _hoja(
+        wb,
+        "Herramientas entregadas",
+        "HerramientasEntregadas",
+        enc,
+        filas,
+        anchos={"Herramienta / equipo": 44, "Proyecto": 32, "Recibido por": 24, "Entregada el": 18},
+        formatos={"Entregada el": "dd/mm/yyyy hh:mm", "Devolver antes de": "dd/mm/yyyy"},
+    )
     return _bytes(wb)
 
 

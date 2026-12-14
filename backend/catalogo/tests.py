@@ -14,7 +14,9 @@ def csv_bytes(filas, encabezado="sc_detalle_articulo,sc_detalle_grupo,k_sc_codig
 
 class ImportadorTests(TestCase):
     def test_crea_y_actualiza_por_codigo(self):
-        r = importar(csv_bytes(["CABLE 12,CABLES Y ALAMBRES,100,MT", "TOMA,TOMAS E INTERRUPTORES,609009-1,UNIDAD"]), "a.csv")
+        r = importar(
+            csv_bytes(["CABLE 12,CABLES Y ALAMBRES,100,MT", "TOMA,TOMAS E INTERRUPTORES,609009-1,UNIDAD"]), "a.csv"
+        )
         self.assertEqual(r["creados"], 2)
         r = importar(csv_bytes(["CABLE 12 AWG,CABLES Y ALAMBRES,100,MT"]), "a.csv")
         self.assertEqual((r["creados"], r["actualizados"]), (0, 1))
@@ -88,9 +90,17 @@ class CatalogoApiTests(TestCase):
 
     def test_solo_admin_escribe(self):
         self.c.force_authenticate(self.op)
-        self.assertEqual(self.c.post("/api/materiales/", {"codigo": "T1", "nombre": "TALADRO", "unidad": "UNIDAD", "tipo": "EQUIPO"}).status_code, 403)
+        self.assertEqual(
+            self.c.post(
+                "/api/materiales/", {"codigo": "T1", "nombre": "TALADRO", "unidad": "UNIDAD", "tipo": "EQUIPO"}
+            ).status_code,
+            403,
+        )
         self.c.force_authenticate(self.admin)
-        r = self.c.post("/api/materiales/", {"codigo": "T1", "nombre": "taladro", "unidad": "UNIDAD", "tipo": "EQUIPO", "grupo_nombre": "equipos"})
+        r = self.c.post(
+            "/api/materiales/",
+            {"codigo": "T1", "nombre": "taladro", "unidad": "UNIDAD", "tipo": "EQUIPO", "grupo_nombre": "equipos"},
+        )
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(r.json()["nombre"], "TALADRO")
         r = self.c.patch(f"/api/materiales/{self.m.id}/", {"tipo": "HERRAMIENTA"})

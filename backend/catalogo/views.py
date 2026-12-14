@@ -2,7 +2,7 @@ from django.db.models import Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -86,5 +86,5 @@ class ImportarCatalogoView(APIView):
         try:
             resultado = importar(archivo, archivo.name, desactivar)
         except ErrorImportacion as exc:
-            raise ValidationError(str(exc))
+            raise ValidationError(str(exc)) from exc
         return Response(resultado, status=status.HTTP_200_OK)

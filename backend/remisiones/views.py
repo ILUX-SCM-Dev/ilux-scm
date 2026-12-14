@@ -10,19 +10,24 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
-from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission, IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalogo.models import Material
 
 from .models import Devolucion, Empleado, ItemRemision, Proyecto, Remision
+from .seguridad import ControlIntentos, token_vencido
 from .serializers import (
-    EmpleadoSerializer, GuardarRemisionSerializer, ItemSerializer, ProyectoSerializer,
-    RemisionDetailSerializer, RemisionListSerializer, archivo_de_firma,
+    EmpleadoSerializer,
+    GuardarRemisionSerializer,
+    ItemSerializer,
+    ProyectoSerializer,
+    RemisionDetailSerializer,
+    RemisionListSerializer,
+    archivo_de_firma,
 )
 from .services.excel import excel_herramientas, excel_pendientes_firma, excel_remisiones
-from .seguridad import ControlIntentos, token_vencido
 from .services.pdf import generar_pdf
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -50,6 +55,7 @@ def datos_usuario(user):
 
 # ---------------- Autenticación ------------------------------------------------------------
 
+
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -59,7 +65,9 @@ class LoginView(APIView):
         espera = ControlIntentos.segundos_de_bloqueo(usuario)
         if espera:
             minutos = -(-espera // 60)
-            raise Throttled(wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s).")
+            raise Throttled(
+                wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s)."
+            )
         user = authenticate(username=usuario, password=request.data.get("password") or "")
         if not user or not user.is_active:
             ControlIntentos.registrar_fallo(usuario)
@@ -84,6 +92,7 @@ class MeView(APIView):
 
 
 # ---------------- Proyectos y empleados -----------------------------------------------------
+
 
 class ProyectoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     serializer_class = ProyectoSerializer
@@ -110,6 +119,7 @@ class EmpleadoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Upd
 
 
 # ---------------- Remisiones ----------------------------------------------------------------
+
 
 def base_queryset():
     return Remision.objects.select_related(
@@ -142,7 +152,9 @@ def filtrar(qs, p):
     return qs
 
 
-class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+class RemisionViewSet(
+    mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
+):
     def get_queryset(self):
         return base_queryset()
 
@@ -188,8 +200,11 @@ class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
             r.items.all().delete()
         else:
             r = Remision.objects.create(
-                id=d["id"], proyecto=d["proyecto"], recibida_por=d["recibida_por"],
-                observaciones=d["observaciones"], entregada_por=request.user,
+                id=d["id"],
+                proyecto=d["proyecto"],
+                recibida_por=d["recibida_por"],
+                observaciones=d["observaciones"],
+                entregada_por=request.user,
             )
 
         materiales = {m.id: m for m in Material.objects.filter(id__in=[i["material"] for i in d["items"]])}
@@ -198,13 +213,18 @@ class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
             if m is None or not m.activo:
                 raise ValidationError(f"El material con id {it['material']} no existe o está inactivo.")
             ItemRemision(
-                remision=r, material=m, cantidad=it["cantidad"], observacion=it["observacion"],
+                remision=r,
+                material=m,
+                cantidad=it["cantidad"],
+                observacion=it["observacion"],
                 devolver_antes_de=it["devolver_antes_de"] if m.tipo != Material.Tipo.MATERIAL else None,
             ).save()
 
         if d["firmar"]:
             f = d["firma"]
-            ip = (request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR")) or None
+            ip = (
+                request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR")
+            ) or None
             r.firmar(
                 archivo_de_firma(f, r.id),
                 f.get("nombre") or r.recibida_por.nombre,
@@ -212,7 +232,9 @@ class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
                 ip,
             )
         r = base_queryset().get(pk=r.pk)
-        return Response(RemisionDetailSerializer(r).data, status=status.HTTP_201_CREATED if d["firmar"] else status.HTTP_200_OK)
+        return Response(
+            RemisionDetailSerializer(r).data, status=status.HTTP_201_CREATED if d["firmar"] else status.HTTP_200_OK
+        )
 
     @action(detail=True, methods=["post"], url_path="anular")
     def anular(self, request, pk=None):
@@ -227,11 +249,14 @@ class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
         r = self.get_object()
         base = request.build_absolute_uri("/")
         from django.conf import settings
+
         if settings.URL_PUBLICA:
             base = settings.URL_PUBLICA.rstrip("/") + "/"
         contenido = generar_pdf(r, f"{base}verificar/{r.id}")
         resp = HttpResponse(contenido, content_type="application/pdf")
-        resp["Content-Disposition"] = f'attachment; filename="Remision_{r.numero_formato or "borrador_" + str(r.id)[:8]}.pdf"'
+        resp["Content-Disposition"] = (
+            f'attachment; filename="Remision_{r.numero_formato or "borrador_" + str(r.id)[:8]}.pdf"'
+        )
         return resp
 
     @action(detail=True, methods=["get"], url_path="excel")
@@ -265,6 +290,7 @@ class RemisionViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
 
 # ---------------- Herramientas y equipos ----------------------------------------------------
 
+
 def items_pendientes():
     return (
         ItemRemision.objects.filter(
@@ -283,12 +309,17 @@ class HerramientasPendientesView(APIView):
         data = []
         for it in items_pendientes():
             r = it.remision
-            data.append({
-                **ItemSerializer(it).data,
-                "remision_id": str(r.id), "remision_numero": r.numero_formato, "proyecto_nombre": r.proyecto.nombre,
-                "recibida_por_nombre": r.recibida_por.nombre, "firmada_en": r.firmada_en,
-                "vencida": bool(it.devolver_antes_de and it.devolver_antes_de < hoy),
-            })
+            data.append(
+                {
+                    **ItemSerializer(it).data,
+                    "remision_id": str(r.id),
+                    "remision_numero": r.numero_formato,
+                    "proyecto_nombre": r.proyecto.nombre,
+                    "recibida_por_nombre": r.recibida_por.nombre,
+                    "firmada_en": r.firmada_en,
+                    "vencida": bool(it.devolver_antes_de and it.devolver_antes_de < hoy),
+                }
+            )
         return Response(data)
 
 
@@ -310,11 +341,14 @@ class DevolverItemView(APIView):
             raise ValidationError("Los materiales consumibles no se devuelven; solo herramientas y equipos.")
         if hasattr(item, "devolucion"):
             raise ValidationError("Este ítem ya fue devuelto.")
-        Devolucion.objects.create(item=item, recibida_por=request.user, observacion=(request.data.get("observacion") or "")[:255])
+        Devolucion.objects.create(
+            item=item, recibida_por=request.user, observacion=(request.data.get("observacion") or "")[:255]
+        )
         return Response({"ok": True}, status=status.HTTP_201_CREATED)
 
 
 # ---------------- Verificación pública (QR) y resumen ---------------------------------------
+
 
 @api_view(["GET"])
 @permission_classes([AllowAny])
@@ -325,11 +359,16 @@ def verificar(request, pk):
         r = None
     if not r or r.estado == Remision.Estado.BORRADOR:
         raise NotFound("No se encontró una remisión firmada con ese código.")
-    return Response({
-        "numero_formato": r.numero_formato, "estado": r.estado, "proyecto_nombre": r.proyecto.nombre,
-        "firmada_en": r.firmada_en, "total_items": r.items.count(),
-        "anulada": r.estado == Remision.Estado.ANULADA,
-    })
+    return Response(
+        {
+            "numero_formato": r.numero_formato,
+            "estado": r.estado,
+            "proyecto_nombre": r.proyecto.nombre,
+            "firmada_en": r.firmada_en,
+            "total_items": r.items.count(),
+            "anulada": r.estado == Remision.Estado.ANULADA,
+        }
+    )
 
 
 @api_view(["GET"])
@@ -340,13 +379,15 @@ def resumen(request):
     borradores = Remision.objects.filter(estado=Remision.Estado.BORRADOR)
     pendientes = list(items_pendientes())
     total_proc = firmadas + borradores.count()
-    return Response({
-        "firmadas_hoy": Remision.objects.filter(estado=Remision.Estado.FIRMADA, firmada_en__date=hoy).count(),
-        "firmadas_total": firmadas,
-        "borradores": borradores.count(),
-        "borradores_antiguos": borradores.filter(creada_en__lt=ahora - timedelta(hours=24)).count(),
-        "anuladas": Remision.objects.filter(estado=Remision.Estado.ANULADA).count(),
-        "porcentaje_firmadas": round(100 * firmadas / total_proc, 1) if total_proc else None,
-        "herramientas_pendientes": len(pendientes),
-        "herramientas_vencidas": sum(1 for i in pendientes if i.devolver_antes_de and i.devolver_antes_de < hoy),
-    })
+    return Response(
+        {
+            "firmadas_hoy": Remision.objects.filter(estado=Remision.Estado.FIRMADA, firmada_en__date=hoy).count(),
+            "firmadas_total": firmadas,
+            "borradores": borradores.count(),
+            "borradores_antiguos": borradores.filter(creada_en__lt=ahora - timedelta(hours=24)).count(),
+            "anuladas": Remision.objects.filter(estado=Remision.Estado.ANULADA).count(),
+            "porcentaje_firmadas": round(100 * firmadas / total_proc, 1) if total_proc else None,
+            "herramientas_pendientes": len(pendientes),
+            "herramientas_vencidas": sum(1 for i in pendientes if i.devolver_antes_de and i.devolver_antes_de < hoy),
+        }
+    )

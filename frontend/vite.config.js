@@ -10,7 +10,13 @@ export default defineConfig(({ mode }) => ({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon-192.png', 'apple-touch-icon.png', 'logo-ilux.png', 'logo-ilux-inverso.png', 'marca-ilux.png'],
+      includeAssets: [
+        'icon-192.png',
+        'apple-touch-icon.png',
+        'logo-ilux.png',
+        'logo-ilux-inverso.png',
+        'marca-ilux.png',
+      ],
       manifest: {
         name: 'ILUX SCM – Control de Materiales',
         short_name: 'ILUX SCM',

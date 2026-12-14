@@ -23,8 +23,10 @@ class Command(BaseCommand):
         try:
             r = importar(ruta, ruta.name, desactivar_faltantes)
         except ErrorImportacion as exc:
-            raise CommandError(str(exc))
-        self.stdout.write(self.style.SUCCESS(
-            f"Catálogo listo: {r['creados']} creados, {r['actualizados']} actualizados, "
-            f"{r['desactivados']} desactivados."
-        ))
+            raise CommandError(str(exc)) from exc
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Catálogo listo: {r['creados']} creados, {r['actualizados']} actualizados, "
+                f"{r['desactivados']} desactivados."
+            )
+        )
