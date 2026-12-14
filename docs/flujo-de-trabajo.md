@@ -47,6 +47,17 @@ Así no hay dos lugares diciendo cosas distintas.
 5. **Otro integrante** revisa y aprueba. Nadie mezcla su propio PR sin revisión.
 6. Mezclar con **Squash and merge** y borrar la rama.
 
+### Formato antes de cada commit
+
+El CI revisa el formato y las reglas; si algo no cumple, el PR sale en rojo. Antes de `git commit`:
+
+```bash
+cd backend && ruff format . && ruff check . --fix && cd ..
+cd frontend && npm run format && npm run lint && cd ..
+```
+
+`ruff` se instala con `pip install -r requirements-dev.txt`. Los finales de línea son LF en todos los sistemas (`.gitattributes`); en VS Code conviene la extensión EditorConfig, que lee `.editorconfig`.
+
 Nunca se hace push directo a `main` (el plan gratis no permite bloquearlo en repos privados, así que es un acuerdo del equipo).
 
 ## 4. Cuando ILUX pide algo nuevo

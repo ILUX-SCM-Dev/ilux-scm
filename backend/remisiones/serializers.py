@@ -35,8 +35,18 @@ class ItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = ItemRemision
         fields = [
-            "id", "material", "codigo", "nombre", "unidad", "tipo", "admite_decimales",
-            "cantidad", "observacion", "devolver_antes_de", "devuelto", "devuelto_en",
+            "id",
+            "material",
+            "codigo",
+            "nombre",
+            "unidad",
+            "tipo",
+            "admite_decimales",
+            "cantidad",
+            "observacion",
+            "devolver_antes_de",
+            "devuelto",
+            "devuelto_en",
         ]
 
     def get_devuelto(self, obj):
@@ -60,9 +70,21 @@ class RemisionListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Remision
         fields = [
-            "id", "numero", "numero_formato", "estado", "proyecto", "proyecto_nombre",
-            "entregada_por", "entregada_por_nombre", "recibida_por", "recibida_por_nombre",
-            "observaciones", "creada_en", "actualizada_en", "firmada_en", "total_items",
+            "id",
+            "numero",
+            "numero_formato",
+            "estado",
+            "proyecto",
+            "proyecto_nombre",
+            "entregada_por",
+            "entregada_por_nombre",
+            "recibida_por",
+            "recibida_por_nombre",
+            "observaciones",
+            "creada_en",
+            "actualizada_en",
+            "firmada_en",
+            "total_items",
         ]
 
     def get_entregada_por_nombre(self, obj):
@@ -82,8 +104,14 @@ class RemisionDetailSerializer(RemisionListSerializer):
 
     class Meta(RemisionListSerializer.Meta):
         fields = RemisionListSerializer.Meta.fields + [
-            "items", "recibida_por_cedula", "firma_nombre", "firma_cedula", "tiene_firma",
-            "motivo_anulacion", "anulada_en", "anulada_por_nombre",
+            "items",
+            "recibida_por_cedula",
+            "firma_nombre",
+            "firma_cedula",
+            "tiene_firma",
+            "motivo_anulacion",
+            "anulada_en",
+            "anulada_por_nombre",
         ]
 
     def get_tiene_firma(self, obj):
@@ -100,6 +128,7 @@ class RemisionDetailSerializer(RemisionListSerializer):
 
 
 # ---- Entrada para guardar / firmar ----------------------------------------------------------
+
 
 class ItemEntradaSerializer(serializers.Serializer):
     material = serializers.IntegerField()
@@ -119,7 +148,7 @@ class FirmaEntradaSerializer(serializers.Serializer):
         try:
             binario = base64.b64decode(valor, validate=True)
         except (binascii.Error, ValueError):
-            raise serializers.ValidationError("La firma no es una imagen válida.")
+            raise serializers.ValidationError("La firma no es una imagen válida.") from None
         if not binario.startswith(PNG):
             raise serializers.ValidationError("La firma debe ser una imagen PNG.")
         if len(binario) > MAX_FIRMA_BYTES:

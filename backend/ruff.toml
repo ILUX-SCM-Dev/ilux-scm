@@ -1,0 +1,13 @@
+# Formato y reglas de Python para el backend (issue #64).
+# Se corre desde backend/:  ruff format .   y   ruff check .
+line-length = 120
+target-version = "py312"
+extend-exclude = ["**/migrations/*"]
+
+[lint]
+# E/W: estilo (pycodestyle) · F: errores (pyflakes) · I: orden de imports
+# B: errores comunes (bugbear) · UP: sintaxis moderna · DJ: buenas prácticas de Django
+select = ["E", "W", "F", "I", "B", "UP", "DJ"]
+
+[lint.isort]
+known-first-party = ["config", "catalogo", "remisiones"]

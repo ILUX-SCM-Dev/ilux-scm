@@ -1,12 +1,20 @@
 // Cliente de la API. El token se guarda en localStorage; cualquier 401 cierra la sesión.
 const KEY = 'ilux_token'
 let token = null
-try { token = localStorage.getItem(KEY) } catch { /* sin almacenamiento */ }
+try {
+  token = localStorage.getItem(KEY)
+} catch {
+  /* sin almacenamiento */
+}
 
 export const getToken = () => token
 export function setToken(t) {
   token = t
-  try { t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY) } catch { /* ignorar */ }
+  try {
+    t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY)
+  } catch {
+    /* ignorar */
+  }
 }
 
 export class ApiError extends Error {
@@ -21,8 +29,10 @@ async function request(path, { method = 'GET', json, form, auth = true } = {}) {
   const headers = {}
   if (auth && token) headers.Authorization = 'Token ' + token
   let body
-  if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json) }
-  else if (form) body = form
+  if (json !== undefined) {
+    headers['Content-Type'] = 'application/json'
+    body = JSON.stringify(json)
+  } else if (form) body = form
   let res
   try {
     res = await fetch('/api' + path, { method, headers, body })

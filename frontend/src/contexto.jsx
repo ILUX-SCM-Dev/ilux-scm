@@ -3,6 +3,7 @@ import { api, setToken, getToken } from './api'
 import { leer, guardar } from './util'
 
 const Ctx = createContext(null)
+// eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
 export const useApp = () => useContext(Ctx)
 
 export function AppProvider({ children }) {
@@ -43,7 +44,11 @@ export function AppProvider({ children }) {
   }, [])
 
   const salir = useCallback(async () => {
-    try { await api.post('/auth/logout/') } catch { /* sin red: se cierra igual en este dispositivo */ }
+    try {
+      await api.post('/auth/logout/')
+    } catch {
+      /* sin red: se cierra igual en este dispositivo */
+    }
     setToken(null)
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
@@ -51,7 +56,11 @@ export function AppProvider({ children }) {
   }, [])
 
   useEffect(() => {
-    const f = () => { setToken(null); guardar('ilux_user', null); setUser(null) }
+    const f = () => {
+      setToken(null)
+      guardar('ilux_user', null)
+      setUser(null)
+    }
     window.addEventListener('ilux:sesion-vencida', f)
     return () => window.removeEventListener('ilux:sesion-vencida', f)
   }, [])
@@ -62,22 +71,33 @@ export function AppProvider({ children }) {
     const off = () => setOnline(false)
     window.addEventListener('online', on)
     window.addEventListener('offline', off)
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+    return () => {
+      window.removeEventListener('online', on)
+      window.removeEventListener('offline', off)
+    }
   }, [])
 
   // ---- catálogo, proyectos y empleados (se guardan en el dispositivo para trabajar sin señal)
   const cargarMaestros = useCallback(async () => {
     try {
       const [catalogo, proyectos, empleados] = await Promise.all([
-        api.get('/materiales/catalogo/'), api.get('/proyectos/'), api.get('/empleados/'),
+        api.get('/materiales/catalogo/'),
+        api.get('/proyectos/'),
+        api.get('/empleados/'),
       ])
-      guardar('ilux_catalogo', catalogo); guardar('ilux_proyectos', proyectos); guardar('ilux_empleados', empleados)
+      guardar('ilux_catalogo', catalogo)
+      guardar('ilux_proyectos', proyectos)
+      guardar('ilux_empleados', empleados)
       setMaestros({ catalogo, proyectos, empleados })
       return true
-    } catch { return false }
+    } catch {
+      return false
+    }
   }, [])
 
-  useEffect(() => { if (user && online) cargarMaestros() }, [user, online, cargarMaestros])
+  useEffect(() => {
+    if (user && online) cargarMaestros()
+  }, [user, online, cargarMaestros])
 
   const porCodigo = useMemo(() => {
     const m = new Map()
@@ -86,9 +106,12 @@ export function AppProvider({ children }) {
   }, [maestros.catalogo])
 
   // ---- cola de remisiones firmadas sin señal
-  const encolar = useCallback((payload) => {
-    setCola([...colaRef.current, { payload, creada: new Date().toISOString(), error: '' }])
-  }, [setCola])
+  const encolar = useCallback(
+    (payload) => {
+      setCola([...colaRef.current, { payload, creada: new Date().toISOString(), error: '' }])
+    },
+    [setCola],
+  )
 
   const enviarCola = useCallback(async () => {
     if (enviando.current || !getToken()) return 0
@@ -108,7 +131,10 @@ export function AppProvider({ children }) {
     } finally {
       enviando.current = false
     }
-    if (enviadas) { setVersion((v) => v + 1); avisar(`${enviadas} remisión(es) enviada(s) al servidor.`) }
+    if (enviadas) {
+      setVersion((v) => v + 1)
+      avisar(`${enviadas} remisión(es) enviada(s) al servidor.`)
+    }
     return enviadas
   }, [avisar, setCola])
 
@@ -122,8 +148,22 @@ export function AppProvider({ children }) {
   }, [user, online, cola.length, enviarCola])
 
   const valor = {
-    user, login, salir, maestros, cargarMaestros, porCodigo, online, cola, encolar, enviarCola, descartarCola,
-    toast, avisar, version, refrescar: () => setVersion((v) => v + 1), esAdmin: user?.rol === 'ADMIN',
+    user,
+    login,
+    salir,
+    maestros,
+    cargarMaestros,
+    porCodigo,
+    online,
+    cola,
+    encolar,
+    enviarCola,
+    descartarCola,
+    toast,
+    avisar,
+    version,
+    refrescar: () => setVersion((v) => v + 1),
+    esAdmin: user?.rol === 'ADMIN',
   }
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

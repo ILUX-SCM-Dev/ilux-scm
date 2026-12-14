@@ -1,4 +1,5 @@
 """Piezas de seguridad: sesiones con vencimiento, bloqueo por intentos fallidos y cabeceras HTTP."""
+
 from datetime import timedelta
 
 from django.conf import settings
@@ -7,7 +8,7 @@ from django.utils import timezone
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
-MAX_INTENTOS = 5          # fallos seguidos permitidos por usuario
+MAX_INTENTOS = 5  # fallos seguidos permitidos por usuario
 BLOQUEO_SEGUNDOS = 15 * 60
 
 

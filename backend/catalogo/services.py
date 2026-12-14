@@ -2,6 +2,7 @@
 
 Se usa tanto desde el comando `importar_catalogo` como desde la API (pantalla de administración).
 """
+
 from pathlib import Path
 
 import pandas as pd
@@ -113,7 +114,5 @@ def importar(origen, nombre=None, desactivar_faltantes=False):
 
     desactivados = 0
     if desactivar_faltantes:
-        desactivados = (
-            Material.objects.filter(activo=True).exclude(codigo__in=set(df.codigo)).update(activo=False)
-        )
+        desactivados = Material.objects.filter(activo=True).exclude(codigo__in=set(df.codigo)).update(activo=False)
     return {"creados": creados, "actualizados": actualizados, "desactivados": desactivados}

@@ -11,11 +11,24 @@ export default function Scanner({ onCodigo, onCerrar }) {
 
   useEffect(() => {
     if (!window.isSecureContext) {
-      setError('La cámara solo funciona con HTTPS o en localhost. Usa un lector USB/Bluetooth, escribe el código, o abre la app con "npm run dev:https".')
+      setError(
+        'La cámara solo funciona con HTTPS o en localhost. Usa un lector USB/Bluetooth, escribe el código, o abre la app con "npm run dev:https".',
+      )
       return
     }
     const lector = new Html5Qrcode('lector-camara', {
-      formatsToSupport: [F.CODE_128, F.CODE_39, F.CODE_93, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF, F.CODABAR, F.QR_CODE],
+      formatsToSupport: [
+        F.CODE_128,
+        F.CODE_39,
+        F.CODE_93,
+        F.EAN_13,
+        F.EAN_8,
+        F.UPC_A,
+        F.UPC_E,
+        F.ITF,
+        F.CODABAR,
+        F.QR_CODE,
+      ],
       useBarCodeDetectorIfSupported: true,
       verbose: false,
     })
@@ -43,7 +56,18 @@ export default function Scanner({ onCodigo, onCerrar }) {
       })
     return () => {
       vivo = false
-      lector.isScanning ? lector.stop().then(() => lector.clear()).catch(() => {}) : (() => { try { lector.clear() } catch { /* nada */ } })()
+      lector.isScanning
+        ? lector
+            .stop()
+            .then(() => lector.clear())
+            .catch(() => {})
+        : (() => {
+            try {
+              lector.clear()
+            } catch {
+              /* nada */
+            }
+          })()
     }
   }, [])
 
@@ -51,7 +75,9 @@ export default function Scanner({ onCodigo, onCerrar }) {
     <div className="scanner">
       <div id="lector-camara" />
       {error && <p className="msg-error">{error}</p>}
-      <button className="btn btn-sec" onClick={onCerrar}>Cerrar cámara</button>
+      <button className="btn btn-sec" onClick={onCerrar}>
+        Cerrar cámara
+      </button>
     </div>
   )
 }

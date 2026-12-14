@@ -2,7 +2,9 @@
 export default function Esqueleto() {
   return (
     <div className="esqueleto" role="status" aria-busy="true" aria-label="Cargando">
-      <span /><span /><span />
+      <span />
+      <span />
+      <span />
     </div>
   )
 }

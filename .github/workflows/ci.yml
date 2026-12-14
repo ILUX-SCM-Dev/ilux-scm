@@ -31,10 +31,20 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: backend/requirements.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Instalar dependencias
-        run: pip install -r requirements.txt
+        run: pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Formato (ruff format)
+        # Falla si algún archivo no tiene el formato del equipo. Arreglo local: ruff format .
+        run: ruff format --check .
+
+      - name: Reglas (ruff check)
+        # Errores comunes, imports sin usar y orden de imports. Arreglo local: ruff check . --fix
+        run: ruff check .
 
       - name: Revisión de configuración
         run: python manage.py check
@@ -63,6 +73,13 @@ jobs:
 
       - name: Instalar dependencias
         run: npm ci
+
+      - name: Formato (Prettier)
+        # Arreglo local: npm run format
+        run: npm run format:check
+
+      - name: Reglas (ESLint)
+        run: npm run lint
 
       - name: Compilar
         run: npm run build

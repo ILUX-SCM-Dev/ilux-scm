@@ -22,7 +22,9 @@ class Command(BaseCommand):
     def handle(self, *args, cantidad, salida, **opts):
         mats = list(Material.objects.filter(codigo__in=PREFERIDOS, activo=True))
         mats += list(Material.objects.filter(activo=True, unidad="MT").exclude(id__in=[m.id for m in mats])[:3])
-        mats += list(Material.objects.filter(activo=True).exclude(id__in=[m.id for m in mats])[: max(0, cantidad - len(mats))])
+        mats += list(
+            Material.objects.filter(activo=True).exclude(id__in=[m.id for m in mats])[: max(0, cantidad - len(mats))]
+        )
         mats = mats[:cantidad]
         ancho, alto = LETTER
         c = canvas.Canvas(salida, pagesize=LETTER)

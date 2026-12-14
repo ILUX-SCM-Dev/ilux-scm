@@ -18,7 +18,7 @@ class Command(BaseCommand):
         try:
             validate_password(clave)
         except ValidationError as exc:
-            raise CommandError(" ".join(exc.messages))
+            raise CommandError(" ".join(exc.messages)) from exc
         User = get_user_model()
         for nombre in ("admin", "almacen"):
             u = User.objects.filter(username=nombre).first()

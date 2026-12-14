@@ -1,12 +1,11 @@
 """Configuración del proyecto ILUX SCM (Sistema de Control de Materiales)."""
+
 import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY", "django-insecure-solo-para-desarrollo-cambiar-en-produccion"
-)
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-solo-para-desarrollo-cambiar-en-produccion")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 # En desarrollo se acepta cualquier host para poder probar desde el celular en la misma red.
 ALLOWED_HOSTS = ["*"] if DEBUG else os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
@@ -96,7 +95,9 @@ if DETRAS_DE_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = int(os.environ.get("ILUX_HSTS_SEGUNDOS", "86400"))  # 1 día; súbelo cuando el dominio sea definitivo
+    SECURE_HSTS_SECONDS = int(
+        os.environ.get("ILUX_HSTS_SEGUNDOS", "86400")
+    )  # 1 día; súbelo cuando el dominio sea definitivo
 CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
 
 # Horas que dura una sesión (el token vence aunque se siga usando). Al vencer, el celular pide iniciar sesión de nuevo;
