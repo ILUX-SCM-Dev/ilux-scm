@@ -143,16 +143,16 @@ class ApiRemisionesTests(Base):
     def firmar_payload(self, **kw):
         return self.payload(firmar=True, firma={"imagen": png_b64(), "nombre": "", "cedula": ""}, **kw)
 
-    def test_login_y_me(self):
+    def test_login_y_yo(self):
         c = APIClient()
         self.assertEqual(
             c.post("/api/auth/login/", {"username": "op", "password": "mala"}, format="json").status_code, 400
         )
         r = c.post("/api/auth/login/", {"username": "op", "password": "x"}, format="json").json()
         self.assertEqual(r["user"]["rol"], "OPERADOR")
-        c.credentials(HTTP_AUTHORIZATION="Token " + r["token"])
-        self.assertEqual(c.get("/api/auth/me/").json()["username"], "op")
-        self.assertEqual(APIClient().get("/api/auth/me/").status_code, 401)
+        self.assertNotIn("token", r)  # la sesión va en una cookie HttpOnly, no en la respuesta
+        self.assertEqual(c.get("/api/auth/yo/").json()["username"], "op")
+        self.assertEqual(APIClient().get("/api/auth/yo/").status_code, 401)
 
     def test_guardar_borrador_y_editarlo(self):
         p = self.payload()

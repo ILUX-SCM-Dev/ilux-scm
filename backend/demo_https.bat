@@ -11,6 +11,8 @@ echo Instalando dependencias...
 pip install -q -r requirements.txt
 set DJANGO_DEBUG=0
 set ILUX_DETRAS_DE_PROXY=1
+REM Sin redirigir a HTTPS: el tunel ya llega por HTTPS y asi http://localhost:8000 sigue sirviendo en esta laptop
+set ILUX_REDIRIGIR_HTTPS=0
 set DJANGO_ALLOWED_HOSTS=.trycloudflare.com,localhost,127.0.0.1
 set DJANGO_CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com
 for /f %%i in ('python -c "import secrets;print(secrets.token_urlsafe(50))"') do set DJANGO_SECRET_KEY=%%i

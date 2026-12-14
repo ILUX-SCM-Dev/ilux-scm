@@ -1,0 +1,90 @@
+"""Inicio y cierre de sesión con cookie (D26, issue #62).
+
+Flujo de la PWA: GET csrf/ (deja la cookie csrftoken) -> POST login/ con la cabecera X-CSRFToken -> la sesión
+queda en una cookie HttpOnly que el JavaScript no puede leer. La sesión dura SESION_HORAS desde que se inicia
+(no se alarga con el uso ni se cierra por inactividad).
+"""
+
+from datetime import timedelta
+
+from django.conf import settings
+from django.contrib.auth import authenticate, login, logout
+from django.http import JsonResponse
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views.csrf import csrf_failure
+from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
+from rest_framework import status
+from rest_framework.exceptions import Throttled, ValidationError
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.views import APIView
+
+from .seguridad import ControlIntentos
+from .usuarios import datos_usuario
+
+
+@method_decorator(ensure_csrf_cookie, name="dispatch")
+class CsrfView(APIView):
+    """Deja la cookie csrftoken. La PWA la pide al abrir y antes de iniciar sesión."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LoginView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    # Límite por IP: la oficina comparte una IP, por eso es holgado; el bloqueo por usuario frena a quien adivina claves
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "login"
+
+    def throttled(self, request, wait):
+        raise Throttled(wait=wait, detail="Demasiados inicios de sesión desde esta red. Espera un momento.")
+
+    def post(self, request):
+        usuario = (request.data.get("username") or "").strip()
+        espera = ControlIntentos.segundos_de_bloqueo(usuario)
+        if espera:
+            minutos = -(-espera // 60)
+            raise Throttled(
+                wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s)."
+            )
+        user = authenticate(request, username=usuario, password=request.data.get("password") or "")
+        if user is None:  # clave mala, usuario inexistente o desactivado: el mismo mensaje
+            ControlIntentos.registrar_fallo(usuario)
+            raise ValidationError("Usuario o contraseña incorrectos.")
+        ControlIntentos.limpiar(usuario)
+        login(request, user)  # crea la sesión nueva y cambia el token CSRF
+        # Vence a las SESION_HORAS de iniciada, se use o no (con una fecha fija no se alarga con cada petición)
+        request.session.set_expiry(timezone.now() + timedelta(hours=settings.SESION_HORAS))
+        return Response({"user": datos_usuario(user)})
+
+
+class LogoutView(APIView):
+    # Sin sesión (ya vencida) también responde 204: cerrar sesión nunca debe fallar en el celular
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        logout(request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class YoView(APIView):
+    def get(self, request):
+        return Response(datos_usuario(request.user))
+
+
+def csrf_fallido(request, reason=""):
+    """En la API responde JSON (la PWA renueva la cookie y reintenta); en el /admin, la página normal de Django."""
+    if request.path.startswith("/api/"):
+        return JsonResponse(
+            {"detail": "CSRF: la protección de la sesión venció. Recarga la página e inténtalo de nuevo."},
+            status=403,
+        )
+    return csrf_failure(request, reason=reason)

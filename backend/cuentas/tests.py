@@ -1,0 +1,185 @@
+"""Sesión con cookie, CSRF, Argon2, bloqueo y límite de peticiones (D26, issue #62)."""
+
+from datetime import timedelta
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.utils import timezone
+from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle
+
+from cuentas.seguridad import MAX_INTENTOS
+
+CLAVE = "Clave-Buena-2026"
+
+
+class Base(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user("ana", password=CLAVE)
+        self.c = APIClient()
+
+    def login(self, clave=CLAVE, usuario="ana", c=None, **extra):
+        c = c or self.c
+        return c.post("/api/auth/login/", {"username": usuario, "password": clave}, format="json", **extra)
+
+
+class SesionTests(Base):
+    def test_login_deja_la_sesion_en_una_cookie_httponly(self):
+        r = self.login()
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("token", r.data)
+        cookie = r.cookies["sessionid"]
+        self.assertTrue(cookie["httponly"])
+        self.assertEqual(cookie["samesite"], "Lax")
+        self.assertEqual(self.c.get("/api/auth/yo/").data["username"], "ana")
+
+    def test_sin_sesion_responde_401_no_403(self):
+        r = APIClient().get("/api/auth/yo/")
+        self.assertEqual(r.status_code, 401)  # la PWA usa el 401 para pedir el inicio de sesión
+        self.assertIn("WWW-Authenticate", r)
+
+    def test_logout_cierra_la_sesion(self):
+        self.login()
+        self.assertEqual(self.c.post("/api/auth/logout/").status_code, 204)
+        self.assertEqual(self.c.get("/api/auth/yo/").status_code, 401)
+
+    def test_logout_sin_sesion_no_falla(self):
+        self.assertEqual(APIClient().post("/api/auth/logout/").status_code, 204)
+
+    def test_la_sesion_vence_a_las_horas_configuradas(self):
+        antes = timezone.now()
+        self.login()
+        vence = self.c.session.get_expiry_date()
+        self.assertAlmostEqual((vence - antes).total_seconds(), 12 * 3600, delta=60)
+
+    @override_settings(SESION_HORAS=1)
+    def test_la_duracion_es_configurable(self):
+        antes = timezone.now()
+        self.login()
+        vence = self.c.session.get_expiry_date()
+        self.assertAlmostEqual((vence - antes).total_seconds(), 3600, delta=60)
+
+    def test_usarla_no_la_alarga(self):
+        # No hay cierre por inactividad ni sesión que se renueva: vence a la hora fija de siempre
+        self.login()
+        vence = self.c.session.get_expiry_date()
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(hours=3)):
+            self.assertEqual(self.c.get("/api/auth/yo/").status_code, 200)
+        self.assertEqual(self.c.session.get_expiry_date(), vence)
+
+    def test_sesion_vencida_da_401(self):
+        self.login()
+        sesion = self.c.session
+        sesion.set_expiry(timezone.now() - timedelta(minutes=1))
+        sesion.save()
+        self.assertEqual(self.c.get("/api/auth/yo/").status_code, 401)
+
+    def test_usuario_desactivado_no_entra_y_pierde_su_sesion(self):
+        self.login()
+        self.user.is_active = False
+        self.user.save()
+        self.assertEqual(self.c.get("/api/auth/yo/").status_code, 401)
+        self.assertEqual(self.login(c=APIClient()).status_code, 400)
+
+
+class CsrfTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.c = APIClient(enforce_csrf_checks=True)
+
+    def token(self):
+        return self.c.cookies["csrftoken"].value
+
+    def test_login_sin_token_csrf_se_rechaza_con_json(self):
+        r = self.login()
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("CSRF", r.json()["detail"])
+
+    def test_flujo_de_la_pwa(self):
+        self.assertEqual(self.c.get("/api/auth/csrf/").status_code, 204)
+        self.assertEqual(self.login(HTTP_X_CSRFTOKEN=self.token()).status_code, 200)
+        # Con sesión, lo que cambia datos exige el token; el login lo cambió, así que se vuelve a leer la cookie
+        sin_token = self.c.post("/api/auth/logout/")
+        self.assertEqual(sin_token.status_code, 403)
+        self.assertIn("CSRF", sin_token.data["detail"])
+        self.assertEqual(self.c.post("/api/auth/logout/", HTTP_X_CSRFTOKEN=self.token()).status_code, 204)
+
+    def test_la_cookie_csrf_es_legible_por_la_pwa(self):
+        r = self.c.get("/api/auth/csrf/")
+        self.assertFalse(r.cookies["csrftoken"]["httponly"])
+
+    @override_settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    def test_detras_de_un_proxy_https_el_origen_se_acepta(self):
+        # Caso del celular con npm run dev:https o del túnel: el proxy avisa que la conexión original era HTTPS
+        cabeceras = {"HTTP_HOST": "192.168.1.20:5173", "HTTP_X_FORWARDED_PROTO": "https"}
+        with self.settings(ALLOWED_HOSTS=["*"]):
+            self.c.get("/api/auth/csrf/", **cabeceras)
+            r = self.login(
+                HTTP_X_CSRFTOKEN=self.token(), HTTP_ORIGIN="https://192.168.1.20:5173", secure=False, **cabeceras
+            )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_un_origen_ajeno_se_rechaza(self):
+        self.c.get("/api/auth/csrf/")
+        r = self.login(HTTP_X_CSRFTOKEN=self.token(), HTTP_ORIGIN="https://otro-sitio.com")
+        self.assertEqual(r.status_code, 403)
+
+
+class ClavesTests(Base):
+    def test_las_claves_nuevas_usan_argon2(self):
+        self.assertTrue(self.user.password.startswith("argon2"))
+
+    def test_una_clave_vieja_pasa_a_argon2_al_entrar(self):
+        vieja = get_user_model().objects.create(username="luis", password=make_password(CLAVE, hasher="pbkdf2_sha256"))
+        self.assertTrue(vieja.password.startswith("pbkdf2_sha256"))
+        self.assertEqual(self.login(usuario="luis").status_code, 200)
+        vieja.refresh_from_db()
+        self.assertTrue(vieja.password.startswith("argon2"))
+
+
+class BloqueoTests(Base):
+    def test_bloquea_tras_los_intentos_fallidos_aun_con_clave_correcta(self):
+        for _ in range(MAX_INTENTOS):
+            self.assertEqual(self.login("mala").status_code, 400)
+        r = self.login()
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("minuto", r.data["detail"])
+
+    def test_un_login_correcto_reinicia_el_conteo(self):
+        for _ in range(MAX_INTENTOS - 1):
+            self.login("mala")
+        self.assertEqual(self.login().status_code, 200)
+        for _ in range(MAX_INTENTOS - 1):
+            self.assertEqual(self.login("mala", c=APIClient()).status_code, 400)
+
+    def test_el_bloqueo_es_por_usuario(self):
+        for _ in range(MAX_INTENTOS):
+            self.login("mala")
+        get_user_model().objects.create_user("luis", password=CLAVE)
+        self.assertEqual(self.login(usuario="luis").status_code, 200)
+
+    def test_usuario_inexistente_tambien_se_bloquea_sin_revelar_si_existe(self):
+        for _ in range(MAX_INTENTOS):
+            self.assertEqual(self.login("x", "fantasma").status_code, 400)
+        self.assertEqual(self.login("x", "fantasma").status_code, 429)
+
+
+class LimiteDePeticionesTests(Base):
+    @mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"login": "3/min"})
+    def test_el_inicio_de_sesion_tiene_limite_por_ip(self):
+        for usuario in ("u1", "u2", "u3"):
+            self.assertEqual(self.login("x", usuario).status_code, 400)
+        r = self.login()  # usuarios distintos, misma IP: aquí frena el límite y no el bloqueo por usuario
+        self.assertEqual(r.status_code, 429)
+        self.assertIn("esta red", r.data["detail"])
+
+    def test_la_api_tiene_limite_por_ip_y_por_usuario(self):
+        from django.conf import settings
+
+        clases = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]
+        self.assertIn("rest_framework.throttling.AnonRateThrottle", clases)
+        self.assertIn("rest_framework.throttling.UserRateThrottle", clases)

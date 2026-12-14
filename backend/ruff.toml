@@ -10,4 +10,4 @@ extend-exclude = ["**/migrations/*"]
 select = ["E", "W", "F", "I", "B", "UP", "DJ"]
 
 [lint.isort]
-known-first-party = ["config", "catalogo", "remisiones"]
+known-first-party = ["config", "catalogo", "cuentas", "remisiones"]

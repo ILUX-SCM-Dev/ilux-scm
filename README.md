@@ -59,9 +59,9 @@ servidor `waitress`. Para un despliegue permanente (enero) se usa el mismo mecan
 
 ## 1c. Seguridad: lo que ya trae y cómo se configura
 
-- **Sesiones con vencimiento:** el inicio de sesión dura `ILUX_SESION_HORAS` horas (12 por defecto). Al vencer, la app pide
-  iniciar sesión de nuevo; las remisiones firmadas sin señal siguen guardadas en el celular y se envían al volver a entrar.
-  Para cerrar sesiones a la fuerza: panel `/admin/` → *Tokens* → borrar.
+- **Sesiones con vencimiento:** la sesión va en una cookie HttpOnly y dura `ILUX_SESION_HORAS` horas (12 por defecto) desde
+  que se inicia; no se cierra por inactividad. Al vencer, la app pide iniciar sesión de nuevo; las remisiones firmadas sin
+  señal siguen guardadas en el celular y se envían al volver a entrar. Para cerrar las sesiones de alguien: desactivar el usuario.
 - **Bloqueo por intentos fallidos:** 5 fallos seguidos con el mismo usuario bloquean ese usuario 15 minutos (aunque
   después se escriba la clave correcta). Si bloquean a alguien por error en una demo, reiniciar el servidor lo desbloquea.
   El conteo vive en memoria; con varios procesos en producción hay que moverlo a una base compartida.
@@ -145,7 +145,7 @@ El diseño (logo, paleta de ILUX, tipografías incluidas en la app, accesibilida
 
 ## 6. API (resumen)
 
-Autenticación por token: `POST /api/auth/login/` → `Authorization: Token <token>`.
+Sesión con cookie: `GET /api/auth/csrf/` (cookie `csrftoken`) → `POST /api/auth/login/` con la cabecera `X-CSRFToken` → cookie `sessionid` (HttpOnly). Lo que cambia datos lleva `X-CSRFToken`. `GET /api/auth/yo/` dice quién está conectado; `POST /api/auth/logout/` cierra.
 
 | Ruta | Descripción |
 |---|---|
@@ -166,5 +166,5 @@ Los Excel traen una **Tabla de Excel con nombre fijo** (`Remisiones`, `Remisione
 
 - **Catálogo definitivo:** solo los materiales traen código impreso. Herramientas y equipos se buscan por nombre; el tipo (material/herramienta/equipo) se clasifica en *Gestión → Catálogo* o con la columna `tipo` en la base definitiva.
 - **Modo sin conexión:** funciona para crear y firmar (catálogo, proyectos y empleados quedan en el celular; las remisiones firmadas se encolan). No hay PDF hasta que se sincronice.
-- Los tokens no vencen (se invalidan al cerrar sesión). Para producción: HTTPS, `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY` propia, `DJANGO_ALLOWED_HOSTS`, PostgreSQL y copias de seguridad de `media/` (firmas).
+- Para producción: HTTPS, `DJANGO_DEBUG=0`, `DJANGO_SECRET_KEY` propia, `DJANGO_ALLOWED_HOSTS`, PostgreSQL y copias de seguridad de `media/` (firmas).
 - No incluye: firma remota del receptor desde su propio celular por QR, devoluciones parciales, reportes por proyecto ni integración directa con SAG/Odoo (ver trabajo futuro en la Entrega 3).

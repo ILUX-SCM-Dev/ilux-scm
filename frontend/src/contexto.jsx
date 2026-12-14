@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { api, setToken, getToken } from './api'
+import { api, prepararCsrf } from './api'
 import { leer, guardar } from './util'
 
 const Ctx = createContext(null)
@@ -7,7 +7,8 @@ const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
 
 export function AppProvider({ children }) {
-  const [user, setUser] = useState(() => (getToken() ? leer('ilux_user', null) : null))
+  // El usuario se guarda en el celular para trabajar sin señal; la sesión real es la cookie del servidor
+  const [user, setUser] = useState(() => leer('ilux_user', null))
   const [maestros, setMaestros] = useState(() => ({
     catalogo: leer('ilux_catalogo', []),
     proyectos: leer('ilux_proyectos', []),
@@ -37,8 +38,8 @@ export function AppProvider({ children }) {
 
   // ---- sesión
   const login = useCallback(async (username, password) => {
+    await prepararCsrf()
     const r = await api.post('/auth/login/', { username, password })
-    setToken(r.token)
     guardar('ilux_user', r.user)
     setUser(r.user)
   }, [])
@@ -49,7 +50,6 @@ export function AppProvider({ children }) {
     } catch {
       /* sin red: se cierra igual en este dispositivo */
     }
-    setToken(null)
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
     setUser(null)
@@ -57,12 +57,32 @@ export function AppProvider({ children }) {
 
   useEffect(() => {
     const f = () => {
-      setToken(null)
       guardar('ilux_user', null)
       setUser(null)
     }
     window.addEventListener('ilux:sesion-vencida', f)
     return () => window.removeEventListener('ilux:sesion-vencida', f)
+  }, [])
+
+  // Al abrir: cookie CSRF lista y, con señal, confirmar con el servidor que la sesión sigue viva (un 401 la cierra)
+  useEffect(() => {
+    try {
+      localStorage.removeItem('ilux_token') // resto de la versión con token (antes del #62)
+    } catch {
+      /* sin almacenamiento */
+    }
+    prepararCsrf()
+    if (leer('ilux_user', null) && navigator.onLine) {
+      api
+        .get('/auth/yo/')
+        .then((u) => {
+          guardar('ilux_user', u)
+          setUser(u)
+        })
+        .catch(() => {
+          /* 401: ya lo maneja ilux:sesion-vencida; sin red: se sigue con el usuario guardado */
+        })
+    }
   }, [])
 
   // ---- conexión
@@ -114,7 +134,7 @@ export function AppProvider({ children }) {
   )
 
   const enviarCola = useCallback(async () => {
-    if (enviando.current || !getToken()) return 0
+    if (enviando.current || !leer('ilux_user', null)) return 0
     enviando.current = true
     let enviadas = 0
     try {

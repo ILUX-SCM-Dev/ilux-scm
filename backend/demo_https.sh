@@ -6,6 +6,8 @@ cd "$(dirname "$0")"
 . venv/bin/activate
 pip install -q -r requirements.txt
 export DJANGO_DEBUG=0 ILUX_DETRAS_DE_PROXY=1
+# Sin redirigir a HTTPS: el túnel ya llega por HTTPS y así http://localhost:8000 sigue sirviendo en esta máquina
+export ILUX_REDIRIGIR_HTTPS=0
 export DJANGO_ALLOWED_HOSTS=".trycloudflare.com,localhost,127.0.0.1"
 export DJANGO_CSRF_TRUSTED_ORIGINS="https://*.trycloudflare.com"
 export DJANGO_SECRET_KEY="$(python -c 'import secrets;print(secrets.token_urlsafe(50))')"
