@@ -65,6 +65,8 @@ Nunca se hace push directo a `main` (el plan gratis no permite bloquearlo en rep
 
 - El título lleva la sección del documento de requerimientos (`[§7.4]`) o la decisión (`[D11]`): así se encuentra en segundos cuando ILUX pregunta por un punto.
 - Backend y frontend van en el mismo issue (corte vertical). Si pasa de tamaño M, se divide en dos sub-issues de la misma épica ("API" y "pantalla").
-- **Terminado** = pruebas nuevas y CI en verde, permisos por perfil revisados, cambios de datos en la bitácora, funciona sin conexión (si aplica) y revisión de otro integrante.
+- **Terminado** = pruebas nuevas y CI en verde; permisos por perfil revisados en la capa de servicios, la API y la pantalla; cambios de datos en la bitácora; sin conexión si está dentro del alcance de D11 (si no, la pantalla avisa que requiere conexión); los cambios de estado publican su aviso en vivo (D22); nada propio de ILUX escrito en el código (D20); horas reales registradas; revisión de otro integrante.
+- **Horas reales:** al cerrar un issue, anotar en el campo *Horas reales* del Project cuántas horas tomó. Sirve para afinar las próximas cotizaciones.
 - Un bug encontrado en el camino = issue aparte con la plantilla Bug, colgado de la épica donde apareció.
-- Requerimientos: `docs/requerimientos-v1.md`. Decisiones con ILUX: `docs/decisiones.md`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.
+- Requerimientos: `docs/requerimientos-v1.md`. Decisiones: `docs/decisiones.md` (D1–D28). Arquitectura: `docs/adr/`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.
+- El repositorio es público: nada de precios, contratos ni datos personales (cédulas, firmas, listas de empleados) en issues, commits o documentos.

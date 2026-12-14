@@ -1,68 +1,74 @@
-# ILUX SCM — Requerimientos funcionales V1 (resumen) y roadmap
+# SCM — Requerimientos funcionales V1 (resumen) y roadmap
 
-Fuente: "Documento maestro de requerimientos funcionales" de ILUX Ingeniería S.A.S. (v1.0, nov 2026), escaneado con notas a mano de la reunión del 1 dic 2026. Las secciones (§) son las del documento original.
+Fuente: "Documento maestro de requerimientos funcionales" de ILUX Ingeniería S.A.S. (v1.0, nov 2026), con las notas a mano de la reunión del 1 dic 2026, y los cambios acordados el 10, 11 y 13 dic. Las secciones (§) son las del documento original. Los cambios posteriores al documento se marcan con su decisión (`Dxx`, ver `docs/decisiones.md`).
 
 ## Alcance general (§1–3)
-- Dos módulos conectados: (1) solicitud de materiales, herramientas, equipos de seguridad y cotizaciones en sitio; (2) gestión de almacén, remisiones y recepción con QR y firma digital.
-- Independiente: sin integración con SAG ni otros sistemas; NO maneja inventarios, existencias, entradas, salidas ni saldos. Ningún valor en pesos (valor de cotización y de viáticos fueron tachados en la reunión).
+- Dos módulos conectados: (1) solicitud de materiales, herramientas, equipos de seguridad y cotizaciones desde la obra; (2) almacén, remisiones y recepción con QR y firma digital.
+- Independiente: sin integración con SAG ni otros sistemas; NO maneja inventarios, existencias ni saldos. Ningún valor en pesos.
+- Prioridades de calidad: autogestión de la empresa (D19), producto reutilizable con una instalación por cliente (D20), seguridad, capacidad para 30–50 usuarios a la vez (D18) y estabilidad.
 
 ## Flujo (§4)
-Solicitud en obra → revisión y cotización (líder de servicios) → aprobación del cliente (marcada a mano por la líder) → autorización interna (firma de la líder O del director operativo) → preparación en almacén (solicitud original intacta) → generación de remisión(es) → entrega (directa o con conductor) → recepción con QR, elemento por elemento → firma y cierre → consulta.
+Solicitud en obra → revisión de la líder de servicios → (solo con la casilla Cotización) aprobación del cliente → firma de la líder o de Diana (D2) → preparación en almacén (la solicitud original queda intacta) → una o varias remisiones, también manuales en otro día (D14) → despacho con el nombre del conductor (D15) → el operativo o ingeniero escanea el QR que entrega el conductor y recibe elemento por elemento (D16) → firma y cierre → consulta. Los avisos llegan en vivo (D22).
 
-## Perfiles (§5) — con notas a mano
-- Operativo e Ingeniería se UNEN en un perfil: crear solicitudes, consultar las suyas, recibir por QR, confirmar elementos, registrar novedades, firmar recepción.
-- Almacén: consultar autorizadas, modificar materiales/cantidades/unidades para el despacho, generar remisiones, entregas parciales, asignar remisiones.
-- Conductor: SIN perfil ni usuario (confirmado 1 dic 2026). Son pocos: almacén lo elige de una lista desplegable (lista corta administrada) al asignar la remisión. El conductor nunca firma por el receptor.
-- Líder de servicios: revisar, modificar, devolver para corrección, marcar cotización aprobada, firmar autorización, consultar/descargar, crear y editar usuarios.
-- Administrador: acceso total.
-- Director operativo: perfil propio (Diana); firma de autorización (opcional si ya firmó la líder) y puede reasignar remisiones.
+## Perfiles (§5)
+- **Operativo / Ingeniería** (un solo perfil, D1): crear solicitudes, consultar las suyas, recibir al escanear el QR, confirmar elementos, registrar novedades y cantidades recibidas, firmar la recepción. Trabaja sin conexión dentro del alcance de D11.
+- **Almacén**: consultar autorizadas, modificar materiales, cantidades y unidades del despacho, generar remisiones (también manuales, D14), entregas parciales, despachar con el nombre del conductor.
+- **Conductor**: sin usuario y sin lista; su nombre se escribe en la remisión (D15). Nunca firma por el receptor.
+- **Líder de servicios**: revisar, modificar, devolver para corrección, marcar la aprobación del cliente, firmar, consultar y descargar; administra usuarios, proyectos y clientes, y el catálogo (D17, D19, D21).
+- **Director operativo** (Diana, D3): firma de autorización (con la de la líder basta), consulta la bitácora.
+- **Administrador**: acceso total; configuración de la empresa y exportación completa (D19).
+- Ya no existe asignar ni reasignar remisiones (D16).
 
 ## Módulo 1 — Solicitud (§6)
-- 6.1 Información general: fecha y hora automáticas; fecha requerida (sin hora); proyecto o servicio (oblig.); cliente (oblig.); solicitante automático; número de servicio (numérico, miles, sin decimales, en rojo y negrita); número de cotización ILUX; tipo de solicitud = 4 casillas independientes: Material, Herramientas, Equipo de seguridad, Cotización (agregada a mano); actividades enumeradas automáticamente; observaciones de texto amplio. SIN valor de cotización.
-- 6.2 Buscador dinámico por nombre sobre el catálogo existente; muestra unidad; lista Código · Elemento · Unidad · Cantidad · Editar/Eliminar. Unidades: unidad, metro, global, kilogramo, etc.
-- 6.3 Información operativa: n.º técnicos, n.º auxiliares (enteros), horas (decimales), días (entero), horario Diurno/Nocturno, ¿vehículo ILUX? Sí/No, ¿viáticos? Sí/No. SIN valor de viáticos.
-- 6.4 Firmas de director y líder; ninguna obligatoria al crear; nota: que esta parte esté solo en la vista de la líder. Regla para enviar a almacén: aprobada por el cliente + al menos una firma.
-- 6.5 Envío a la líder: consecutivo SOL-2026-0001, fecha/hora, solicitante, notificación. Nota a mano: "que no se vea directamente, toca buscarla" = las listas no muestran todo; una solicitud se encuentra buscando su número (confirmado).
-- 6.6 Panel de la líder: número y fecha, proyecto y cliente, solicitante y n.º de servicio, estado; filtrar por estado (nota). Nota: "son 2 tipos de solicitud: las que toca aprobar desde 0 y las que ya están" = con la casilla Cotización pasa por aprobación del cliente; sin ella es un servicio ya aprobado y salta ese paso (confirmado; falta confirmar con ILUX que siga necesitando una firma).
+- 6.1 Información general: fecha y hora automáticas; fecha requerida (sin hora); **proyecto de una lista con búsqueda** (D21) y cliente que se llena con el proyecto (propuesta, P9); solicitante automático; número de servicio (entero, separador de miles, en rojo y negrita; P10); número de cotización interna; tipo de solicitud con 4 casillas (Material, Herramientas, Equipo de seguridad, Cotización); actividades enumeradas; observaciones amplias. Sin valor de cotización.
+- 6.2 Buscador dinámico por nombre sobre el catálogo; muestra la unidad; lista Código · Elemento · Unidad · Cantidad · Editar/Eliminar. Si falta un elemento, lo crea la líder o el administrador (D17).
+- 6.3 Información operativa: técnicos y auxiliares (enteros), horas (decimales), días (entero), horario Diurno/Nocturno, ¿vehículo de la empresa? Sí/No, ¿viáticos? Sí/No. Sin valor de viáticos.
+- 6.4 Firmas de la líder y de Diana, solo en su vista. Regla (D2): siempre firma de la líder o de Diana; con la casilla Cotización, además, aprobación del cliente.
+- 6.5 Envío a la líder: consecutivo `SOL-AAAA-NNNN` (prefijo configurable), fecha y hora, solicitante, aviso en vivo. Borradores sin límite de tiempo (D8). Sin señal queda "Provisional" hasta sincronizar (D11).
+- 6.6 Panel de la líder: número y fecha, proyecto y cliente, solicitante y número de servicio, estado; filtro por estado; las solicitudes se encuentran buscando su número (D1).
 
 ## Módulo 2 — Almacén (§7)
-- Bandeja de autorizadas; modificar elementos sin justificar; la solicitud original NO se borra ni sobrescribe; la remisión es un documento independiente ligado a la solicitud.
-- Consecutivo de remisiones independiente, automático, sin duplicados con usuarios simultáneos; el actual de ILUX es 5119 → la siguiente es 5120.
-- Entregas parciales: una solicitud puede generar varias remisiones, cada una con consecutivo y QR propio.
-- Asignación: directa al operativo/ingeniero, o mediante conductor.
+- Bandeja de autorizadas, actualizada en vivo; almacén modifica elementos sin justificar y hasta el final (D5); la solicitud original no se sobrescribe; la remisión es un documento aparte ligado a la solicitud y hereda proyecto y cliente (D21).
+- Consecutivo de remisiones de cuatro dígitos, sin duplicados, con número inicial configurable (D9).
+- Entregas parciales: una solicitud puede generar varias remisiones en días distintos; almacén marca la última (D5). Remisión manual en cualquier día, siempre ligada a una solicitud (D14, P3).
+- Despacho: nombre del conductor en texto libre (D15). No hay asignación (D16).
+- Correcciones después de generada, con salvaguardas (D7).
 
 ## Recepción (§8)
-- QR único por remisión; el operativo lo escanea desde SU sesión; confirma cada elemento: Recibido / Recibido con novedad (+ descripción). La recepción siempre puede firmarse aunque haya novedades.
-- Firma en pantalla registra: usuario, fecha y hora, n.º de remisión, elementos y novedades, firma. Descarga en PDF y Excel.
-- El QR no debe dar acceso libre a la información ni permitir firmar en nombre del receptor (§14).
+- QR único por remisión con identificador firmado; abrirlo exige sesión (§14, D26).
+- Recibe quien escanea con su sesión (D16, P2). Confirma cada elemento: Recibido / Recibido con novedad (+ descripción y cantidad real recibida, P7). Siempre se puede firmar, aunque haya novedades. Funciona sin señal (D11).
+- La firma registra usuario, fecha y hora, número de remisión, elementos, novedades y firma. La recepción firmada no se modifica; las correcciones van por D7.
 
-## Devolución de herramientas (§9) — FUERA DE V1
+## Devolución de herramientas (§9) — fuera de V1
 Nota a mano: "Todavía no (integración con SAG)".
 
 ## Estados (§10)
-- Solicitud: En elaboración, En revisión, Devuelta para corrección, Pendiente de aprobación del cliente, Pendiente de autorización, Autorizada para almacén, En proceso de despacho, Remisionada completamente.
-- Remisión: En preparación, Pendiente de entrega, Asignada a conductor, Pendiente de recepción, Recibida, Recibida con novedades.
-- Cambios de estado automáticos según las acciones.
+- Solicitud: En elaboración, En revisión, Devuelta para corrección, Pendiente de aprobación del cliente (solo con Cotización), Pendiente de autorización, Autorizada para almacén, En proceso de despacho, Remisionada completamente; más Cancelada (D7).
+- Remisión (propuesta, se cierra en el diseño de la Fase 0): En preparación → Despachada → Recibida / Recibida con novedades; más Anulada (D7) y excepción por siniestro o no entrega (P4). Reemplaza "Pendiente de entrega", "Asignada a conductor" y "Pendiente de recepción", que dependían de la asignación.
+- Los cambios de estado son automáticos y avisan en vivo (D22).
 
-## Documentos (§11), auditoría (§12), notificaciones (§13)
-- PDF: solicitud, remisión (con QR), soporte de recepción; con identificación ILUX, código, versión y vigencia del formato.
-- Excel individual y consolidado por periodo con filtros: fechas, proyecto, cliente, solicitante, responsable de entrega, estado, n.º de servicio, materiales.
-- Bitácora: quién creó, modificó (valor anterior y nuevo), aprobó, firmó, generó, recibió; usuarios normales no pueden borrarla.
-- Notificaciones dentro de la app (nueva solicitud, devuelta, aprobada, autorizada, remisión asignada, pendiente de recepción, recepción finalizada). Sin "herramientas pendientes de devolución".
+## Documentos (§11), auditoría (§12), avisos (§13)
+- PDF de solicitud, remisión (formato OP-I-F-01, columnas E/R/P/D, sin valores, D10) y soporte de recepción; los datos del formato salen de la configuración de la empresa. Los PDF oficiales se guardan versionados y sin sobrescribir (D25).
+- Excel individual y consolidado con filtros: fechas, proyecto, cliente, solicitante, conductor, receptor, estado, número de servicio, materiales.
+- Bitácora: quién creó, modificó (valor anterior y nuevo), aprobó, firmó, generó, despachó y recibió; nadie la borra desde la app (D26).
+- Avisos dentro de la app y en vivo (D22); sin correo en V1. Sin "herramientas pendientes de devolución".
 
-## Segunda fase (§18) — FUERA DE V1
-Indicadores de gestión para gerencia (nota: "herramientas pendientes de devolución → no tener en cuenta").
+## Autogestión (D19)
+Paneles dentro de la app: usuarios (crear, desactivar, perfil, restablecer contraseña), proyectos y clientes, catálogo con importador, configuración de la empresa (formato, logo, consecutivos, opciones del flujo), exportación completa y bitácora con filtros. Manuales por perfil, del administrador y técnico.
+
+## Segunda fase (§18) — fuera de V1
+Indicadores de gestión para gerencia; devoluciones con SAG; avisos por correo.
 
 ## Decisiones
-Ver `docs/decisiones.md` (D1–D13, respondidas el 1 dic 2026).
+Ver `docs/decisiones.md` (D1–D28, pendientes P1–P12 y T1–T4) y `docs/adr/` (arquitectura).
 
 ## Roadmap V1 (orden)
-0. Alineación: decisiones con ILUX, modelo de datos y estados, épicas/issues/milestones, tag v0.1-prototipo.
-1. Fundaciones: perfiles y permisos (grupos, incluido Director operativo), usuarios (Empleado → usuario) y lista de conductores sin usuario, bitácora de auditoría, consecutivos (SOL y remisión de 4 dígitos con inicio configurable), PostgreSQL en dev/CI, componentes de formulario, base del modo sin conexión y sincronización. → control: decisiones cerradas.
-2. Módulo 1: modelo y API de solicitud, formulario (6.1–6.3), buscador, borrador y envío, mis solicitudes, panel de la líder, revisión/devolución, aprobación y firmas, PDF/Excel. → Demo 1 a ILUX.
-3. Módulo 2: bandeja de almacén, preparar despacho, generar remisión, entregas parciales (almacén marca la última), asignación (operativo o conductor de lista), modificar remisión ya generada con salvaguardas (D7), PDF de remisión sobre el formato OP-I-F-01, retirar flujo viejo y /verificar público.
-4. Recepción QR: recepción con sesión, ítem por ítem, firma ligada al usuario, soporte de recepción. → Demo flujo completo.
-5. Reportes: Excel consolidado, historial, bandejas de avisos, búsqueda y filtros.
-6. Producción: seguridad por perfil, pruebas completas, respaldo/infra/costo, base definitiva, manual y piloto. → V1 en producción.
+0. **Alineación:** arranque con ILUX (contrato, información, accesos, pendientes), decisiones en `docs/`, diseño del modelo, estados, permisos, eventos y sin conexión; tag `v0.1-prototipo`.
+1. **Fundaciones:** ASGI con Channels y Docker; PostgreSQL y Valkey con Docker Compose; sesión segura con doble factor; CI completo; perfiles y permisos; usuarios; bitácora; consecutivos; configuración de la empresa; componentes de formulario; base sin conexión.
+2. **Módulo 1:** modelo y API de solicitud; proyectos y clientes; formulario; buscador; borrador y envío; avisos en vivo; mis solicitudes; panel de la líder; revisión; firmas; cancelación; PDF y Excel. → Demo 1.
+3. **Módulo 2:** bandeja; preparar despacho; generar remisión (también manual); entregas parciales; despacho con conductor; correcciones D7; PDF OP-I-F-01; retirar el flujo viejo. 
+4. **Recepción:** recibir al escanear; elemento por elemento; firma; soporte de recepción. → Demo del flujo completo (hito `v1.0-β`).
+5. **Reportes y autogestión:** Excel consolidado; historial y bitácora; centro de avisos; búsqueda; panel de catálogo y exportación completa.
+6. **Producción:** despliegue en DigitalOcean; respaldos; prueba de carga y OWASP ZAP; revisión de seguridad; base definitiva; pruebas de aceptación; manuales; entrega con acta. → V1 en producción (hito `v1.0 Producción`).
 
-Organización en GitHub (ver `docs/flujo-de-trabajo.md`): épica (issue padre, etiqueta `épica`) → sub-issues por feature, corte vertical S/M, título con la sección del documento (ej. "[§7.4] Entregas parciales") → checklist de criterios de aceptación. Milestones propuestos: v1.0-α Demo solicitudes (fases 0–2), v1.0-β Flujo completo (fases 3–4), v1.0 Producción (fases 5–6), Fase 2 (post V1). Las fechas iniciales (18 dic / mediados de enero / 29 ene) ya no alcanzan por D11; se fijan al cerrar la Fase 1.
+Plazo propuesto: 40 días calendario desde el arranque (D28); las fechas de los milestones se fijan ese día.
