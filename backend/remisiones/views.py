@@ -12,6 +12,8 @@ from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from auditoria.models import Registro
+from auditoria.servicios import ip_de, registrar
 from catalogo.models import Material
 from cuentas.usuarios import es_admin
 
@@ -113,12 +115,14 @@ class RemisionViewSet(
         params["_user"] = self.request.user
         return filtrar(qs, params)
 
+    @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         r = self.get_object()
         if r.estado != Remision.Estado.BORRADOR:
             raise ValidationError("Solo se puede eliminar un borrador. Una remisión firmada se anula.")
         if r.entregada_por_id != request.user.id and not es_admin(request.user):
             raise PermissionDenied("Solo quien creó el borrador o un administrador puede eliminarlo.")
+        registrar(Registro.Accion.ELIMINAR, objeto=r, objeto_texto=f"Borrador {r.id}", request=request)
         r.items.all().delete()
         r.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
@@ -142,10 +146,12 @@ class RemisionViewSet(
                 if d["firmar"] and r.estado == Remision.Estado.FIRMADA:
                     return Response(RemisionDetailSerializer(base_queryset().get(pk=r.pk)).data)
                 raise ValidationError("Esta remisión ya no es un borrador y no se puede modificar.")
+            accion = Registro.Accion.MODIFICAR
             r.proyecto, r.recibida_por, r.observaciones = d["proyecto"], d["recibida_por"], d["observaciones"]
             r.save()
             r.items.all().delete()
         else:
+            accion = Registro.Accion.CREAR
             r = Remision.objects.create(
                 id=d["id"],
                 proyecto=d["proyecto"],
@@ -167,28 +173,35 @@ class RemisionViewSet(
                 devolver_antes_de=it["devolver_antes_de"] if m.tipo != Material.Tipo.MATERIAL else None,
             ).save()
 
+        registrar(
+            accion,
+            objeto=r,
+            objeto_texto=f"Borrador {r.id}",
+            cambios={"proyecto": r.proyecto, "recibida_por": r.recibida_por, "items": len(d["items"])},
+            request=request,
+        )
         if d["firmar"]:
             f = d["firma"]
-            ip = (
-                request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR")
-            ) or None
             r.firmar(
                 archivo_de_firma(f, r.id),
                 f.get("nombre") or r.recibida_por.nombre,
                 f.get("cedula") or r.recibida_por.cedula,
-                ip,
+                ip_de(request),
             )
+            registrar(Registro.Accion.FIRMAR, objeto=r, request=request)
         r = base_queryset().get(pk=r.pk)
         return Response(
             RemisionDetailSerializer(r).data, status=status.HTTP_201_CREATED if d["firmar"] else status.HTTP_200_OK
         )
 
     @action(detail=True, methods=["post"], url_path="anular")
+    @transaction.atomic
     def anular(self, request, pk=None):
         if not es_admin(request.user):
             raise PermissionDenied("Solo un administrador puede anular remisiones.")
         r = self.get_object()
         r.anular(request.user, request.data.get("motivo"))
+        registrar(Registro.Accion.ANULAR, objeto=r, detalle=r.motivo_anulacion, request=request)
         return Response(RemisionDetailSerializer(base_queryset().get(pk=r.pk)).data)
 
     @action(detail=True, methods=["get"], url_path="pdf")
@@ -278,6 +291,7 @@ class HerramientasPendientesExcelView(APIView):
 
 
 class DevolverItemView(APIView):
+    @transaction.atomic
     def post(self, request, pk):
         item = ItemRemision.objects.select_related("material", "remision").filter(pk=pk).first()
         if not item:
@@ -288,9 +302,10 @@ class DevolverItemView(APIView):
             raise ValidationError("Los materiales consumibles no se devuelven; solo herramientas y equipos.")
         if hasattr(item, "devolucion"):
             raise ValidationError("Este ítem ya fue devuelto.")
-        Devolucion.objects.create(
+        dev = Devolucion.objects.create(
             item=item, recibida_por=request.user, observacion=(request.data.get("observacion") or "")[:255]
         )
+        registrar(Registro.Accion.DEVOLVER, objeto=dev, detalle=dev.observacion, request=request)
         return Response({"ok": True}, status=status.HTTP_201_CREATED)
 
 

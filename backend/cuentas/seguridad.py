@@ -23,11 +23,13 @@ class ControlIntentos:
 
     @classmethod
     def registrar_fallo(cls, usuario):
+        """Suma un fallo y devuelve True si con este quedó bloqueado."""
         clave = cls._clave(usuario)
         datos = cache.get(clave) or {"fallos": 0, "hasta": 0}
         datos["fallos"] += 1
         datos["hasta"] = timezone.now().timestamp() + BLOQUEO_SEGUNDOS
         cache.set(clave, datos, BLOQUEO_SEGUNDOS)
+        return datos["fallos"] == MAX_INTENTOS
 
     @classmethod
     def limpiar(cls, usuario):
