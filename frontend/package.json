@@ -40,6 +40,6 @@
     "prettier": "^3.10.3",
     "vite": "^5.4.8",
     "vite-plugin-pwa": "^0.20.5",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }
