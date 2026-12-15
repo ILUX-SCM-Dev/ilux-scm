@@ -17,6 +17,13 @@ set ILUX_REDIRIGIR_HTTPS=0
 set DJANGO_ALLOWED_HOSTS=.trycloudflare.com,localhost,127.0.0.1
 set DJANGO_CSRF_TRUSTED_ORIGINS=https://*.trycloudflare.com
 for /f %%i in ('python -c "import secrets;print(secrets.token_urlsafe(50))"') do set DJANGO_SECRET_KEY=%%i
+REM El front compilado ya no va en git (#61): se compila si falta (necesita Node 22)
+if not exist ..\frontend\dist\index.html (
+  pushd ..\frontend
+  call npm ci
+  call npm run build
+  popd
+)
 python manage.py migrate
 python manage.py cargar_demo
 python manage.py collectstatic --noinput
@@ -31,4 +38,5 @@ if errorlevel 1 (
 )
 echo.
 echo ===== App lista en http://localhost:8000 (solo esta laptop). Ahora abre el tunel de Cloudflare. =====
-python -m waitress --listen=127.0.0.1:8000 --threads=8 config.wsgi:application
+REM Uvicorn (ASGI): sirve tambien los WebSockets de los avisos en vivo (#61)
+uvicorn config.asgi:application --host 127.0.0.1 --port 8000 --proxy-headers

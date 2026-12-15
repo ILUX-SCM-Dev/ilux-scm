@@ -40,7 +40,7 @@ python manage.py cargar_demo
 python manage.py runserver
 ```
 
-El front ya viene compilado en `frontend/dist` y Django lo sirve en `/`. No necesitas Node para probar.
+Desde el #61 el front compilado no va en git: `iniciar.*` lo compila si falta (necesitas Node 22). Django lo sirve en `/`.
 
 ## 1b. Demostración con HTTPS desde cualquier celular (túnel de Cloudflare)
 
@@ -57,7 +57,7 @@ sin instalar nada en un servidor:
    de sesión, por eso se cambia la clave y se cierra el túnel después.
 
 Este modo usa `DJANGO_DEBUG=0`, `ILUX_DETRAS_DE_PROXY=1` (confía en el encabezado `X-Forwarded-Proto` del túnel) y el
-servidor `waitress`. Para un despliegue permanente (enero) se usa el mismo mecanismo detrás de Caddy o nginx.
+servidor Uvicorn (ASGI, con WebSockets). Para un despliegue permanente (enero) se usa el mismo mecanismo detrás de Caddy o nginx.
 
 ## 1c. Seguridad: lo que ya trae y cómo se configura
 
@@ -117,7 +117,7 @@ python manage.py test        # 50 pruebas: reglas de negocio, API, PDF/Excel, im
 config/        Configuración de Django y rutas (sirve el front en "/")
 catalogo/      Grupos y materiales (material/herramienta/equipo), importador Excel/CSV, API de catálogo
 remisiones/    Remisión, ítems, firma, consecutivo, devoluciones; API, PDF (ReportLab) y Excel (openpyxl)
-frontend/      React + Vite (PWA). Código fuente en frontend/src, compilado en frontend/dist
+frontend/      React + Vite (PWA). Código fuente en frontend/src, compilado en frontend/dist (no va en git)
 data/          BASE_DE_DATOS_MATERIAL.xls (catálogo de ILUX) y codigos_de_prueba.pdf
 ```
 

@@ -111,3 +111,27 @@ jobs:
 
       - name: Compilar
         run: npm run build
+
+  docker:
+    name: Imagen de producción (Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir la imagen
+        run: docker build -t scm .
+
+      - name: La imagen arranca y responde
+        # Sin base de datos real: /api/salud/ responde 503, pero responde (Uvicorn y Django arrancaron)
+        run: |
+          docker run -d --name scm -p 8080:8080 \
+            -e DJANGO_SECRET_KEY=prueba-ci -e DATABASE_URL=sqlite:///:memory: \
+            -e DJANGO_ALLOWED_HOSTS=localhost -e ILUX_REDIRIGIR_HTTPS=0 scm
+          for i in $(seq 1 20); do
+            codigo=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/salud/ || true)
+            [ "$codigo" = "200" ] || [ "$codigo" = "503" ] && break
+            sleep 1
+          done
+          echo "Respuesta de /api/salud/: $codigo"
+          docker logs scm
+          [ "$codigo" = "200" ] || [ "$codigo" = "503" ]

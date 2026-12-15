@@ -47,6 +47,8 @@ export default defineConfig(({ mode }) => ({
       '/api': { target: 'http://127.0.0.1:8000', xfwd: true },
       '/admin': { target: 'http://127.0.0.1:8000', xfwd: true },
       '/static': { target: 'http://127.0.0.1:8000', xfwd: true },
+      // Avisos en vivo (WebSocket, #61)
+      '/ws': { target: 'ws://127.0.0.1:8000', ws: true, xfwd: true },
     },
   },
 }))

@@ -6,6 +6,8 @@ from django.contrib import admin
 from django.http import FileResponse, Http404
 from django.urls import include, path, re_path
 
+from config.salud import salud
+
 
 def spa(request, ruta=""):
     """Sirve el front compilado (React). Cualquier ruta desconocida devuelve index.html."""
@@ -28,6 +30,7 @@ def spa(request, ruta=""):
 
 
 urlpatterns = [
+    path("api/salud/", salud),
     path("admin/", admin.site.urls),
     path("api/auth/", include("cuentas.urls")),
     path("api/", include("catalogo.urls")),

@@ -7,3 +7,6 @@ data/
 frontend/node_modules/
 staticfiles/
 db_demo.sqlite3
+
+# El front compilado ya no va en git (#61): se genera con npm run build o dentro del Dockerfile
+frontend/dist/
