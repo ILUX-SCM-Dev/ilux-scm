@@ -18,7 +18,7 @@
     "html5-qrcode": "^2.3.8",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.26.2",
+    "react-router-dom": "^7.18.7",
     "signature_pad": "^5.0.4"
   },
   "devDependencies": {

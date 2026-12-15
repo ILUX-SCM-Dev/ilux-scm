@@ -1,0 +1,15 @@
+# Cobertura de las pruebas (#64). Reporte: coverage run manage.py test --settings=config.settings.test && coverage report
+[run]
+source = .
+omit =
+    */migrations/*
+    */tests*.py
+    manage.py
+    config/asgi.py
+    config/wsgi.py
+    config/settings/*
+    venv/*
+
+[report]
+show_missing = False
+skip_empty = True

@@ -1,6 +1,6 @@
 # ADR 0006 — Sin conexión operativo
 
-- Estado: Propuesta · 13 dic 2026 · Decisión D11 (falta la aceptación de ILUX, P1)
+- Estado: Aceptada · 13 dic 2026, aceptada el 14 dic (P1) · Decisión D11
 
 ## Contexto
 El 1 dic se pidió que todas las funciones sirvieran sin conexión. El 10 dic ILUX aclaró que el corte real es corto: casi todos tienen Wi-Fi y lo recuperan el mismo día, salvo el conductor y el operario en obra.

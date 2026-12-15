@@ -1,0 +1,100 @@
+# 04 · Contrato de la API REST y de los eventos en vivo
+
+La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
+
+## Convenciones de la API
+
+- Base `/api/`, JSON, sesión con cookie y CSRF en todo lo que no sea `GET` (#62). Sin versión en la URL mientras haya un solo cliente (la PWA se publica junto con el servidor).
+- Nombres en español y en plural: `/api/solicitudes/`, `/api/remisiones/`.
+- Las transiciones de estado son acciones `POST` aparte, nunca un `PATCH` al campo `estado`: `POST /api/solicitudes/{id}/enviar/`.
+- Listas paginadas de 50 (ya configurado) con `?page=`; filtros por parámetros (`?estado=`, `?numero=`, `?proyecto=`, `?q=`).
+- **Errores** (formato que ya usa el prototipo):
+  ```json
+  {"detail": "Texto legible para mostrar", "errores": {"campo": ["mensaje"]}, "codigo": "ya_recibida"}
+  ```
+  `codigo` es nuevo y opcional: un texto fijo para que la pantalla reaccione sin leer el mensaje.
+- **Códigos:** 400 datos inválidos o regla de negocio · 401 sin sesión · 403 sin permiso · 404 no existe o no la puede ver (no se distingue, para no revelar números ajenos) · 409 conflicto (versión vieja, ya recibida, estado cambió) · 429 límite de peticiones.
+- **Concurrencia:** los recursos editables devuelven `version`. Todo `PATCH` y toda acción mandan la `version` que la pantalla tenía; si no coincide, 409 `codigo: "version"` y la pantalla recarga el detalle y avisa "alguien más cambió esto".
+- **Sin duplicados:** lo que se crea en el celular lleva su UUID en el cuerpo (`id`) y la cabecera `Idempotency-Key` con el UUID de la acción de la cola. Reenviar la misma acción devuelve la misma respuesta (ver [05](05-sin-conexion.md)).
+
+## Rutas
+
+| Ruta | Métodos | Para | Issue |
+|---|---|---|---|
+| `/api/auth/csrf/`, `login/`, `logout/`, `yo/` | GET / POST | Sesión (ya existe) | #62 |
+| `/api/usuarios/` · `{id}/` | GET POST · GET PATCH | Panel de usuarios | #20 |
+| `/api/usuarios/{id}/desactivar/` · `activar/` · `restablecer-contrasena/` | POST | | #20 |
+| `/api/configuracion/` · `logo/` | GET PATCH · PUT | Configuración de la empresa | #63 |
+| `/api/unidades/` | GET POST PATCH | Unidades | #63 |
+| `/api/catalogo/elementos/?q=&tipo=&activo=` | GET POST PATCH | Buscador y panel | #29 #67 |
+| `/api/catalogo/importar/` | POST (vista previa) · POST `?confirmar=1` | Importador | #67 |
+| `/api/clientes/` · `/api/proyectos/?q=&archivado=` | GET POST PATCH | Listas con búsqueda | #65 |
+| `/api/solicitudes/?estado=&numero=&proyecto=&mias=1` | GET POST | Mis solicitudes, panel de la líder | #27 #32 #33 |
+| `/api/solicitudes/{id}/` | GET PATCH | Detalle y edición | #27 #34 |
+| `/api/solicitudes/{id}/enviar/` · `devolver/` · `aprobar-revision/` · `aprobacion-cliente/` · `firmar/` · `cancelar/` | POST | Transiciones (ver [02](02-estados.md)) | #31 #34 #35 #36 |
+| `/api/solicitudes/{id}/pdf/` · `excel/` · `historial/` | GET | Documentos e historial | #37 #54 |
+| `/api/remisiones/?estado=&solicitud=&numero=` | GET POST | Bandeja de almacén; crear en preparación | #39 #40 |
+| `/api/remisiones/{id}/` | GET PATCH | Detalle; editar en preparación | #40 |
+| `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
+| `/api/remisiones/{id}/pdf/?version=` | GET | PDF oficial guardado | #45 |
+| `/api/remisiones/qr/{token}/` | GET | Resuelve el QR firmado a la remisión (exige sesión) | #48 |
+| `/api/conductores/sugerencias/?q=` | GET | Nombres ya usados (D15) | #43 |
+| `/api/recepciones/` | POST | Recibir y firmar (también desde la cola) | #48 #49 #50 |
+| `/api/recepciones/{id}/pdf/` | GET | Soporte de recepción | #51 |
+| `/api/avisos/?desde=` · `leer/` · `no-leidos/` | GET · POST · GET | Bandeja y avisos perdidos | #55 #66 |
+| `/api/bitacora/?modelo=&objeto=&usuario=&desde=&hasta=` | GET | Bitácora con filtros | #21 #54 |
+| `/api/sincronizacion/paquete/?desde=` | GET | Lo que el celular guarda para trabajar sin señal | #25 |
+| `/api/reportes/consolidado/` | GET | Excel consolidado con filtros | #53 |
+| `/api/exportar/` | GET | Exportación completa (administrador) | #67 |
+
+Las rutas del prototipo (`/api/empleados/`, `/api/verificar/`, `/api/herramientas/…`, `/api/items/…/devolver/`, `/api/resumen/`) se retiran en #46.
+
+Ejemplo, recibir una remisión:
+
+```http
+POST /api/recepciones/
+Idempotency-Key: 6f1c…   (UUID de la acción en la cola)
+
+{
+  "id": "0b7e…",                 // UUID creado en el celular
+  "remision": 5121,
+  "version_recibida": 1,
+  "firmada_en_dispositivo": "2027-01-20T16:42:10-05:00",
+  "firma_png": "data:image/png;base64,…",
+  "elementos": [
+    {"elemento_remision": 88, "resultado": "RECIBIDO", "recibido": "10"},
+    {"elemento_remision": 89, "resultado": "NOVEDAD", "recibido": "7", "novedad": "Llegaron 3 tubos partidos"}
+  ]
+}
+```
+
+Respuestas: `201` con la recepción · `409 {"codigo": "ya_recibida", "detail": "Ya la recibió Ana Pérez el 20/01 a las 4:40 p. m."}` · `409 {"codigo": "anulada"}`.
+
+## Eventos en vivo
+
+Por el canal solo viaja `{"tipo": "...", "id": "..."}` (ya implementado en `notificaciones.eventos.publicar`, #61). La pantalla pide el detalle a la API, que vuelve a revisar permisos. Cada evento que va a un usuario concreto también se guarda en `Notificacion` (#66) para quien estaba sin señal; los que van a un perfil o a todos se guardan una vez por cada usuario activo de ese perfil.
+
+| Tipo | A quién (grupo) | `id` | Qué hace la pantalla |
+|---|---|---|---|
+| `solicitud.enviada` | `perfil_LIDER`, `perfil_DIRECTOR` | UUID de la solicitud | Agrega al panel; suma al contador |
+| `solicitud.devuelta` | `usuario_<solicitante>` | UUID | Aviso "te devolvieron SOL-…" |
+| `solicitud.pendiente_autorizacion` | `perfil_DIRECTOR` | UUID | Agrega a "por firmar" |
+| `solicitud.autorizada` | `perfil_ALMACEN`, `usuario_<solicitante>` | UUID | Entra a la bandeja de almacén |
+| `solicitud.en_despacho` · `solicitud.remisionada` | `usuario_<solicitante>` (+ `perfil_LIDER` en remisionada) | UUID | Actualiza el estado |
+| `solicitud.cancelada` | `usuario_<solicitante>`, `perfil_LIDER` (+ `perfil_ALMACEN` si estaba autorizada) | UUID | Saca de las bandejas |
+| `remision.en_preparacion` | `perfil_ALMACEN` | id de la remisión | Muestra "la está preparando X" |
+| `remision.generada` | `usuario_<solicitante>` | id | Actualiza el estado |
+| `remision.despachada` | `usuario_<solicitante>`, `perfil_OPERATIVO` (cualquiera puede recibirla, P2) | id | Actualiza; el celular la agrega a su paquete sin conexión |
+| `remision.recibida` | `perfil_ALMACEN`, `perfil_LIDER`, `usuario_<solicitante>` | id | Actualiza; el resto de celulares la borra de su paquete |
+| `remision.pendiente_entrega` · `remision.anulada` · `remision.modificada` | `perfil_ALMACEN`, `perfil_LIDER`, `usuario_<solicitante>` (+ receptor en modificada) | id | Actualiza |
+| `catalogo.cambio` · `proyectos.cambio` | `todos` | `"*"` | El celular refresca su copia |
+| `sesion.cerrada` | `usuario_<id>` | — | Ya existe como cierre del socket (código 4403) |
+
+### Lado del navegador (#66)
+
+1. Abre `/ws/avisos/` al iniciar sesión.
+2. Si se cierra con código 4401 (sin sesión) o 4403 (cerrada por el servidor), **no** reconecta: lleva al inicio de sesión.
+3. Cualquier otro cierre: reconecta con esperas crecientes (1, 2, 4, 8… hasta 30 s, con algo de azar). Antes de reconectar llama `GET /api/auth/yo/`; si da 401, va al inicio de sesión. (Un rechazo en el saludo del WebSocket el navegador lo ve como un cierre cualquiera, sin código.)
+4. Al reconectar pide `GET /api/avisos/?desde=<último aviso visto>` para recuperar los perdidos.
+5. Cada aviso invalida la lista o el detalle que esté abierto, que se vuelven a pedir a la API. **Esto es lo que hoy falta:** la conexión ya funciona (#61), pero ninguna pantalla la escucha todavía y ninguna acción publica avisos; por eso hoy hay que recargar.
+6. Ping cada 25 s para que los proxys no corten la conexión.
