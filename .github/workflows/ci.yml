@@ -116,6 +116,9 @@ jobs:
       - name: Reglas (ESLint)
         run: npm run lint
 
+      - name: Pruebas (Vitest)
+        run: npm test
+
       - name: Dependencias sin vulnerabilidades altas (npm audit)
         # Solo lo que llega al navegador; las de herramientas de desarrollo se revisan aparte
         run: npm audit --omit=dev --audit-level=high
