@@ -9,8 +9,9 @@ if not exist venv (
 call venv\Scripts\activate
 echo Instalando dependencias...
 pip install -q -r requirements.txt
-set DJANGO_DEBUG=0
-set ILUX_DETRAS_DE_PROXY=1
+REM Configuracion de produccion con una base SQLite local: la demo no necesita Docker (#23)
+set DJANGO_SETTINGS_MODULE=config.settings.prod
+set DATABASE_URL=sqlite:///db_demo.sqlite3
 REM Sin redirigir a HTTPS: el tunel ya llega por HTTPS y asi http://localhost:8000 sigue sirviendo en esta laptop
 set ILUX_REDIRIGIR_HTTPS=0
 set DJANGO_ALLOWED_HOSTS=.trycloudflare.com,localhost,127.0.0.1

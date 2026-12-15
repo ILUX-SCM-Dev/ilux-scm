@@ -5,7 +5,8 @@ cd "$(dirname "$0")"
 [ -d venv ] || python3 -m venv venv
 . venv/bin/activate
 pip install -q -r requirements.txt
-export DJANGO_DEBUG=0 ILUX_DETRAS_DE_PROXY=1
+# Configuración de producción con una base SQLite local: la demo no necesita Docker (#23)
+export DJANGO_SETTINGS_MODULE=config.settings.prod DATABASE_URL=sqlite:///db_demo.sqlite3
 # Sin redirigir a HTTPS: el túnel ya llega por HTTPS y así http://localhost:8000 sigue sirviendo en esta máquina
 export ILUX_REDIRIGIR_HTTPS=0
 export DJANGO_ALLOWED_HOSTS=".trycloudflare.com,localhost,127.0.0.1"

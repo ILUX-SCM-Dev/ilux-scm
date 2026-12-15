@@ -3,7 +3,9 @@
 cd "$(dirname "$0")"
 [ -d venv ] || python3 -m venv venv
 . venv/bin/activate
-pip install -q -r requirements.txt
+pip install -q -r requirements.txt -r requirements-dev.txt
+# PostgreSQL y Valkey de desarrollo (#23): necesita Docker
+docker compose -f ../docker-compose.yml up -d --wait || { echo "Abre Docker y vuelve a intentar."; exit 1; }
 python manage.py migrate
 python manage.py cargar_demo
 echo "===== App lista en http://localhost:8000  (usuario: admin  clave: Ilux2026*) ====="

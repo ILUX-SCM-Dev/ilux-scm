@@ -1,0 +1,27 @@
+# Servicios para desarrollo (issue #23): PostgreSQL y Valkey, como en producción (ADR 0002 y 0003).
+# Desde la raíz del repo:  docker compose up -d     (apagar: docker compose down; borrar los datos: down -v)
+# Django corre fuera de Docker (manage.py runserver) y usa config/settings/dev.py, que apunta aquí.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: scm
+      POSTGRES_USER: scm
+      POSTGRES_PASSWORD: scm_local # solo para desarrollo
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scm -d scm"]
+      interval: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:

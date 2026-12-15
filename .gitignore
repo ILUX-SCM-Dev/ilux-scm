@@ -6,3 +6,4 @@ media/
 data/
 frontend/node_modules/
 staticfiles/
+db_demo.sqlite3

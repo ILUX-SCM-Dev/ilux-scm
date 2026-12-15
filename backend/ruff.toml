@@ -9,5 +9,9 @@ extend-exclude = ["**/migrations/*"]
 # B: errores comunes (bugbear) · UP: sintaxis moderna · DJ: buenas prácticas de Django
 select = ["E", "W", "F", "I", "B", "UP", "DJ"]
 
+[lint.per-file-ignores]
+# Cada entorno importa la configuración común con "import *" después de fijar variables de entorno
+"config/settings/*.py" = ["F403", "F405", "E402"]
+
 [lint.isort]
 known-first-party = ["config", "catalogo", "cuentas", "remisiones"]

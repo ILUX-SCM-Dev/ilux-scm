@@ -1,13 +1,31 @@
-"""Configuración del proyecto ILUX SCM (Sistema de Control de Materiales)."""
+"""Configuración común del SCM (issue #23). Cada entorno la completa:
+
+- dev.py: desarrollo con Docker Compose (PostgreSQL y Valkey en localhost). Es la que usa manage.py.
+- test.py: pruebas (python manage.py test). Igual que dev, con caché en memoria y sin límite de peticiones.
+- prod.py: producción y demo con túnel. Sin valores por defecto para lo sensible.
+
+Todo lo que cambia entre entornos o es secreto sale de variables de entorno (D26).
+"""
 
 import os
-import sys
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "django-insecure-solo-para-desarrollo-cambiar-en-produccion")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+BASE_DIR = Path(__file__).resolve().parent.parent.parent  # backend/
+
+
+def env(nombre, defecto=None):
+    """Lee una variable de entorno; si falta y no tiene valor por defecto, la app no arranca."""
+    valor = os.environ.get(nombre, defecto)
+    if valor is None:
+        raise ImproperlyConfigured(f"Falta la variable de entorno {nombre}")
+    return valor
+
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+DEBUG = env("DJANGO_DEBUG", "0") == "1"
 # En desarrollo se acepta cualquier host para poder probar desde el celular en la misma red.
 ALLOWED_HOSTS = ["*"] if DEBUG else os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
 
@@ -55,12 +73,17 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
-    }
-}
+# PostgreSQL en todos los entornos (ADR 0002): SQLite ignora select_for_update, que protege los consecutivos.
+# conn_max_age=0: con ASGI cada petición puede ir en otro hilo; en producción se usa el pool del proveedor.
+DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=0)}
+
+# Valkey (compatible con Redis): caché compartida por todos los procesos. La usan el bloqueo por intentos fallidos
+# y el límite de peticiones; sin ella, cada proceso contaría aparte. Desde #61 también la capa de Channels.
+VALKEY_URL = os.environ.get("VALKEY_URL", "")
+if VALKEY_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": VALKEY_URL}}
+else:  # demo con túnel en un solo proceso
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # Argon2 para las claves nuevas; las guardadas con PBKDF2 se pasan a Argon2 solas en el siguiente inicio de sesión
 PASSWORD_HASHERS = [
@@ -141,8 +164,3 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "user": "600/min", "login": "30/min"},
 }
-
-# Las pruebas hacen cientos de peticiones seguidas desde la misma IP: ahí el límite no aplica
-# (las pruebas del límite lo fijan ellas mismas).
-if sys.argv[1:2] == ["test"]:
-    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"anon": None, "user": None, "login": None}
