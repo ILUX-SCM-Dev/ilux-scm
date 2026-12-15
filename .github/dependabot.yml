@@ -1,0 +1,26 @@
+# Actualizaciones automáticas de dependencias (#64). Cada semana abre PR con lo nuevo, agrupado.
+# Los saltos de versión mayor (React 19, Vite 7, ...) se dejan para después de V1: se hacen a mano y probados.
+# Las alertas de seguridad llegan aparte, aunque sean de versión mayor (Settings > Code security > Dependabot alerts).
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly, day: monday }
+    groups:
+      python: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    groups:
+      npm: { patterns: ["*"] }
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }

@@ -1,0 +1,81 @@
+# 05 · Alcance sin conexión (D11, ADR 0006, aceptado en P1)
+
+## Qué se puede hacer sin señal
+
+| Sin señal | Requiere señal (la pantalla lo dice) |
+|---|---|
+| Consultar catálogo, proyectos y remisiones descargados | Autorizar, devolver, aprobar, cancelar |
+| Crear y editar solicitudes (quedan "Provisional") | Asignar números oficiales (solicitud y remisión) |
+| Enviar una solicitud (queda en cola; el número llega al sincronizar) | Preparar, generar, despachar, modificar o anular remisiones |
+| Escanear el QR de una remisión descargada | Paneles de administración y configuración |
+| Confirmar elementos, registrar novedades y cantidades | PDF y Excel oficiales |
+| Firmar la recepción | Avisos en vivo |
+
+## Qué se guarda en el celular (IndexedDB)
+
+| Almacén local | Contenido | Se actualiza |
+|---|---|---|
+| `catalogo` | Elementos activos: id, código, nombre, unidad, tipo | Al iniciar sesión, con `?desde=` y con el aviso `catalogo.cambio` |
+| `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
+| `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
+| `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
+| `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
+| `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
+
+Tamaño: con 200+ solicitudes al mes (P8) las remisiones en camino son pocas decenas; el catálogo, unos miles de filas. Cabe de sobra.
+
+Por qué todas las despachadas y no solo las del solicitante: cualquier operativo puede recibir cualquier remisión (P2). El QR lleva un token firmado que el celular no puede verificar sin el secreto del servidor; sin señal se busca la remisión por el identificador del QR en el paquete. Si no está descargada, la pantalla dice "Esta remisión no está en tu celular; necesitas señal para abrirla". El servidor verifica la firma del token al sincronizar.
+
+## Cola de acciones
+
+Cada acción hecha sin señal se guarda así:
+
+```js
+{
+  id: "uuid de la acción",            // va como Idempotency-Key
+  tipo: "solicitud.guardar" | "solicitud.enviar" | "recepcion.crear",
+  objetoId: "uuid de la solicitud o recepción",
+  datos: { ... },                       // cuerpo de la petición
+  creadaEn: "2027-01-20T16:42:10-05:00",
+  usuarioId: 12,
+  estado: "pendiente" | "enviando" | "hecha" | "rechazada",
+  error: null                           // detail y codigo del servidor si se rechazó
+}
+```
+
+Reglas:
+1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si una falla por red, se reintenta con esperas crecientes; las siguientes esperan.
+2. El servidor guarda la respuesta de cada `Idempotency-Key` (`AccionSincronizada`); si la misma acción llega dos veces, no se repite.
+3. Si el servidor la **rechaza** (400, 403, 409), la acción queda "rechazada" con el mensaje, no bloquea las demás y la pantalla muestra una lista "No se pudo sincronizar" con qué hacer.
+4. Solo se ejecutan acciones del usuario con sesión: si otro inicia sesión en el mismo celular, no se mandan acciones ajenas.
+5. Al cerrar sesión con acciones pendientes, la app avisa "Tienes N acciones sin sincronizar"; cerrar igual borra la copia local (D25) y las pierde. Se recomienda esperar a tener señal.
+
+## Números provisionales
+
+- Lo creado sin señal se muestra "Provisional" con los primeros 6 caracteres de su UUID (`Provisional · 0b7e3a`).
+- El número oficial (`SOL-AAAA-NNNN`) lo asigna el servidor al procesar `solicitud.enviar`; el celular lo reemplaza al recibir la respuesta.
+- Las remisiones nunca son provisionales: se generan con señal.
+
+## Sesión sin señal
+
+- La sesión vence a las horas configuradas desde que se inició (`ILUX_SESION_HORAS`, 12). Sin señal el celular no lo puede comprobar con el servidor, así que usa la hora guardada en `sesion`: pasadas las 12 h, bloquea la app y pide iniciar sesión cuando haya señal. Lo que estaba en la cola se conserva hasta que el mismo usuario vuelva a entrar.
+- Abrir la app sin señal exige haber iniciado sesión con señal dentro de ese plazo (ADR 0006).
+
+## Conflictos
+
+| Caso | Qué pasa |
+|---|---|
+| Dos personas reciben la misma remisión (P2) | Gana la primera firma que llega al servidor (`UNIQUE` en la base). La segunda recibe 409 `ya_recibida` con el nombre y la hora; su celular muestra "Ya la recibió …" y descarta su recepción local. |
+| La remisión se anuló mientras estaba sin señal | 409 `anulada`; la pantalla lo explica y avisa a almacén. |
+| La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
+| La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
+| Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |
+| El proyecto se archivó mientras estaba sin señal | Una solicitud ya creada se acepta; una nueva con ese proyecto se rechaza con "el proyecto fue archivado, elige otro". |
+| Hora del celular equivocada | Se guarda `firmada_en_dispositivo` como dato informativo; la hora oficial es la de llegada al servidor (`recibida_en`). |
+
+## Pruebas mínimas del #25
+
+- Modo avión: crear solicitud, enviarla, recibir una remisión descargada con firma; volver la señal y ver todo sincronizado sin duplicados.
+- Reenviar la misma acción dos veces (simular corte en medio de la respuesta): una sola recepción en la base.
+- Dos navegadores reciben la misma remisión sin señal y sincronizan: uno 201, otro 409 con el nombre del primero.
+- Cerrar sesión borra IndexedDB.

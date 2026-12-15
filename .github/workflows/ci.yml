@@ -81,8 +81,15 @@ jobs:
         # Falla si alguien cambió un modelo y olvidó correr makemigrations
         run: python manage.py makemigrations --check --dry-run
 
-      - name: Pruebas
-        run: python manage.py test --verbosity 2
+      - name: Dependencias sin vulnerabilidades conocidas (pip-audit)
+        run: pip-audit -r requirements.txt
+
+      - name: Pruebas con cobertura
+        run: coverage run manage.py test --verbosity 2
+
+      - name: Reporte de cobertura
+        # Por ahora solo informa. Meta: 80 % en la capa de servicios cuando exista (Etapa 2)
+        run: coverage report
 
   frontend:
     name: Frontend (React)
@@ -108,6 +115,10 @@ jobs:
 
       - name: Reglas (ESLint)
         run: npm run lint
+
+      - name: Dependencias sin vulnerabilidades altas (npm audit)
+        # Solo lo que llega al navegador; las de herramientas de desarrollo se revisan aparte
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Compilar
         run: npm run build
