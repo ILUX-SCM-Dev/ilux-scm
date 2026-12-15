@@ -28,4 +28,4 @@ if errorlevel 1 (
 )
 echo.
 echo ===== App lista en http://localhost:8000 (solo esta laptop). Ahora abre el tunel de Cloudflare. =====
-python -m waitress --listen=127.0.0.1:8000 --threads=8 config.wsgi:application
+python -m waitress --listen=127.0.0.1:8000 --threads=8 --trusted-proxy=127.0.0.1 --trusted-proxy-headers="x-forwarded-proto x-forwarded-for x-forwarded-host" --clear-untrusted-proxy-headers config.wsgi:application
