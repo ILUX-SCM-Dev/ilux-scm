@@ -9,6 +9,6 @@ Una página por decisión de arquitectura: el contexto, lo que se decidió, sus 
 | [0003](0003-tiempo-real-channels-valkey.md) | Tiempo real con Django Channels y Valkey | Aceptada |
 | [0004](0004-una-instalacion-por-cliente.md) | Una instalación por cliente (single-tenant) | Aceptada |
 | [0005](0005-digitalocean-app-platform.md) | DigitalOcean App Platform | Aceptada |
-| [0006](0006-sin-conexion-operativo.md) | Sin conexión operativo | Propuesta (falta ILUX) |
+| [0006](0006-sin-conexion-operativo.md) | Sin conexión operativo | Aceptada |
 
 Para una decisión nueva: copiar el formato, número siguiente, y enlazarla en esta tabla y en `docs/decisiones.md`.

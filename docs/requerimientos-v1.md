@@ -20,7 +20,7 @@ Solicitud en obra → revisión de la líder de servicios → (solo con la casil
 - Ya no existe asignar ni reasignar remisiones (D16).
 
 ## Módulo 1 — Solicitud (§6)
-- 6.1 Información general: fecha y hora automáticas; fecha requerida (sin hora); **proyecto de una lista con búsqueda** (D21) y cliente que se llena con el proyecto (propuesta, P9); solicitante automático; número de servicio (entero, separador de miles, en rojo y negrita; P10); número de cotización interna; tipo de solicitud con 4 casillas (Material, Herramientas, Equipo de seguridad, Cotización); actividades enumeradas; observaciones amplias. Sin valor de cotización.
+- 6.1 Información general: fecha y hora automáticas; fecha requerida (sin hora); **proyecto de una lista con búsqueda** (D21) y cliente que se llena con el proyecto (P9); solicitante automático; número de servicio (entero, separador de miles, en rojo y negrita; P10); número de cotización interna; tipo de solicitud con 4 casillas (Material, Herramientas, Equipo de seguridad, Cotización); actividades enumeradas; observaciones amplias. Sin valor de cotización.
 - 6.2 Buscador dinámico por nombre sobre el catálogo; muestra la unidad; lista Código · Elemento · Unidad · Cantidad · Editar/Eliminar. Si falta un elemento, lo crea la líder o el administrador (D17).
 - 6.3 Información operativa: técnicos y auxiliares (enteros), horas (decimales), días (entero), horario Diurno/Nocturno, ¿vehículo de la empresa? Sí/No, ¿viáticos? Sí/No. Sin valor de viáticos.
 - 6.4 Firmas de la líder y de Diana, solo en su vista. Regla (D2): siempre firma de la líder o de Diana; con la casilla Cotización, además, aprobación del cliente.
@@ -44,7 +44,7 @@ Nota a mano: "Todavía no (integración con SAG)".
 
 ## Estados (§10)
 - Solicitud: En elaboración, En revisión, Devuelta para corrección, Pendiente de aprobación del cliente (solo con Cotización), Pendiente de autorización, Autorizada para almacén, En proceso de despacho, Remisionada completamente; más Cancelada (D7).
-- Remisión (propuesta, se cierra en el diseño de la Fase 0): En preparación → Despachada → Recibida / Recibida con novedades; más Anulada (D7) y excepción por siniestro o no entrega (P4). Reemplaza "Pendiente de entrega", "Asignada a conductor" y "Pendiente de recepción", que dependían de la asignación.
+- Remisión (diseño de la Fase 0, `docs/diseno/02-estados.md`): En preparación → Generada → Despachada → Recibida / Recibida con novedades; más Pendiente de entrega, que marcan almacén o la líder con motivo (D29), y Anulada (D7). Reemplaza "Asignada a conductor" y "Pendiente de recepción", que dependían de la asignación; "Pendiente de entrega" cambia de sentido: ahora es la remisión despachada que no llegó.
 - Los cambios de estado son automáticos y avisan en vivo (D22).
 
 ## Documentos (§11), auditoría (§12), avisos (§13)
@@ -60,7 +60,7 @@ Paneles dentro de la app: usuarios (crear, desactivar, perfil, restablecer contr
 Indicadores de gestión para gerencia; devoluciones con SAG; avisos por correo.
 
 ## Decisiones
-Ver `docs/decisiones.md` (D1–D28, pendientes P1–P12 y T1–T4) y `docs/adr/` (arquitectura).
+Ver `docs/decisiones.md` (D1–D29, pendientes P1–P12 y T1–T4) y `docs/adr/` (arquitectura). Diseño de datos, estados, permisos, API, eventos y sin conexión: `docs/diseno/`.
 
 ## Roadmap V1 (orden)
 0. **Alineación:** arranque con ILUX (contrato, información, accesos, pendientes), decisiones en `docs/`, diseño del modelo, estados, permisos, eventos y sin conexión; tag `v0.1-prototipo`.
