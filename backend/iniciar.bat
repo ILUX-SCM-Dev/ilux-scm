@@ -7,7 +7,14 @@ if not exist venv (
 )
 call venv\Scripts\activate
 echo Instalando dependencias...
-pip install -q -r requirements.txt
+pip install -q -r requirements.txt -r requirements-dev.txt
+REM PostgreSQL y Valkey de desarrollo (#23): necesita Docker Desktop abierto
+docker compose -f ..\docker-compose.yml up -d --wait
+if errorlevel 1 (
+  echo Abre Docker Desktop y vuelve a ejecutar este archivo.
+  pause
+  exit /b 1
+)
 python manage.py migrate
 python manage.py cargar_demo
 echo.

@@ -24,6 +24,26 @@ jobs:
     defaults:
       run:
         working-directory: backend
+    # Las pruebas corren contra PostgreSQL y Valkey, como en producción (#23)
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: scm
+          POSTGRES_USER: scm
+          POSTGRES_PASSWORD: scm_local
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U scm -d scm" --health-interval 5s --health-timeout 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_SETTINGS_MODULE: config.settings.test
+      DATABASE_URL: postgres://scm:scm_local@localhost:5432/scm
+      VALKEY_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
 
@@ -52,8 +72,7 @@ jobs:
       - name: Configuración de producción (check --deploy)
         # Falla con cualquier advertencia de seguridad de Django en modo producción (D26). Las variables son de mentira.
         env:
-          DJANGO_DEBUG: "0"
-          ILUX_DETRAS_DE_PROXY: "1"
+          DJANGO_SETTINGS_MODULE: config.settings.prod
           DJANGO_ALLOWED_HOSTS: scm.ejemplo.com
           DJANGO_CSRF_TRUSTED_ORIGINS: https://scm.ejemplo.com
         run: DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" python manage.py check --deploy --fail-level WARNING

@@ -8,7 +8,9 @@ Stack: **Django 6 + Django REST Framework** (API) · **React + Vite** (PWA) · S
 
 ---
 
-## 1. Arranque rápido (solo necesitas Python 3.12 o superior)
+## 1. Arranque rápido (Python 3.12 y Docker)
+
+> Desde el issue #23 la base de datos es PostgreSQL y la caché es Valkey, los dos con Docker Compose: `docker compose up -d` en la raíz del repo (Docker Desktop abierto en Windows). Los scripts `iniciar.*` lo hacen solos. Las pruebas: `python manage.py test --settings=config.settings.test`.
 
 **Windows:** doble clic en `iniciar.bat` (o ejecútalo desde la terminal).
 **Linux / macOS:** `./iniciar.sh`

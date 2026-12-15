@@ -37,3 +37,11 @@ class FijarClavesTests(TestCase):
             with mock.patch.dict(os.environ, {"ILUX_CLAVE": mala}):
                 with self.assertRaises(CommandError):
                     call_command("fijar_claves", stdout=StringIO())
+
+
+class BaseDeDatosTests(TestCase):
+    def test_las_pruebas_corren_en_postgresql(self):
+        # SQLite ignora select_for_update, que protege los consecutivos (#23, ADR 0002)
+        from django.db import connection
+
+        self.assertEqual(connection.vendor, "postgresql")
