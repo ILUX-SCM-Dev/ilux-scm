@@ -41,10 +41,12 @@ export default defineConfig(({ mode }) => ({
   ].filter(Boolean),
   server: {
     port: 5173,
+    // xfwd: avisa a Django si la conexión original era HTTPS (npm run dev:https desde el celular); sin esto,
+    // la protección CSRF rechaza el inicio de sesión porque el origen https:// no coincide con http://
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
-      '/admin': 'http://127.0.0.1:8000',
-      '/static': 'http://127.0.0.1:8000',
+      '/api': { target: 'http://127.0.0.1:8000', xfwd: true },
+      '/admin': { target: 'http://127.0.0.1:8000', xfwd: true },
+      '/static': { target: 'http://127.0.0.1:8000', xfwd: true },
     },
   },
 }))

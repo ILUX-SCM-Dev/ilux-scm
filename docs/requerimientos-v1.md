@@ -64,7 +64,7 @@ Ver `docs/decisiones.md` (D1–D28, pendientes P1–P12 y T1–T4) y `docs/adr/`
 
 ## Roadmap V1 (orden)
 0. **Alineación:** arranque con ILUX (contrato, información, accesos, pendientes), decisiones en `docs/`, diseño del modelo, estados, permisos, eventos y sin conexión; tag `v0.1-prototipo`.
-1. **Fundaciones:** ASGI con Channels y Docker; PostgreSQL y Valkey con Docker Compose; sesión segura con doble factor; CI completo; perfiles y permisos; usuarios; bitácora; consecutivos; configuración de la empresa; componentes de formulario; base sin conexión.
+1. **Fundaciones:** ASGI con Channels y Docker; PostgreSQL y Valkey con Docker Compose; sesión segura con cookie; CI completo; perfiles y permisos; usuarios; bitácora; consecutivos; configuración de la empresa; componentes de formulario; base sin conexión.
 2. **Módulo 1:** modelo y API de solicitud; proyectos y clientes; formulario; buscador; borrador y envío; avisos en vivo; mis solicitudes; panel de la líder; revisión; firmas; cancelación; PDF y Excel. → Demo 1.
 3. **Módulo 2:** bandeja; preparar despacho; generar remisión (también manual); entregas parciales; despacho con conductor; correcciones D7; PDF OP-I-F-01; retirar el flujo viejo. 
 4. **Recepción:** recibir al escanear; elemento por elemento; firma; soporte de recepción. → Demo del flujo completo (hito `v1.0-β`).

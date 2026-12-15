@@ -49,6 +49,15 @@ jobs:
       - name: Revisión de configuración
         run: python manage.py check
 
+      - name: Configuración de producción (check --deploy)
+        # Falla con cualquier advertencia de seguridad de Django en modo producción (D26). Las variables son de mentira.
+        env:
+          DJANGO_DEBUG: "0"
+          ILUX_DETRAS_DE_PROXY: "1"
+          DJANGO_ALLOWED_HOSTS: scm.ejemplo.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://scm.ejemplo.com
+        run: DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" python manage.py check --deploy --fail-level WARNING
+
       - name: ¿Faltan migraciones?
         # Falla si alguien cambió un modelo y olvidó correr makemigrations
         run: python manage.py makemigrations --check --dry-run

@@ -44,7 +44,7 @@ Así no hay dos lugares diciendo cosas distintas.
    ```
    En la descripción escribir `Closes #12` para que el issue se cierre solo al mezclar.
    Tiene que ser en inglés (`Closes`, `Fixes` o `Resolves`): GitHub no reconoce "Cierra" y el issue queda abierto.
-5. **Otro integrante** revisa y aprueba. Nadie mezcla su propio PR sin revisión.
+5. Con el CI en verde, quien abrió el PR lo puede mezclar (desde el 14 dic GitHub no exige la aprobación de otro integrante). Pedir revisión sigue siendo buena idea en lo que toque la sesión, el sin conexión o las migraciones.
 6. Mezclar con **Squash and merge** y borrar la rama.
 
 ### Formato antes de cada commit
@@ -76,7 +76,7 @@ Nunca se hace push directo a `main` (el plan gratis no permite bloquearlo en rep
 
 - El título lleva la sección del documento de requerimientos (`[§7.4]`) o la decisión (`[D11]`): así se encuentra en segundos cuando ILUX pregunta por un punto.
 - Backend y frontend van en el mismo issue (corte vertical). Si pasa de tamaño M, se divide en dos sub-issues de la misma épica ("API" y "pantalla").
-- **Terminado** = pruebas nuevas y CI en verde; permisos por perfil revisados en la capa de servicios, la API y la pantalla; cambios de datos en la bitácora; sin conexión si está dentro del alcance de D11 (si no, la pantalla avisa que requiere conexión); los cambios de estado publican su aviso en vivo (D22); nada propio de ILUX escrito en el código (D20); horas reales registradas; revisión de otro integrante.
+- **Terminado** = pruebas nuevas y CI en verde; permisos por perfil revisados en la capa de servicios, la API y la pantalla; cambios de datos en la bitácora; sin conexión si está dentro del alcance de D11 (si no, la pantalla avisa que requiere conexión); los cambios de estado publican su aviso en vivo (D22); nada propio de ILUX escrito en el código (D20); horas reales registradas.
 - **Horas reales:** al cerrar un issue, anotar en el campo *Horas reales* del Project cuántas horas tomó. Sirve para afinar las próximas cotizaciones.
 - Un bug encontrado en el camino = issue aparte con la plantilla Bug, colgado de la épica donde apareció.
 - Requerimientos: `docs/requerimientos-v1.md`. Decisiones: `docs/decisiones.md` (D1–D28). Arquitectura: `docs/adr/`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.

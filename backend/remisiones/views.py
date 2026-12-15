@@ -1,23 +1,21 @@
 from datetime import timedelta
 
-from django.contrib.auth import authenticate
 from django.db import transaction
 from django.db.models import Prefetch, Q
 from django.http import FileResponse, HttpResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework import mixins, status, viewsets
-from rest_framework.authtoken.models import Token
 from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.exceptions import NotFound, PermissionDenied, Throttled, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from catalogo.models import Material
+from cuentas.usuarios import es_admin
 
 from .models import Devolucion, Empleado, ItemRemision, Proyecto, Remision
-from .seguridad import ControlIntentos, token_vencido
 from .serializers import (
     EmpleadoSerializer,
     GuardarRemisionSerializer,
@@ -38,57 +36,6 @@ class EsAdminOLectura(BasePermission):
         if not (request.user and request.user.is_authenticated):
             return False
         return request.method in SAFE_METHODS or request.user.is_staff
-
-
-def es_admin(user):
-    return bool(user.is_staff or user.is_superuser)
-
-
-def datos_usuario(user):
-    return {
-        "id": user.id,
-        "username": user.username,
-        "nombre": user.get_full_name() or user.username,
-        "rol": "ADMIN" if es_admin(user) else "OPERADOR",
-    }
-
-
-# ---------------- Autenticación ------------------------------------------------------------
-
-
-class LoginView(APIView):
-    permission_classes = [AllowAny]
-    authentication_classes = []
-
-    def post(self, request):
-        usuario = (request.data.get("username") or "").strip()
-        espera = ControlIntentos.segundos_de_bloqueo(usuario)
-        if espera:
-            minutos = -(-espera // 60)
-            raise Throttled(
-                wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s)."
-            )
-        user = authenticate(username=usuario, password=request.data.get("password") or "")
-        if not user or not user.is_active:
-            ControlIntentos.registrar_fallo(usuario)
-            raise ValidationError("Usuario o contraseña incorrectos.")
-        ControlIntentos.limpiar(usuario)
-        token, creado = Token.objects.get_or_create(user=user)
-        if not creado and token_vencido(token):
-            token.delete()
-            token = Token.objects.create(user=user)
-        return Response({"token": token.key, "user": datos_usuario(user)})
-
-
-class LogoutView(APIView):
-    def post(self, request):
-        Token.objects.filter(user=request.user).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class MeView(APIView):
-    def get(self, request):
-        return Response(datos_usuario(request.user))
 
 
 # ---------------- Proyectos y empleados -----------------------------------------------------

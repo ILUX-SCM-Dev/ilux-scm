@@ -9,9 +9,6 @@ router.register("proyectos", views.ProyectoViewSet, basename="proyecto")
 router.register("empleados", views.EmpleadoViewSet, basename="empleado")
 
 urlpatterns = [
-    path("auth/login/", views.LoginView.as_view()),
-    path("auth/logout/", views.LogoutView.as_view()),
-    path("auth/me/", views.MeView.as_view()),
     path("resumen/", views.resumen),
     path("verificar/<uuid:pk>/", views.verificar),
     path("herramientas/pendientes/", views.HerramientasPendientesView.as_view()),
