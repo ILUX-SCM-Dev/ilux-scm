@@ -596,6 +596,134 @@ textarea:disabled {
   font-size: 0.875rem;
 }
 
+/* ---------- Campos reutilizables (#24, src/componentes/campos) ---------- */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.campo-etiqueta {
+  display: block; /* el asterisco de obligatorio queda en la misma línea */
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--tinta);
+}
+.campo-requerido {
+  color: var(--mal-texto);
+}
+.campo-con-error input:not([type='radio']) {
+  border-color: var(--mal);
+  background: #fff8f7;
+}
+.campo-numero {
+  font-variant-numeric: tabular-nums;
+}
+/* Número de servicio (§6.1): rojo y negrita. Rojo de texto de error: 6,4:1 sobre blanco */
+.campo-destacado {
+  color: var(--mal-texto);
+  font-weight: 700;
+}
+fieldset.campo {
+  border: none;
+  margin: 0;
+  padding: 0;
+}
+fieldset.campo legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+.sino-opciones {
+  display: inline-flex;
+  border: 1px solid var(--borde);
+  border-radius: var(--r-control);
+  overflow: hidden;
+  width: fit-content;
+}
+.sino-opcion {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  min-width: 88px;
+  padding: 0 var(--s4);
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--superficie);
+}
+.sino-opcion + .sino-opcion {
+  border-left: 1px solid var(--borde);
+}
+.sino-opcion input {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  accent-color: var(--tinta);
+}
+.sino-activa {
+  background: var(--ambar);
+  font-weight: 600;
+}
+.sino-opcion:has(input:focus-visible) {
+  outline: 2px solid var(--negro);
+  outline-offset: -2px;
+}
+fieldset:disabled .sino-opcion {
+  cursor: not-allowed;
+  color: var(--tinta-3);
+}
+.combo {
+  position: relative;
+}
+.combo-control {
+  position: relative;
+}
+.combo-control input {
+  padding-right: 44px;
+}
+.combo-limpiar {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: none;
+  border-radius: var(--r-control);
+  color: var(--tinta-2);
+  cursor: pointer;
+}
+.combo-limpiar:hover {
+  background: var(--fondo-2);
+  color: var(--tinta);
+}
+.combo-lista li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--s3);
+  min-height: 48px;
+  border-bottom: 1px solid var(--linea);
+  cursor: pointer;
+}
+.combo-lista li:last-child {
+  border-bottom: none;
+}
+.combo-lista li:hover,
+.combo-lista .combo-activa {
+  background: var(--ambar-tinte);
+}
+.combo-lista .combo-activa {
+  box-shadow: inset 3px 0 0 var(--tinta);
+}
+.combo-aviso {
+  margin-top: 4px;
+}
+
 /* ---------- Botones: misma forma en toda la app ---------- */
 .btn {
   font: inherit;
