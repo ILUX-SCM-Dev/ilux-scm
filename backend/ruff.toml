@@ -14,4 +14,17 @@ select = ["E", "W", "F", "I", "B", "UP", "DJ"]
 "config/settings/*.py" = ["F403", "F405", "E402"]
 
 [lint.isort]
-known-first-party = ["config", "catalogo", "cuentas", "remisiones"]
+known-first-party = [
+    "auditoria",
+    "catalogo",
+    "config",
+    "configuracion",
+    "cuentas",
+    "notificaciones",
+    "proyectos",
+    "recepcion",
+    "remisiones",
+    "reportes",
+    "sincronizacion",
+    "solicitudes",
+]

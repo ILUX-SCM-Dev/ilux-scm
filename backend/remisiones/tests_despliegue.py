@@ -45,3 +45,10 @@ class BaseDeDatosTests(TestCase):
         from django.db import connection
 
         self.assertEqual(connection.vendor, "postgresql")
+
+
+class SaludTests(TestCase):
+    def test_responde_ok_sin_sesion_cuando_base_y_cache_responden(self):
+        r = self.client.get("/api/salud/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json(), {"ok": True, "base_de_datos": True, "cache": True})

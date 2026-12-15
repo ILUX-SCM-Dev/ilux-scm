@@ -15,6 +15,13 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+REM El front compilado ya no va en git (#61): se compila si falta (necesita Node 22)
+if not exist ..\frontend\dist\index.html (
+  pushd ..\frontend
+  call npm ci
+  call npm run build
+  popd
+)
 python manage.py migrate
 python manage.py cargar_demo
 echo.

@@ -30,6 +30,8 @@ DEBUG = env("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = ["*"] if DEBUG else os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost").split(",")
 
 INSTALLED_APPS = [
+    # daphne de primero: así "manage.py runserver" sirve ASGI con WebSockets en desarrollo (#61)
+    "daphne",
     "django.contrib.admin",
     "django.contrib.auth",
     "django.contrib.contenttypes",
@@ -37,9 +39,18 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "rest_framework",
+    # Módulos de D23 (ADR 0001). Los vacíos se llenan en su issue.
     "cuentas",
+    "configuracion",
     "catalogo",
+    "proyectos",
+    "solicitudes",
     "remisiones",
+    "recepcion",
+    "notificaciones",
+    "auditoria",
+    "reportes",
+    "sincronizacion",
 ]
 
 MIDDLEWARE = [
@@ -71,7 +82,9 @@ TEMPLATES = [
     },
 ]
 
-WSGI_APPLICATION = "config.wsgi.application"
+# ASGI: API REST, WebSockets, estáticos y la PWA en un solo servidor (D23, ADR 0003)
+ASGI_APPLICATION = "config.asgi.application"
+WSGI_APPLICATION = "config.wsgi.application"  # sin WebSockets; queda solo por compatibilidad
 
 # PostgreSQL en todos los entornos (ADR 0002): SQLite ignora select_for_update, que protege los consecutivos.
 # conn_max_age=0: con ASGI cada petición puede ir en otro hilo; en producción se usa el pool del proveedor.
@@ -84,6 +97,15 @@ if VALKEY_URL:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": VALKEY_URL}}
 else:  # demo con túnel en un solo proceso
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
+# Capa de Channels: reparte los avisos en vivo entre todos los procesos del servidor (D22). Sin Valkey (demo con
+# túnel, un solo proceso) basta la capa en memoria.
+if VALKEY_URL:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [VALKEY_URL]}}
+    }
+else:
+    CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
 
 # Argon2 para las claves nuevas; las guardadas con PBKDF2 se pasan a Argon2 solas en el siguiente inicio de sesión
 PASSWORD_HASHERS = [
@@ -129,6 +151,7 @@ if DETRAS_DE_PROXY:
     CSRF_COOKIE_SECURE = True
     # Pide HTTPS siempre. La demo con túnel lo apaga (ILUX_REDIRIGIR_HTTPS=0) para abrir http://localhost
     SECURE_SSL_REDIRECT = os.environ.get("ILUX_REDIRIGIR_HTTPS", "1") == "1"
+    SECURE_REDIRECT_EXEMPT = [r"^api/salud/$"]  # el chequeo de salud del proveedor entra por HTTP interno
     SECURE_HSTS_SECONDS = int(os.environ.get("ILUX_HSTS_SEGUNDOS", "86400"))  # 1 día; subirlo con el dominio final
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     # "preload" compromete el dominio en los navegadores: solo se pide con el dominio definitivo (#9)
