@@ -176,6 +176,23 @@ class ApiRemisionesTests(Base):
         self.assertEqual(r2.json()["numero"], 1)
         self.assertEqual(Remision.objects.count(), 1)
 
+    def test_crear_firmar_y_anular_quedan_en_la_bitacora(self):
+        from auditoria.models import Registro
+
+        p = self.firmar_payload()
+        self.c.post("/api/remisiones/guardar/", p, format="json")
+        self.c.force_authenticate(self.admin)
+        self.c.post(
+            f"/api/remisiones/{p['id']}/anular/", {"motivo": "Se despachó al proyecto equivocado"}, format="json"
+        )
+        regs = list(Registro.objects.filter(modelo="remisiones.Remision", objeto_id=p["id"]).order_by("id"))
+        self.assertEqual(
+            [r.accion for r in regs], [Registro.Accion.CREAR, Registro.Accion.FIRMAR, Registro.Accion.ANULAR]
+        )
+        self.assertEqual(regs[0].usuario, self.op)
+        self.assertEqual(regs[2].detalle, "Se despachó al proyecto equivocado")
+        self.assertEqual(regs[1].objeto_texto, str(Remision.objects.get(pk=p["id"])))  # ya con número
+
     def test_firmada_no_se_edita_por_api(self):
         p = self.firmar_payload()
         self.c.post("/api/remisiones/guardar/", p, format="json")
