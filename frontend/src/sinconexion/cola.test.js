@@ -9,12 +9,13 @@ import {
   leerDato,
   migrarDesdeLocalStorage,
 } from './almacen.js'
-import { accionRemision, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
+import { accionRemision, esTemporal, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
 
 class ApiError extends Error {
-  constructor(status, msg = 'x') {
+  constructor(status, msg = 'x', codigo = '') {
     super(msg)
     this.status = status
+    this.codigo = codigo
   }
 }
 
@@ -30,6 +31,61 @@ function memoria(acciones) {
 const rem = (n, u = 7) => accionRemision({ id: `r${n}`, items: [{}, {}] }, u, `2027-01-0${n}T10:00:00Z`)
 
 describe('procesar la cola', () => {
+  // AUD-01: solo los fallos pasajeros se reintentan; los rechazos de una regla quedan "rechazada"
+  it.each([
+    ['409 en_proceso (otra copia guardándose)', new ApiError(409, 'x', 'en_proceso'), true],
+    ['409 de una regla (estado, version)', new ApiError(409, 'x', 'estado'), false],
+    ['422 clave reutilizada', new ApiError(422, 'x', 'clave_reutilizada'), false],
+    ['400 validación', new ApiError(400, 'x', 'validacion'), false],
+    ['403 sin permiso', new ApiError(403, 'x', 'permission_denied'), false],
+    ['403 debe cambiar la clave temporal', new ApiError(403, 'x', 'cambiar_clave'), true],
+    ['401 sesión vencida', new ApiError(401), true],
+    ['408', new ApiError(408), true],
+    ['429', new ApiError(429), true],
+    ['500', new ApiError(500), true],
+    ['503', new ApiError(503), true],
+    ['sin red (status 0)', new ApiError(0), true],
+    ['fetch que falla', new TypeError('Failed to fetch'), true],
+  ])('%s → temporal=%s', (_, e, temporal) => {
+    expect(esTemporal(e)).toBe(temporal)
+  })
+
+  it('un 409 en_proceso queda pendiente con el mismo UUID, para, y luego se envía en orden', async () => {
+    const a = [rem(1), rem(2)]
+    const mem = memoria(a)
+    const ids = []
+    let primero = true
+    const enviar = vi.fn(async (x) => {
+      ids.push(x.id)
+      if (primero) {
+        primero = false
+        throw new ApiError(409, 'Esta acción ya se está procesando.', 'en_proceso')
+      }
+    })
+    const r1 = await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 1000 })
+    expect(r1).toEqual({ enviadas: 0, rechazadas: 0, detenida: true })
+    const guardada = mem.m.get(a[0].id)
+    expect(guardada).toMatchObject({ estado: 'pendiente', intentos: 1, proximoIntento: 1000 + ESPERAS_SEG[0] * 1000 })
+    expect(mem.m.get(a[1].id).intentos).toBe(0) // la siguiente no se intentó: espera su turno
+    const r2 = await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora: 1000 + 60000 })
+    expect(r2).toEqual({ enviadas: 2, rechazadas: 0, detenida: false })
+    expect(ids).toEqual([a[0].id, a[0].id, a[1].id]) // mismo UUID en el reintento, y en orden
+  })
+
+  it('la espera crece con cada intento y no pasa del máximo', async () => {
+    let accion = rem(1)
+    const mem = memoria([accion])
+    const esperas = []
+    for (let i = 0; i < ESPERAS_SEG.length + 2; i++) {
+      const ahora = accion.proximoIntento
+      const enviar = async () => Promise.reject(new ApiError(503))
+      await procesar([accion], { usuarioId: 7, enviar, ...mem, ahora })
+      accion = mem.m.get(accion.id)
+      esperas.push((accion.proximoIntento - ahora) / 1000)
+    }
+    expect(esperas).toEqual([...ESPERAS_SEG, ESPERAS_SEG.at(-1), ESPERAS_SEG.at(-1)])
+  })
+
   it('envía en orden y quita lo enviado', async () => {
     const a = [rem(1), rem(2)]
     const mem = memoria(a)

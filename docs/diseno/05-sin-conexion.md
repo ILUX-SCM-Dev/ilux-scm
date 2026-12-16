@@ -44,9 +44,9 @@ Cada acción hecha sin señal se guarda así:
 ```
 
 Reglas:
-1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si una falla por red, se reintenta con esperas crecientes; las siguientes esperan.
+1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si el fallo es pasajero (sin red, 5xx, 401, 408, 429 o 409 `en_proceso`), se reintenta con el mismo UUID y esperas crecientes (5 s, 15 s, 30 s, 1 min, 2 min, 5 min); las siguientes esperan. Un 409 se clasifica por su `codigo`, no por el número (AUD-01).
 2. El servidor guarda la respuesta de cada `Idempotency-Key` (`AccionSincronizada`); si la misma acción llega dos veces, no se repite.
-3. Si el servidor la **rechaza** (400, 403, 409), la acción queda "rechazada" con el mensaje, no bloquea las demás y la pantalla muestra una lista "No se pudo sincronizar" con qué hacer.
+3. Si el servidor la **rechaza** por una regla (400, 403, 404, 409 `estado` o `version`, 422), la acción queda "rechazada" con el mensaje, no bloquea las demás y la pantalla muestra una lista "No se pudo sincronizar" con qué hacer.
 4. Solo se ejecutan acciones del usuario con sesión: si otro inicia sesión en el mismo celular, no se mandan acciones ajenas.
 5. Al cerrar sesión con acciones pendientes, la app avisa "Tienes N acciones sin sincronizar"; cerrar igual borra la copia local (D25) y las pierde. Se recomienda esperar a tener señal.
 

@@ -13,6 +13,8 @@ class AccionSincronizada(models.Model):
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     metodo = models.CharField(max_length=8)
     ruta = models.CharField(max_length=200)
+    # SHA-256 de método, ruta y contenido (AUD-06). Vacía en los registros anteriores
+    huella = models.CharField(max_length=64, blank=True, default="")
     estado_http = models.PositiveSmallIntegerField()
     respuesta = models.JSONField(null=True, blank=True)
     recibida_en = models.DateTimeField(auto_now_add=True, db_index=True)
