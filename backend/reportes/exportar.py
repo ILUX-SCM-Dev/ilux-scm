@@ -15,7 +15,8 @@ from catalogo.models import Material
 from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa, Unidad
 from cuentas.permisos import PERFILES
-from remisiones.models import ItemRemision, Proyecto, Remision
+from proyectos.models import Cliente, Proyecto
+from remisiones.models import ItemRemision, Remision
 
 
 def _f(valor):
@@ -73,7 +74,13 @@ def exportar_todo():
         .order_by("codigo")
         .values_list("codigo", "nombre", "grupo__nombre", "unidad", "tipo", "activo"),
     )
-    _hoja(wb, "Proyectos", ["Nombre", "Activo"], Proyecto.objects.values_list("nombre", "activo"))
+    _hoja(wb, "Clientes", ["Nombre", "NIT", "Archivado"], Cliente.objects.values_list("nombre", "nit", "archivado"))
+    _hoja(
+        wb,
+        "Proyectos",
+        ["Nombre", "Número", "Cliente", "Archivado", "Creado"],
+        Proyecto.objects.values_list("nombre", "codigo", "cliente__nombre", "archivado", "creado_en"),
+    )
     usuarios = get_user_model().objects.filter(is_superuser=False).prefetch_related("groups").order_by("username")
     _hoja(
         wb,

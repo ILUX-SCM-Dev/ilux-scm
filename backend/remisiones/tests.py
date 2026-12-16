@@ -17,8 +17,9 @@ from catalogo.models import Grupo, Material
 from configuracion.models import Consecutivo
 from cuentas.permisos import ADMIN, ALMACEN
 from cuentas.pruebas import usuario
+from proyectos.pruebas import proyecto
 
-from .models import Empleado, ItemRemision, Proyecto, Remision
+from .models import Empleado, ItemRemision, Remision
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -43,7 +44,7 @@ class Base(TestCase):
         cls.pala = Material.objects.create(
             codigo="609011-1", nombre="PALA", grupo=g, unidad="UNIDAD", tipo="HERRAMIENTA"
         )
-        cls.proy = Proyecto.objects.create(nombre="Proyecto A")
+        cls.proy = proyecto("Proyecto A")
         cls.emp = Empleado.objects.create(nombre="Carlos Pérez", cedula="123")
 
     def nueva(self, **kw):
@@ -313,9 +314,10 @@ class ApiRemisionesTests(Base):
         self.assertEqual(self.c.get("/api/herramientas/pendientes/excel/").status_code, 200)
 
     def test_proyectos_y_empleados_solo_admin_escribe(self):
-        self.assertEqual(self.c.post("/api/proyectos/", {"nombre": "X"}, format="json").status_code, 403)
+        nuevo = {"nombre": "X", "cliente": self.proy.cliente_id}
+        self.assertEqual(self.c.post("/api/proyectos/", nuevo, format="json").status_code, 403)
         self.c.force_authenticate(self.admin)
-        self.assertEqual(self.c.post("/api/proyectos/", {"nombre": "X"}, format="json").status_code, 201)
+        self.assertEqual(self.c.post("/api/proyectos/", nuevo, format="json").status_code, 201)
         self.assertEqual(
             self.c.post("/api/empleados/", {"nombre": "Y", "cedula": "999"}, format="json").status_code, 201
         )

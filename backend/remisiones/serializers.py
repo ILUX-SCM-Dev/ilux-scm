@@ -5,16 +5,12 @@ from decimal import Decimal
 from django.core.files.base import ContentFile
 from rest_framework import serializers
 
-from .models import Empleado, ItemRemision, Proyecto, Remision
+from proyectos.models import Proyecto
+
+from .models import Empleado, ItemRemision, Remision
 
 MAX_FIRMA_BYTES = 600 * 1024
 PNG = b"\x89PNG\r\n\x1a\n"
-
-
-class ProyectoSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Proyecto
-        fields = ["id", "nombre", "activo"]
 
 
 class EmpleadoSerializer(serializers.ModelSerializer):
@@ -158,7 +154,7 @@ class FirmaEntradaSerializer(serializers.Serializer):
 
 class GuardarRemisionSerializer(serializers.Serializer):
     id = serializers.UUIDField()
-    proyecto = serializers.PrimaryKeyRelatedField(queryset=Proyecto.objects.filter(activo=True))
+    proyecto = serializers.PrimaryKeyRelatedField(queryset=Proyecto.objects.filter(archivado=False))
     recibida_por = serializers.PrimaryKeyRelatedField(queryset=Empleado.objects.filter(activo=True))
     observaciones = serializers.CharField(allow_blank=True, required=False, default="")
     items = ItemEntradaSerializer(many=True, allow_empty=False)

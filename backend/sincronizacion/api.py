@@ -12,8 +12,10 @@ from catalogo.models import Material
 from catalogo.serializers import MaterialCompactoSerializer
 from configuracion.api import UnidadSerializer, datos_publicos
 from configuracion.models import Empresa, Unidad
-from remisiones.models import Empleado, Proyecto
-from remisiones.serializers import EmpleadoSerializer, ProyectoSerializer
+from proyectos.models import Cliente, Proyecto
+from proyectos.serializers import ProyectoCompactoSerializer
+from remisiones.models import Empleado
+from remisiones.serializers import EmpleadoSerializer
 
 
 class PaqueteView(APIView):
@@ -26,7 +28,11 @@ class PaqueteView(APIView):
                 "catalogo": MaterialCompactoSerializer(
                     Material.objects.select_related("grupo").filter(activo=True), many=True
                 ).data,
-                "proyectos": ProyectoSerializer(Proyecto.objects.filter(activo=True), many=True).data,
+                # Solo los activos, con su cliente: al elegir el proyecto sin señal, el cliente se llena solo (#65)
+                "proyectos": ProyectoCompactoSerializer(
+                    Proyecto.objects.filter(archivado=False).select_related("cliente"), many=True
+                ).data,
+                "clientes": list(Cliente.objects.filter(archivado=False).values("id", "nombre")),
                 # Receptores del prototipo (se van con #46)
                 "empleados": EmpleadoSerializer(Empleado.objects.filter(activo=True), many=True).data,
                 # Remisiones despachadas para recibir sin señal (perfil Operativo): llegan con la Fase 4 (#48)

@@ -1,18 +1,12 @@
 from django.contrib import admin
 
-from .models import Devolucion, Empleado, Firma, ItemRemision, Proyecto, Remision
+from .models import Devolucion, Empleado, Firma, ItemRemision, Remision
 
 
 @admin.register(Empleado)
 class EmpleadoAdmin(admin.ModelAdmin):
     list_display = ["nombre", "cedula", "activo"]
     search_fields = ["nombre", "cedula"]
-
-
-@admin.register(Proyecto)
-class ProyectoAdmin(admin.ModelAdmin):
-    list_display = ["nombre", "activo"]
-    search_fields = ["nombre"]
 
 
 class ItemInline(admin.TabularInline):

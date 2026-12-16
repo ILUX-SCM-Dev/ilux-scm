@@ -122,13 +122,14 @@ class LogoTests(Base):
         self.assertEqual(APIClient().delete("/api/configuracion/logo/").status_code, 401)
 
     def test_el_pdf_usa_nombre_y_logo_de_la_empresa(self):
-        from remisiones.models import Empleado, Proyecto, Remision
+        from proyectos.pruebas import proyecto
+        from remisiones.models import Empleado, Remision
         from remisiones.services.pdf import generar_pdf
 
         self.admin.patch("/api/configuracion/", {"nombre": "Empresa Demo", "version": 0}, format="json")
         self.admin.put("/api/configuracion/logo/", {"logo": imagen()}, format="multipart")
         r = Remision.objects.create(
-            proyecto=Proyecto.objects.create(nombre="P"),
+            proyecto=proyecto("P"),
             entregada_por=usuario("al", ALMACEN),
             recibida_por=Empleado.objects.create(nombre="E", cedula="1"),
         )

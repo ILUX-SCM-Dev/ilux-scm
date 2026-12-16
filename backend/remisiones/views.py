@@ -18,12 +18,11 @@ from catalogo.models import Material
 from cuentas.permisos import Puede, PuedeEscribir, exigir, puede
 from sincronizacion.idempotencia import idempotente
 
-from .models import Devolucion, Empleado, ItemRemision, Proyecto, Remision
+from .models import Devolucion, Empleado, ItemRemision, Remision
 from .serializers import (
     EmpleadoSerializer,
     GuardarRemisionSerializer,
     ItemSerializer,
-    ProyectoSerializer,
     RemisionDetailSerializer,
     RemisionListSerializer,
     archivo_de_firma,
@@ -34,19 +33,7 @@ from .services.pdf import generar_pdf
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-# ---------------- Proyectos y empleados -----------------------------------------------------
-
-
-class ProyectoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    serializer_class = ProyectoSerializer
-    permission_classes = [PuedeEscribir("proyectos.gestionar")]
-    pagination_class = None
-
-    def get_queryset(self):
-        qs = Proyecto.objects.all()
-        if self.request.query_params.get("todos") != "1":
-            qs = qs.filter(activo=True)
-        return qs
+# ---------------- Empleados (los proyectos viven en la app proyectos, #65) ------------------
 
 
 class EmpleadoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):

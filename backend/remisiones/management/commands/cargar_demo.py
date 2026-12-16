@@ -8,7 +8,8 @@ from django.core.management.base import BaseCommand
 from catalogo.models import Material
 from catalogo.services import importar
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO, PERFILES, perfil_de
-from remisiones.models import Empleado, Proyecto
+from proyectos.models import Cliente, Proyecto
+from remisiones.models import Empleado
 
 CLAVE_DEMO = "Ilux2026*"
 USUARIOS_DEMO = [
@@ -19,12 +20,11 @@ USUARIOS_DEMO = [
     ("operativo", OPERATIVO, "Operativo", "Demo"),
 ]
 
-PROYECTOS = [
-    "Estación de servicio Terpel – La Estrella",
-    "Mantenimiento subestación Sabaneta",
-    "Sistema solar fotovoltaico – Planta Envigado",
-    "Redes y cableado estructurado – Oficinas El Poblado",
-]
+PROYECTOS = {
+    "Cliente Demo Combustibles": ["Estación de servicio – La Estrella"],
+    "Cliente Demo Energía": ["Mantenimiento subestación Sabaneta", "Sistema solar fotovoltaico – Planta Envigado"],
+    "Cliente Demo Oficinas": ["Redes y cableado estructurado – Oficinas El Poblado"],
+}
 EMPLEADOS = [
     ("Carlos Andrés Restrepo", "1017000001"),
     ("Luis Fernando Zapata", "1017000002"),
@@ -50,8 +50,11 @@ class Command(BaseCommand):
                 self.stdout.write(f"Usuario creado: {usuario} / {CLAVE_DEMO}  ({PERFILES[perfil]})")
             if perfil_de(u) is None:
                 u.groups.add(Group.objects.get(name=perfil))
-        for n in PROYECTOS:
-            Proyecto.objects.get_or_create(nombre=n)
+        # Clientes y proyectos de ejemplo, inventados: los reales los crea la líder en la app (D21)
+        for cliente, proyectos in PROYECTOS.items():
+            c, _ = Cliente.objects.get_or_create(nombre=cliente)
+            for n in proyectos:
+                Proyecto.objects.get_or_create(cliente=c, nombre=n)
         for nombre, cc in EMPLEADOS:
             Empleado.objects.get_or_create(cedula=cc, defaults={"nombre": nombre})
         if not Material.objects.exists():
