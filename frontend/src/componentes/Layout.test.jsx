@@ -12,6 +12,8 @@ vi.mock('../contexto.jsx', () => ({
     online: true,
     cola: [],
     toast: null,
+    notificaciones: { no_leidas: 0, results: [] },
+    marcarLeidas: () => {},
   }),
 }))
 

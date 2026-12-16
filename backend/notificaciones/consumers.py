@@ -7,7 +7,7 @@ dominio propio. Cada conexión entra a los grupos de su usuario, sus perfiles y 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
-from .eventos import GRUPO_TODOS, grupo_perfil, grupo_usuario
+from .eventos import GRUPO_TODOS, grupo_perfil, grupo_sesion, grupo_usuario
 
 SIN_SESION = 4401
 CERRADA_POR_EL_SERVIDOR = 4403
@@ -21,6 +21,9 @@ class AvisosConsumer(AsyncJsonWebsocketConsumer):
             return
         perfiles = await database_sync_to_async(lambda: list(user.groups.values_list("name", flat=True)))()
         self.grupos = [GRUPO_TODOS, grupo_usuario(user.pk)] + [grupo_perfil(p) for p in perfiles]
+        sesion = getattr(self.scope.get("session"), "session_key", None)
+        if sesion:
+            self.grupos.append(grupo_sesion(sesion))  # para cerrarla al salir de este dispositivo
         for g in self.grupos:
             await self.channel_layer.group_add(g, self.channel_name)
         await self.accept()

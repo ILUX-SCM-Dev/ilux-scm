@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
+import { useAviso } from '../vivo/useAviso.js'
 import { desdeApi, guardarEnCurso, leerEnCurso } from '../solicitudes/formulario.js'
 import { guardarDato, leerDato } from '../sinconexion/almacen.js'
 import { fmtFecha } from '../util.js'
@@ -36,12 +37,8 @@ export default function MisSolicitudes() {
     cargar()
   }, [cargar, online, version])
 
-  // Al llegar un aviso de cambio de alguna solicitud suya (#66), se vuelve a pedir la lista
-  useEffect(() => {
-    const f = (e) => e.detail?.tipo?.startsWith('solicitud.') && cargar()
-    window.addEventListener('ilux:aviso', f)
-    return () => window.removeEventListener('ilux:aviso', f)
-  }, [cargar])
+  // Al llegar un aviso de alguna solicitud suya (#66), se vuelve a pedir la lista
+  useAviso(['solicitud.'], () => cargar())
 
   async function abrir(id) {
     if (enCurso && enCurso.id !== id && enCurso.sinGuardar) {

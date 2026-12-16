@@ -23,6 +23,7 @@ from rest_framework.views import APIView
 from auditoria.models import Registro
 from auditoria.servicios import registrar
 from configuracion.models import Empresa
+from notificaciones.eventos import cerrar_sesion
 
 from . import gestion
 from .seguridad import ControlIntentos
@@ -83,7 +84,9 @@ class LogoutView(APIView):
     def post(self, request):
         if request.user.is_authenticated:
             registrar(Registro.Accion.CERRAR_SESION, usuario=request.user, request=request)
+        clave = request.session.session_key
         logout(request)
+        cerrar_sesion(clave)  # el WebSocket de este dispositivo se cierra con la sesión (#66)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

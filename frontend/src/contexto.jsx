@@ -11,6 +11,7 @@ import {
   migrarDesdeLocalStorage,
 } from './sinconexion/almacen.js'
 import { accionRemision, esTemporal, procesar, sesionVigente } from './sinconexion/cola.js'
+import { conectarAvisos } from './vivo/avisos.js'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -44,6 +45,7 @@ export function AppProvider({ children }) {
   }, [empresa])
   useEffect(() => setUnidades(maestros.unidades), [maestros.unidades])
   const [online, setOnline] = useState(navigator.onLine)
+  const [notificaciones, setNotificaciones] = useState({ no_leidas: 0, results: [] }) // #66
   const [colaTodas, setColaEstado] = useState([]) // todo lo que hay en el celular, de cualquier cuenta
   // Cada inicio o cierre de sesión (o cambio de cuenta en otra pestaña) abre una "sesión local" nueva: una respuesta
   // que llegue tarde de la anterior se descarta y no vuelve a llenar datos (AUD-02)
@@ -125,6 +127,7 @@ export function AppProvider({ children }) {
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
     setMaestros({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
+    setNotificaciones({ no_leidas: 0, results: [] })
     setUser(null)
     await leerCola()
   }, [leerCola])
@@ -317,6 +320,59 @@ export function AppProvider({ children }) {
     return () => clearInterval(t)
   }, [user, online, pendientes, enviarCola])
 
+  // ---- Avisos en vivo (#66, D22) ----------------------------------------------------------------------------
+  const cargarNotificaciones = useCallback(async () => {
+    const s = sesionLocal.current
+    try {
+      const r = await api.get('/notificaciones/')
+      if (s === sesionLocal.current) setNotificaciones(r)
+    } catch {
+      /* sin señal: se piden al volver */
+    }
+  }, [])
+  const marcarLeidas = useCallback(
+    async (ids) => {
+      try {
+        await api.post('/notificaciones/leer/', ids ? { ids } : { todas: true })
+      } finally {
+        await cargarNotificaciones()
+      }
+    },
+    [cargarNotificaciones],
+  )
+  const alAvisoRef = useRef(null)
+  alAvisoRef.current = (m) => {
+    // Las pantallas abiertas escuchan 'ilux:aviso' y vuelven a pedir lo suyo a la API
+    window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: m }))
+    if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') cargarMaestros()
+    else if (!m.tipo.endsWith('.cambio')) cargarNotificaciones() // un aviso dirigido a esta persona
+  }
+  const yaConectado = useRef(false)
+  useEffect(() => {
+    if (!user || !online || typeof WebSocket === 'undefined') return
+    yaConectado.current = false
+    return conectarAvisos({
+      alAviso: (m) => alAvisoRef.current(m),
+      alConectar: () => {
+        // Al (re)conectar se recupera lo que pudo perderse mientras el canal estuvo caído
+        cargarNotificaciones()
+        if (yaConectado.current) {
+          cargarMaestros()
+          window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'reconexion', id: '*' } }))
+        }
+        yaConectado.current = true
+      },
+      // Antes de reintentar se pregunta a la API: si la sesión venció (401) la app sale y no se reintenta
+      antesDeReconectar: () =>
+        api
+          .get('/auth/yo/')
+          .then(() => true)
+          .catch((e) => e.status !== 401),
+      // Sesión cerrada en el servidor o usuario desactivado: /auth/yo/ responde 401 y la app sale
+      alFin: () => api.get('/auth/yo/').catch(() => {}),
+    })
+  }, [user?.id, online, cargarNotificaciones, cargarMaestros]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sin señal la sesión vale hasta la hora que dio el servidor al iniciar (#25); después hay que entrar con señal
   const [, setReloj] = useState(0)
   useEffect(() => {
@@ -344,6 +400,9 @@ export function AppProvider({ children }) {
     enviarCola,
     ejecutarAccion,
     descartarCola,
+    notificaciones,
+    cargarNotificaciones,
+    marcarLeidas,
     toast,
     avisar,
     version,

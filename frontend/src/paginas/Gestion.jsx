@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useAviso } from '../vivo/useAviso.js'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import { TIPOS } from '../util.js'
@@ -178,6 +179,7 @@ function Catalogo() {
       .then(setDatos)
       .catch((e) => avisar(e.message, 'error'))
   }, [q, tipo, avisar])
+  useAviso(['catalogo.cambio'], () => cargar()) // otra persona cambió el catálogo (#66)
   useEffect(() => {
     const t = setTimeout(cargar, 250)
     return () => clearTimeout(t)

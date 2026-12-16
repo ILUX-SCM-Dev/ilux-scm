@@ -208,3 +208,65 @@ describe('ejecutarAccion: hace la acción ya o la deja en la cola (#31)', () => 
     expect((await colaListar()).map((a) => a.id)).toEqual(['acc-0', 'acc-1'])
   })
 })
+
+describe('avisos en vivo en la app (#66)', () => {
+  class Ws {
+    static ultimo = null
+    constructor() {
+      Ws.ultimo = this
+      this.readyState = 1
+    }
+    send() {}
+    close() {}
+  }
+  const json = (cuerpo) =>
+    Promise.resolve(
+      new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'content-type': 'application/json' } }),
+    )
+
+  it('al conectar pide las notificaciones; un aviso dirigido las vuelve a pedir y uno de catálogo refresca la copia', async () => {
+    vi.stubGlobal('WebSocket', Ws)
+    const urls = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        urls.push(String(url))
+        if (String(url).includes('/notificaciones/')) return json({ no_leidas: 2, results: [] })
+        if (String(url).includes('/sincronizacion/paquete/')) return json({ catalogo: [], proyectos: [], unidades: [] })
+        return Promise.reject(new TypeError('x'))
+      }),
+    )
+    const avisos = []
+    window.addEventListener('ilux:aviso', (e) => avisos.push(e.detail.tipo))
+    montar(B)
+    await waitFor(() => expect(Ws.ultimo).not.toBeNull())
+    await act(async () => Ws.ultimo.onopen())
+    await waitFor(() => expect(ctx.notificaciones.no_leidas).toBe(2))
+    const cuenta = (parte) => urls.filter((u) => u.includes(parte)).length
+    const notifAntes = cuenta('/notificaciones/')
+    const paqueteAntes = cuenta('/sincronizacion/paquete/')
+    await act(async () => Ws.ultimo.onmessage({ data: JSON.stringify({ tipo: 'solicitud.devuelta', id: 'u1' }) }))
+    await waitFor(() => expect(cuenta('/notificaciones/')).toBe(notifAntes + 1))
+    await act(async () => Ws.ultimo.onmessage({ data: JSON.stringify({ tipo: 'catalogo.cambio', id: '*' }) }))
+    await waitFor(() => expect(cuenta('/sincronizacion/paquete/')).toBe(paqueteAntes + 1))
+    expect(avisos).toEqual(['solicitud.devuelta', 'catalogo.cambio'])
+    // Al reconectar se recupera lo perdido y las pantallas reciben "reconexion"
+    await act(async () => Ws.ultimo.onopen())
+    await waitFor(() => expect(avisos).toContain('reconexion'))
+  })
+
+  it('sin sesión no abre el canal', async () => {
+    vi.stubGlobal('WebSocket', Ws)
+    Ws.ultimo = null
+    localStorage.clear()
+    render(
+      <MemoryRouter>
+        <AppProvider>
+          <Espia />
+        </AppProvider>
+      </MemoryRouter>,
+    )
+    await new Promise((r) => setTimeout(r, 20))
+    expect(Ws.ultimo).toBeNull()
+  })
+})

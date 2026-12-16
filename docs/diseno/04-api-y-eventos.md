@@ -95,7 +95,16 @@ Por el canal solo viaja `{"tipo": "...", "id": "..."}` (ya implementado en `noti
 
 1. Abre `/ws/avisos/` al iniciar sesión.
 2. Si se cierra con código 4401 (sin sesión) o 4403 (cerrada por el servidor), **no** reconecta: lleva al inicio de sesión.
-3. Cualquier otro cierre: reconecta con esperas crecientes (1, 2, 4, 8… hasta 30 s, con algo de azar). Antes de reconectar llama `GET /api/auth/yo/`; si da 401, va al inicio de sesión. (Un rechazo en el saludo del WebSocket el navegador lo ve como un cierre cualquiera, sin código.)
-4. Al reconectar pide `GET /api/avisos/?desde=<último aviso visto>` para recuperar los perdidos.
-5. Cada aviso invalida la lista o el detalle que esté abierto, que se vuelven a pedir a la API. **Esto es lo que hoy falta:** la conexión ya funciona (#61), pero ninguna pantalla la escucha todavía y ninguna acción publica avisos; por eso hoy hay que recargar.
+3. Cualquier otro cierre: reconecta con esperas crecientes (1, 2, 5, 10, 30 s, con hasta 30 % de azar). Antes de reconectar llama `GET /api/auth/yo/`; si da 401, va al inicio de sesión. (Un rechazo en el saludo del WebSocket el navegador lo ve como un cierre cualquiera, sin código.)
+4. Al conectar y al reconectar pide `GET /api/notificaciones/` y, al reconectar, también refresca la copia local y avisa `reconexion` a la pantalla abierta, para recuperar lo perdido.
+5. Cada aviso se reparte como evento `ilux:aviso` del navegador; cada pantalla escucha los suyos con `useAviso()` y vuelve a pedir su lista o detalle a la API. `catalogo.cambio` y `proyectos.cambio` refrescan la copia sin conexión; un aviso dirigido vuelve a pedir las notificaciones.
 6. Ping cada 25 s para que los proxys no corten la conexión.
+7. Cerrar sesión cierra solo el WebSocket de ese dispositivo (grupo `sesion_<clave>`); desactivar al usuario cierra todos los suyos.
+
+### Notificaciones guardadas (#66)
+
+- Los avisos dirigidos (no los `*.cambio`) se guardan como `Notificacion` por destinatario activo, dentro de la misma transacción que el cambio: si se deshace, no queda nada. Así quien estaba sin señal o con la app cerrada las ve al volver.
+- `GET /api/notificaciones/` → `{no_leidas, results}` con las últimas 50 propias (`?no_leidas=1` solo las pendientes); cada una trae `tipo`, `objeto_id`, `texto`, `numero` (SOL, si es de una solicitud), `creada`, `leida_en`.
+- `POST /api/notificaciones/leer/` con `{"ids": [...]}` o `{"todas": true}`; solo marca las propias.
+- `limpiar_sincronizacion` borra las leídas con más de 90 días.
+- Pendiente: el grupo "por pantalla abierta" del issue no hizo falta, porque los destinatarios ya son quienes pueden ver cada solicitud (`solicitud.cambio`).
