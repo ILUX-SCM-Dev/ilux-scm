@@ -1,5 +1,7 @@
 from rest_framework import serializers
 
+from configuracion.models import unidades
+
 from .models import Grupo, Material
 
 
@@ -14,6 +16,12 @@ class MaterialSerializer(serializers.ModelSerializer):
 
     def validate_codigo(self, v):
         return v.strip()
+
+    def validate_unidad(self, v):
+        v = v.strip().upper()
+        if not unidades().get(v, {}).get("activa"):
+            raise serializers.ValidationError("Unidad desconocida o inactiva. Se crean en Configuración > Unidades.")
+        return v
 
     def validate_nombre(self, v):
         return v.strip().upper()

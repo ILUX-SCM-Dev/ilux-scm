@@ -8,6 +8,8 @@ from pathlib import Path
 import pandas as pd
 from django.db import transaction
 
+from configuracion.models import unidades
+
 from .models import Grupo, Material
 
 COLUMNAS = {
@@ -76,7 +78,7 @@ def importar(origen, nombre=None, desactivar_faltantes=False):
     dups = df[df.codigo.duplicated(keep=False)]
     if len(dups):
         raise ErrorImportacion(f"Códigos duplicados: {sorted(dups.codigo.unique())[:10]}")
-    invalidas = set(df.unidad) - set(Material.Unidad.values)
+    invalidas = set(df.unidad) - {c for c, u in unidades().items() if u["activa"]}
     if invalidas:
         raise ErrorImportacion(f"Unidades desconocidas: {sorted(invalidas)}")
     if "tipo" in df.columns:

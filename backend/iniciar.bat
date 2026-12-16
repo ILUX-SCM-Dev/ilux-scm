@@ -1,5 +1,5 @@
 @echo off
-REM ILUX SCM - arranque en un solo paso (Windows)
+REM SCM - arranque en un solo paso (Windows)
 cd /d %~dp0
 if not exist venv (
   echo Creando entorno virtual...

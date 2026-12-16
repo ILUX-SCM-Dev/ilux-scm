@@ -1,4 +1,5 @@
-"""PDF de la remisión (ReportLab) con la identidad de ILUX: logo, paleta (ámbar y negro) y tipografía Barlow.
+"""PDF de la remisión (ReportLab) con la identidad de la empresa: nombre, logo, color y datos del formato salen de
+la configuración (#63, D10, D20). Tipografía Barlow.
 
 Solo cambia la presentación: los datos, el QR de verificación y la firma son los mismos de siempre.
 Si las fuentes no se pueden cargar, usa Helvetica y el documento se genera igual.
@@ -16,6 +17,7 @@ from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (
@@ -30,11 +32,11 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-ASSETS = Path(__file__).resolve().parent / "assets"
-LOGO = ASSETS / "logo-ilux.png"
+from configuracion.models import Empresa
 
-# Paleta de ILUX (la misma de la aplicación)
-AMBAR = colors.HexColor("#F3B600")
+ASSETS = Path(__file__).resolve().parent / "assets"
+
+# Paleta de la aplicación. El color principal de la empresa se toma de la configuración en cada PDF
 TINTA = colors.HexColor("#1C1B1B")
 TINTA_3 = colors.HexColor("#66645F")  # texto secundario (5,3:1 sobre blanco)
 LINEA = colors.HexColor("#DDDCD7")
@@ -104,28 +106,61 @@ def _escape(t):
     return t
 
 
-def _decorar(estado):
-    """Encabezado (logo + banda ámbar como en ilux.com.co), pie y marca de agua."""
+def _formato(empresa):
+    """Línea del formato oficial (D10): "Código OP-I-F-01 · Versión 03 · Vigencia 23/09/2023", solo lo que exista."""
+    partes = []
+    if empresa.formato_remision_codigo:
+        partes.append(f"Código {empresa.formato_remision_codigo}")
+    if empresa.formato_remision_version:
+        partes.append(f"Versión {empresa.formato_remision_version}")
+    if empresa.formato_remision_vigencia:
+        partes.append(f"Vigencia {empresa.formato_remision_vigencia:%d/%m/%Y}")
+    return " · ".join(partes)
+
+
+def _logo(empresa):
+    """ImageReader del logo configurado, o None."""
+    if not empresa.logo:
+        return None
+    try:
+        return ImageReader(BytesIO(bytes(empresa.logo)))
+    except Exception:  # noqa: BLE001  (un logo dañado no debe impedir el PDF)
+        return None
+
+
+def _decorar(estado, empresa):
+    """Encabezado (logo y banda del color de la empresa), pie y marca de agua."""
+    principal = colors.HexColor(empresa.color_principal)
+    logo = _logo(empresa)
+    formato = _formato(empresa)
+    pie = " · ".join(x for x in (empresa.nombre, empresa.nit and f"NIT {empresa.nit}", empresa.telefono) if x)
 
     def dibujar(canvas, doc):
         canvas.saveState()
         ancho, alto = LETTER
-        # Encabezado: logo a la izquierda, nombre del documento a la derecha y banda ámbar
-        lw = 42 * mm
-        lh = lw * 123 / 411
-        try:
-            canvas.drawImage(str(LOGO), 18 * mm, alto - 8 * mm - lh, width=lw, height=lh, mask="auto")
-        except Exception:  # noqa: BLE001
+        # Encabezado: logo (o el nombre de la empresa) a la izquierda, nombre del documento a la derecha y banda
+        dibujado = False
+        if logo is not None:
+            iw, ih = logo.getSize()
+            lh = 12 * mm
+            lw = min(52 * mm, lh * iw / ih)
+            lh = lw * ih / iw
+            try:
+                canvas.drawImage(logo, 18 * mm, alto - 8 * mm - lh, width=lw, height=lh, mask="auto")
+                dibujado = True
+            except Exception:  # noqa: BLE001
+                pass
+        if not dibujado:
             canvas.setFillColor(TINTA)
-            canvas.setFont(F["tit"], 22)
-            canvas.drawString(18 * mm, alto - 18 * mm, "ILUX")
+            canvas.setFont(F["tit"], 16)
+            canvas.drawString(18 * mm, alto - 17 * mm, empresa.nombre[:40])
         canvas.setFillColor(TINTA)
         canvas.setFont(F["tit"], 14)
         canvas.drawRightString(ancho - 18 * mm, alto - 13.5 * mm, "Remisión de materiales")
         canvas.setFillColor(TINTA_3)
         canvas.setFont(F["txt"], 8.5)
-        canvas.drawRightString(ancho - 18 * mm, alto - 18.5 * mm, "Sistema de Control de Materiales (SCM)")
-        canvas.setFillColor(AMBAR)
+        canvas.drawRightString(ancho - 18 * mm, alto - 18.5 * mm, formato or "Sistema de Control de Materiales (SCM)")
+        canvas.setFillColor(principal)
         canvas.rect(0, alto - 27 * mm, ancho, 3.5 * mm, stroke=0, fill=1)
         # Pie
         canvas.setStrokeColor(LINEA)
@@ -133,7 +168,7 @@ def _decorar(estado):
         canvas.line(18 * mm, 14 * mm, ancho - 18 * mm, 14 * mm)
         canvas.setFillColor(TINTA_3)
         canvas.setFont(F["txt"], 7.5)
-        canvas.drawString(18 * mm, 9.5 * mm, f"ILUX Ingeniería S.A.S. · Generado el {_fecha(timezone.now())}")
+        canvas.drawString(18 * mm, 9.5 * mm, f"{pie} · Generado el {_fecha(timezone.now())}")
         canvas.drawRightString(ancho - 18 * mm, 9.5 * mm, f"Página {doc.page}")
         # Marca de agua
         if estado in ("ANULADA", "BORRADOR"):
@@ -184,6 +219,7 @@ def _chip_estado(estado):
 
 
 def generar_pdf(remision, url_verificacion):
+    empresa = Empresa.actual()
     buf = BytesIO()
     doc = BaseDocTemplate(
         buf,
@@ -193,7 +229,7 @@ def generar_pdf(remision, url_verificacion):
         topMargin=34 * mm,
         bottomMargin=20 * mm,
         title=f"Remisión {remision.numero_formato or 'borrador'}",
-        author="ILUX Ingeniería S.A.S.",
+        author=empresa.nombre,
     )
     ancho = LETTER[0] - 36 * mm
     # Marco sin relleno interno: así el texto, las tablas, el logo y el pie quedan alineados al mismo margen
@@ -207,7 +243,7 @@ def generar_pdf(remision, url_verificacion):
         topPadding=0,
         bottomPadding=0,
     )
-    doc.addPageTemplates([PageTemplate(id="remision", frames=[marco], onPage=_decorar(remision.estado))])
+    doc.addPageTemplates([PageTemplate(id="remision", frames=[marco], onPage=_decorar(remision.estado, empresa))])
 
     def P(t, s="normal"):
         return Paragraph(_escape(t), ST[s])
@@ -282,7 +318,7 @@ def generar_pdf(remision, url_verificacion):
     tabla.setStyle(
         TableStyle(
             [
-                ("BACKGROUND", (0, 0), (-1, 0), AMBAR),
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(empresa.color_principal)),
                 ("LINEBELOW", (0, 0), (-1, 0), 1.4, TINTA),
                 ("LINEBELOW", (0, 1), (-1, -1), 0.5, LINEA),
                 ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),

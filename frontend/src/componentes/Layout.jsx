@@ -1,10 +1,13 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
 import Icono from './Icono.jsx'
+import Marca from './Marca.jsx'
 
 export default function Layout() {
-  const { user, salir, online, cola, puede, toast } = useApp()
-  const gestiona = puede('catalogo.gestionar') || puede('proyectos.gestionar') || puede('usuarios.gestionar')
+  const { user, salir, online, cola, puede, toast, empresa } = useApp()
+  const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
+    puede,
+  )
   const hayMenu = gestiona || ['remision.preparar', 'remision.ver_todas', 'reportes.ver'].some(puede)
   return (
     <div className="app">
@@ -13,13 +16,8 @@ export default function Layout() {
       </a>
       <header className="cabecera">
         <div className="cabecera-fila">
-          <Link to="/" className="marca" aria-label="ILUX Ingeniería – Nueva remisión">
-            <img
-              src="/logo-ilux.png"
-              alt="ILUX · Ingeniería, diseño y mantenimiento eléctrico"
-              width="137"
-              height="41"
-            />
+          <Link to="/" className="marca" aria-label={`${empresa?.nombre || 'SCM'} – Inicio`}>
+            <Marca empresa={empresa} />
           </Link>
           <div className="usuario">
             <span className={'estado-red' + (online ? '' : ' sin')}>{online ? 'En línea' : 'Sin conexión'}</span>

@@ -15,7 +15,9 @@ import { useApp } from './contexto.jsx'
 
 export default function App() {
   const { user, puede } = useApp()
-  const gestiona = puede('catalogo.gestionar') || puede('proyectos.gestionar') || puede('usuarios.gestionar')
+  const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
+    puede,
+  )
   return (
     <Routes>
       <Route path="/verificar/:id" element={<Verificar />} />

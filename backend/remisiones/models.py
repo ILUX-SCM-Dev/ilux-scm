@@ -10,7 +10,7 @@ from catalogo.models import Material
 
 
 class Empleado(models.Model):
-    """Quien puede recibir: el técnico o cualquier empleado de Ilux."""
+    """Quien puede recibir: el técnico o cualquier empleado de la empresa."""
 
     nombre = models.CharField(max_length=150)
     cedula = models.CharField(max_length=20, unique=True)

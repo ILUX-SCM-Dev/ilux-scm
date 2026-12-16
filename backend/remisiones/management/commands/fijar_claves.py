@@ -9,10 +9,10 @@ CLAVE_DE_EJEMPLO = "Ilux2026*"
 
 
 class Command(BaseCommand):
-    help = "Cambia la clave de los usuarios de demostración. Lee la nueva clave de la variable ILUX_CLAVE."
+    help = "Cambia la clave de los usuarios de demostración. Lee la nueva clave de la variable SCM_CLAVE."
 
     def handle(self, *args, **opts):
-        clave = os.environ.get("ILUX_CLAVE", "")
+        clave = os.environ.get("SCM_CLAVE", os.environ.get("ILUX_CLAVE", ""))
         if clave == CLAVE_DE_EJEMPLO:
             raise CommandError("Elige una clave distinta de la de ejemplo.")
         try:

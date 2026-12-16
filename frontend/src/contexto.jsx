@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, prepararCsrf } from './api'
-import { leer, guardar } from './util'
+import { leer, guardar, setUnidades } from './util'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -13,7 +13,28 @@ export function AppProvider({ children }) {
     catalogo: leer('ilux_catalogo', []),
     proyectos: leer('ilux_proyectos', []),
     empleados: leer('ilux_empleados', []),
+    unidades: leer('scm_unidades', []),
   }))
+  // Nombre, logo y color de la empresa (#63). Se guardan para mostrarlos sin señal
+  const [empresa, setEmpresa] = useState(() => leer('scm_empresa', null))
+  const cargarEmpresa = useCallback(async () => {
+    try {
+      const e = await api.publico('/configuracion/publica/')
+      guardar('scm_empresa', e)
+      setEmpresa(e)
+    } catch {
+      /* sin red: se usa la guardada */
+    }
+  }, [])
+  useEffect(() => {
+    cargarEmpresa()
+  }, [cargarEmpresa])
+  useEffect(() => {
+    // El color principal de la empresa reemplaza el de la app; los tonos derivados salen solos en styles.css
+    if (empresa?.color_principal) document.documentElement.style.setProperty('--ambar', empresa.color_principal)
+    document.title = `${empresa?.nombre ? empresa.nombre + ' – ' : ''}SCM Control de Materiales`
+  }, [empresa])
+  useEffect(() => setUnidades(maestros.unidades), [maestros.unidades])
   const [online, setOnline] = useState(navigator.onLine)
   const [cola, setColaEstado] = useState(() => leer('ilux_cola', []))
   const [toast, setToast] = useState(null)
@@ -100,15 +121,17 @@ export function AppProvider({ children }) {
   // ---- catálogo, proyectos y empleados (se guardan en el dispositivo para trabajar sin señal)
   const cargarMaestros = useCallback(async () => {
     try {
-      const [catalogo, proyectos, empleados] = await Promise.all([
+      const [catalogo, proyectos, empleados, unidades] = await Promise.all([
         api.get('/materiales/catalogo/'),
         api.get('/proyectos/'),
         api.get('/empleados/'),
+        api.get('/unidades/'),
       ])
       guardar('ilux_catalogo', catalogo)
       guardar('ilux_proyectos', proyectos)
       guardar('ilux_empleados', empleados)
-      setMaestros({ catalogo, proyectos, empleados })
+      guardar('scm_unidades', unidades)
+      setMaestros({ catalogo, proyectos, empleados, unidades })
       return true
     } catch {
       return false
@@ -169,6 +192,8 @@ export function AppProvider({ children }) {
 
   const valor = {
     user,
+    empresa,
+    cargarEmpresa,
     login,
     salir,
     maestros,

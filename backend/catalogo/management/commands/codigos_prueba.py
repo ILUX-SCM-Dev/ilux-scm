@@ -28,7 +28,7 @@ class Command(BaseCommand):
         mats = mats[:cantidad]
         ancho, alto = LETTER
         c = canvas.Canvas(salida, pagesize=LETTER)
-        c.setTitle("Códigos de prueba – ILUX SCM")
+        c.setTitle("Códigos de prueba – SCM")
         por_pagina, y0 = 5, alto - 30 * mm
         for i, m in enumerate(mats):
             pos = i % por_pagina
@@ -36,14 +36,14 @@ class Command(BaseCommand):
                 c.showPage()
             if pos == 0:
                 c.setFont("Helvetica-Bold", 14)
-                c.drawString(20 * mm, alto - 18 * mm, "ILUX SCM – Códigos de barras de prueba")
+                c.drawString(20 * mm, alto - 18 * mm, "SCM – Códigos de barras de prueba")
                 c.setFont("Helvetica", 8)
                 c.drawRightString(ancho - 20 * mm, alto - 18 * mm, "Apunta la cámara de la app a cada código")
             y = y0 - pos * 48 * mm
             c.setFont("Helvetica-Bold", 10)
             c.drawString(20 * mm, y, m.nombre[:70])
             c.setFont("Helvetica", 8)
-            c.drawString(20 * mm, y - 4.5 * mm, f"{m.codigo} · {m.get_unidad_display()} · {m.get_tipo_display()}")
+            c.drawString(20 * mm, y - 4.5 * mm, f"{m.codigo} · {m.unidad_nombre} · {m.get_tipo_display()}")
             b = code128.Code128(m.codigo, barHeight=18 * mm, barWidth=0.55 * mm, humanReadable=False)
             b.drawOn(c, 20 * mm, y - 27 * mm)
             c.setFont("Helvetica", 9)

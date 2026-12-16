@@ -21,8 +21,12 @@ export function errorCantidad(texto, admiteDecimales) {
   return ''
 }
 
-export const UNIDADES = { UNIDAD: 'und', MT: 'm', TR: 'tramo', KG: 'kg', CANECA: 'caneca' }
-export const etiquetaUnidad = (u) => UNIDADES[u] || u
+// Nombres de las unidades: vienen de la configuración (#63); el contexto los carga con setUnidades
+let NOMBRES_UNIDAD = {}
+export const setUnidades = (lista) => {
+  NOMBRES_UNIDAD = Object.fromEntries((lista || []).map((u) => [u.codigo, u.nombre]))
+}
+export const etiquetaUnidad = (u) => NOMBRES_UNIDAD[u] || u
 export const TIPOS = { MATERIAL: 'Material', HERRAMIENTA: 'Herramienta', EQUIPO: 'Equipo' }
 
 export function uuid() {

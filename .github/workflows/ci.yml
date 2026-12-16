@@ -1,4 +1,4 @@
-# CI de ILUX SCM: en cada Pull Request hacia main (y en cada push a main) GitHub corre
+# CI del SCM: en cada Pull Request hacia main (y en cada push a main) GitHub corre
 # las pruebas del backend y compila el front. Si algo falla, el PR muestra una ❌ y no se mezcla.
 name: CI
 
@@ -140,7 +140,7 @@ jobs:
         run: |
           docker run -d --name scm -p 8080:8080 \
             -e DJANGO_SECRET_KEY=prueba-ci -e DATABASE_URL=sqlite:///:memory: \
-            -e DJANGO_ALLOWED_HOSTS=localhost -e ILUX_REDIRIGIR_HTTPS=0 scm
+            -e DJANGO_ALLOWED_HOSTS=localhost -e SCM_REDIRIGIR_HTTPS=0 scm
           for i in $(seq 1 20); do
             codigo=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/api/salud/ || true)
             [ "$codigo" = "200" ] || [ "$codigo" = "503" ] && break

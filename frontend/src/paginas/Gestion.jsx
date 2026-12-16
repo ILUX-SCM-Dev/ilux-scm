@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
-import { TIPOS, UNIDADES } from '../util.js'
+import { TIPOS } from '../util.js'
+import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Icono from '../componentes/Icono.jsx'
 
 export default function Gestion() {
@@ -10,20 +11,22 @@ export default function Gestion() {
     ['catalogo', 'Catálogo', 'catalogo.gestionar'],
     ['proyectos', 'Proyectos', 'proyectos.gestionar'],
     ['empleados', 'Empleados', 'usuarios.gestionar'],
+    ['empresa', 'Empresa', 'configuracion.gestionar'],
+    ['unidades', 'Unidades', 'configuracion.gestionar'],
   ].filter(([, , accion]) => puede(accion))
   const [tab, setTab] = useState(pestanas[0]?.[0])
   if (!pestanas.length)
     return (
       <p className="msg-error">
         <Icono n="alerta" size={18} />
-        Tu perfil no administra catálogo, proyectos ni personas.
+        Tu perfil no administra catálogo, proyectos, personas ni la configuración.
       </p>
     )
   return (
     <div className="stack">
       <div className="cab-pagina">
         <h1>Gestión</h1>
-        <p className="muted">Catálogo, proyectos y empleados que usa la aplicación.</p>
+        <p className="muted">Catálogo, proyectos, personas y configuración de la empresa.</p>
       </div>
       <div className="tabs" role="tablist">
         {pestanas.map(([k, t]) => (
@@ -39,6 +42,8 @@ export default function Gestion() {
         ))}
       </div>
       {tab === 'catalogo' && <Catalogo />}
+      {tab === 'empresa' && <ConfigEmpresa />}
+      {tab === 'unidades' && <Unidades />}
       {tab === 'proyectos' && <Simple ruta="/proyectos/" campos={[['nombre', 'Nombre del proyecto']]} />}
       {tab === 'empleados' && (
         <Simple
@@ -54,7 +59,7 @@ export default function Gestion() {
 }
 
 function Catalogo() {
-  const { avisar, cargarMaestros } = useApp()
+  const { avisar, cargarMaestros, maestros } = useApp()
   const [q, setQ] = useState('')
   const [tipo, setTipo] = useState('')
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
@@ -178,8 +183,10 @@ function Catalogo() {
           <label>
             Unidad
             <select value={nuevo.unidad} onChange={(e) => setNuevo({ ...nuevo, unidad: e.target.value })}>
-              {Object.keys(UNIDADES).map((u) => (
-                <option key={u}>{u}</option>
+              {maestros.unidades.map((u) => (
+                <option key={u.codigo} value={u.codigo}>
+                  {u.nombre} ({u.codigo})
+                </option>
               ))}
             </select>
           </label>
