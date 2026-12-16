@@ -84,6 +84,43 @@ class AvisosTests(TransactionTestCase):
 
         async_to_sync(prueba)()
 
+    def test_cerrar_sesion_cierra_solo_el_websocket_de_ese_dispositivo(self):
+        from django.test import Client
+
+        uno = self.cookie_de_sesion()
+        clave_uno = self.client.cookies["sessionid"].value
+        otro = Client()
+        otro.force_login(self.user)
+        dos = (b"cookie", f"sessionid={otro.cookies['sessionid'].value}".encode())
+
+        async def prueba():
+            from channels.db import database_sync_to_async
+
+            from notificaciones.eventos import cerrar_sesion
+
+            a, ok_a, _ = await self.conectar(ORIGEN, uno)
+            b, ok_b, _ = await self.conectar(ORIGEN, dos)
+            self.assertTrue(ok_a and ok_b)
+            await database_sync_to_async(cerrar_sesion)(clave_uno)
+            self.assertEqual((await a.receive_output(timeout=1))["type"], "websocket.close")
+            self.assertTrue(await b.receive_nothing(timeout=0.3))  # el otro dispositivo sigue conectado
+            await b.disconnect()
+
+        async_to_sync(prueba)()
+
+    def test_el_logout_cierra_el_websocket_de_esa_sesion(self):
+        cookie = self.cookie_de_sesion()
+
+        async def prueba():
+            from channels.db import database_sync_to_async
+
+            com, ok, _ = await self.conectar(ORIGEN, cookie)
+            self.assertTrue(ok)
+            await database_sync_to_async(self.client.post)("/api/auth/logout/")
+            self.assertEqual((await com.receive_output(timeout=1))["type"], "websocket.close")
+
+        async_to_sync(prueba)()
+
     def test_si_la_transaccion_falla_no_sale_ningun_aviso(self):
         cookie = self.cookie_de_sesion()
         uid = self.user.pk

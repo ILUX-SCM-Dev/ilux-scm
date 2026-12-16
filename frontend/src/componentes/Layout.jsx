@@ -1,5 +1,6 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
+import Campana from './Campana.jsx'
 import Icono from './Icono.jsx'
 import Marca from './Marca.jsx'
 
@@ -26,6 +27,7 @@ export default function Layout() {
             <span className={'pill ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
               {user.perfil_nombre || 'Sin perfil'}
             </span>
+            <Campana />
             <Link to="/mi-clave" className="btn-salir" aria-label="Cambiar mi contraseña" title="Cambiar mi contraseña">
               <Icono n="llave" size={18} />
             </Link>

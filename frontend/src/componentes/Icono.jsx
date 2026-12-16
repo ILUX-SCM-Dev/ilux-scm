@@ -1,5 +1,11 @@
 // Iconos de línea (cuadrícula 24, trazo uniforme). Todos decorativos: el texto vecino da el nombre accesible.
 const P = {
+  campana: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+      <path d="M10 20a2 2 0 0 0 4 0" />
+    </>
+  ),
   scan: (
     <>
       <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />

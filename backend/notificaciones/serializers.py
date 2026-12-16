@@ -1,0 +1,29 @@
+from rest_framework import serializers
+
+from .models import Notificacion
+
+# Texto que ve la persona. Sin datos sensibles: el detalle se pide a la API, que revisa permisos (D22)
+TEXTOS = {
+    "solicitud.enviada": "Nueva solicitud para revisar",
+    "solicitud.devuelta": "Te devolvieron una solicitud para corregir",
+    "solicitud.pendiente_autorizacion": "Solicitud pendiente de firma",
+    "solicitud.autorizada": "Solicitud autorizada para almacén",
+    "solicitud.cancelada": "Solicitud cancelada",
+    "solicitud.en_despacho": "Almacén empezó a despachar tu solicitud",
+    "solicitud.remisionada": "Solicitud remisionada completamente",
+}
+
+
+class NotificacionSerializer(serializers.ModelSerializer):
+    texto = serializers.SerializerMethodField()
+    numero = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notificacion
+        fields = ["id", "tipo", "objeto_id", "texto", "numero", "creada", "leida_en"]
+
+    def get_texto(self, o):
+        return TEXTOS.get(o.tipo, o.tipo)
+
+    def get_numero(self, o):
+        return self.context.get("numeros", {}).get(o.objeto_id, "")

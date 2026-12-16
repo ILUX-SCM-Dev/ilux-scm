@@ -2149,3 +2149,69 @@ fieldset.grupo-solicitud {
   background: var(--fondo);
   z-index: 2;
 }
+
+/* Campana de notificaciones (#66) */
+.campana {
+  position: relative;
+}
+.campana .btn-salir {
+  position: relative;
+}
+.campana-n {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: var(--mal);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+}
+.campana-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.4rem);
+  z-index: 20;
+  width: min(22rem, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+  background: var(--superficie);
+  color: var(--tinta);
+  border: 1px solid var(--linea);
+  border-radius: 0.5rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.campana-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.campana-lista button {
+  width: 100%;
+  display: grid;
+  gap: 0.1rem;
+  text-align: left;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 0.35rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.campana-lista button.nueva {
+  background: var(--ambar-tinte);
+  font-weight: 600;
+}
+.campana-lista button:hover,
+.campana-lista button:focus-visible {
+  outline: 2px solid var(--ambar-borde);
+}

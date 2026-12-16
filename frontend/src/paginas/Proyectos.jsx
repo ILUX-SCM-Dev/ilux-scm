@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
+import { useAviso } from '../vivo/useAviso.js'
 import Icono from '../componentes/Icono.jsx'
 import { Campo, ListaBusqueda } from '../componentes/campos/index.js'
 
@@ -44,6 +45,12 @@ export default function Proyectos() {
     const t = setTimeout(cargarProyectos, 250)
     return () => clearTimeout(t)
   }, [cargarProyectos])
+
+  // Otra persona cambió proyectos o clientes: se vuelve a pedir la lista (#66)
+  useAviso(['proyectos.cambio'], () => {
+    cargarClientes()
+    cargarProyectos()
+  })
 
   const opcionesCliente = clientes
     .filter((c) => !c.archivado)
