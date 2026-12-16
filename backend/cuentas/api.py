@@ -73,7 +73,7 @@ class LoginView(APIView):
         horas = Empresa.actual().sesion_horas  # la fija el administrador (#63)
         request.session.set_expiry(timezone.now() + timedelta(hours=horas))
         registrar(Registro.Accion.INICIAR_SESION, usuario=user, request=request)
-        return Response({"user": datos_usuario(user)})
+        return Response({"user": datos_sesion(request)})
 
 
 class LogoutView(APIView):
@@ -87,9 +87,14 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+def datos_sesion(request):
+    """El usuario y hasta cuándo vale su sesión: sin señal, el celular deja de trabajar a esa hora (#25, D11)."""
+    return {**datos_usuario(request.user), "sesion_vence": request.session.get_expiry_date().isoformat()}
+
+
 class YoView(APIView):
     def get(self, request):
-        return Response(datos_usuario(request.user))
+        return Response(datos_sesion(request))
 
 
 class CambiarClaveView(APIView):
@@ -98,7 +103,7 @@ class CambiarClaveView(APIView):
     def post(self, request):
         gestion.cambiar_mi_clave(request.user, request.data.get("actual"), request.data.get("nueva"), request)
         update_session_auth_hash(request, request.user)  # la sesión sigue abierta con la clave nueva
-        return Response({"user": datos_usuario(request.user)})
+        return Response({"user": datos_sesion(request)})
 
 
 def csrf_fallido(request, reason=""):

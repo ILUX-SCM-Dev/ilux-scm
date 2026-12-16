@@ -25,8 +25,8 @@ export async function prepararCsrf() {
 
 const SEGUROS = ['GET', 'HEAD', 'OPTIONS']
 
-async function request(path, { method = 'GET', json, form, auth = true, reintento = true } = {}) {
-  const headers = {}
+async function request(path, { method = 'GET', json, form, auth = true, reintento = true, extra = {} } = {}) {
+  const headers = { ...extra }
   // Se lee en cada petición porque el servidor cambia el token al iniciar sesión
   if (!SEGUROS.includes(method)) headers['X-CSRFToken'] = leerCookie('csrftoken')
   let body
@@ -47,7 +47,7 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
   // Cookie CSRF ausente o vencida: se pide una nueva y se reintenta una sola vez
   if (res.status === 403 && reintento && /CSRF/.test(data?.detail || '')) {
     await prepararCsrf()
-    return request(path, { method, json, form, auth, reintento: false })
+    return request(path, { method, json, form, auth, reintento: false, extra })
   }
   if (!res.ok) throw new ApiError(data?.detail || `Error del servidor (${res.status}).`, res.status)
   return data
@@ -61,6 +61,8 @@ export const api = {
   upload: (p, form) => request(p, { method: 'POST', form }),
   reemplazar: (p, form) => request(p, { method: 'PUT', form }),
   publico: (p) => request(p, { auth: false }),
+  // Acción de la cola sin conexión (#25): su UUID viaja como Idempotency-Key para que un reenvío no la repita
+  accion: (a) => request(a.ruta, { method: a.metodo, json: a.datos, extra: { 'Idempotency-Key': a.id } }),
 }
 
 // Descarga un archivo protegido (PDF / Excel). La cookie de sesión viaja sola.
