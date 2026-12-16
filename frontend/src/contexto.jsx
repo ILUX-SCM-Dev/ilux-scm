@@ -10,7 +10,7 @@ import {
   leerDato,
   migrarDesdeLocalStorage,
 } from './sinconexion/almacen.js'
-import { accionRemision, procesar, sesionVigente } from './sinconexion/cola.js'
+import { accionRemision, esTemporal, procesar, sesionVigente } from './sinconexion/cola.js'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -268,6 +268,29 @@ export function AppProvider({ children }) {
     [avisar, leerCola],
   )
 
+  // Hace una acción ya mismo si se puede, o la deja en la cola (#31). Para no saltarse el orden, si ya hay algo
+  // pendiente de esta cuenta, la nueva va detrás. Devuelve { datos } si el servidor respondió, { encolada: true }
+  // si quedó para después; si el servidor la rechaza por una regla, lanza el error (no se encola).
+  const ejecutarAccion = useCallback(
+    async (accion) => {
+      const propias = (await colaListar().catch(() => [])).filter(
+        (a) => a.usuarioId === accion.usuarioId && a.estado === 'pendiente',
+      )
+      if (navigator.onLine && !propias.length) {
+        try {
+          return { datos: await api.accion(accion) }
+        } catch (e) {
+          if (!esTemporal(e)) throw e
+        }
+      }
+      await colaGuardar(accion)
+      await leerCola()
+      if (navigator.onLine) enviarCola()
+      return { encolada: true }
+    },
+    [leerCola, enviarCola],
+  )
+
   // Solo se descarta una acción de la cuenta con sesión
   const descartarCola = useCallback(
     async (id) => {
@@ -319,6 +342,7 @@ export function AppProvider({ children }) {
     sesionVencidaSinSenal,
     encolar,
     enviarCola,
+    ejecutarAccion,
     descartarCola,
     toast,
     avisar,

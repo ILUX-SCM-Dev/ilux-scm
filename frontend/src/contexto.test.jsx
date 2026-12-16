@@ -136,3 +136,75 @@ describe('Pendientes', () => {
     await waitFor(() => expect(ctx.cola).toEqual([]))
   })
 })
+
+describe('ejecutarAccion: hace la acción ya o la deja en la cola (#31)', () => {
+  const accion = (u, n) => ({
+    id: `acc-${n}`,
+    tipo: 'solicitud.crear',
+    ruta: '/solicitudes/',
+    metodo: 'POST',
+    datos: { id: `sol-${n}` },
+    resumen: 'x',
+    usuarioId: u.id,
+    creada: '2030-01-01T10:00:00Z',
+    estado: 'pendiente',
+    error: '',
+    intentos: 0,
+    proximoIntento: 0,
+  })
+  const responder = (status, cuerpo) =>
+    vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify(cuerpo), { status, headers: { 'content-type': 'application/json' } }),
+      ),
+    )
+
+  it('con señal y sin pendientes responde el servidor', async () => {
+    const ok = responder(201, { version: 1 })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url, o) => (String(url).includes('/solicitudes/') ? ok(url, o) : Promise.reject(new TypeError('x')))),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const r = await act(() => ctx.ejecutarAccion(accion(B, 1)))
+    expect(r).toEqual({ datos: { version: 1 } })
+    expect(await colaListar()).toEqual([])
+  })
+
+  it('si falla la red queda en la cola con el mismo UUID', async () => {
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const r = await act(() => ctx.ejecutarAccion(accion(B, 1)))
+    expect(r).toEqual({ encolada: true })
+    expect((await colaListar()).map((a) => a.id)).toEqual(['acc-1'])
+  })
+
+  it('un rechazo por una regla se lanza y no se encola', async () => {
+    const mal = responder(400, { detail: 'Elige el proyecto', codigo: 'validacion' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url, o) => (String(url).includes('/solicitudes/') ? mal(url, o) : Promise.reject(new TypeError('x')))),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    await expect(act(() => ctx.ejecutarAccion(accion(B, 1)))).rejects.toMatchObject({ codigo: 'validacion' })
+    expect(await colaListar()).toEqual([])
+  })
+
+  it('si ya hay pendientes propias va detrás de ellas, sin saltarse el orden', async () => {
+    await colaGuardar({ ...accion(B, 0), proximoIntento: Date.now() + 600000 })
+    const r201 = responder(201, {})
+    const f = vi.fn((url, o) =>
+      String(url).includes('/solicitudes/') ? r201(url, o) : Promise.reject(new TypeError('Failed to fetch')),
+    )
+    vi.stubGlobal('fetch', f)
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const llamadasAntes = f.mock.calls.filter(([u]) => String(u).includes('/solicitudes/')).length
+    const r = await act(() => ctx.ejecutarAccion(accion(B, 1)))
+    expect(r).toEqual({ encolada: true })
+    expect(f.mock.calls.filter(([u]) => String(u).includes('/solicitudes/')).length).toBe(llamadasAntes)
+    expect((await colaListar()).map((a) => a.id)).toEqual(['acc-0', 'acc-1'])
+  })
+})
