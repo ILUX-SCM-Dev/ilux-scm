@@ -197,7 +197,17 @@ export function AppProvider({ children }) {
   }, [])
 
   // ---- catálogo, proyectos y empleados (se guardan en el dispositivo para trabajar sin señal)
-  const cargarMaestros = useCallback(async () => {
+  // Si ya hay una descarga del paquete en camino, se reutiliza (AUD-10: al volver la red la piden a la vez el
+  // efecto de "online" y la reconexión del canal; no hace falta pedirlo dos veces)
+  const paqueteEnCamino = useRef(null)
+  const cargarMaestros = useCallback(() => {
+    if (!paqueteEnCamino.current)
+      paqueteEnCamino.current = cargarPaquete().finally(() => {
+        paqueteEnCamino.current = null
+      })
+    return paqueteEnCamino.current
+  }, [])
+  const cargarPaquete = async () => {
     const s = sesionLocal.current
     try {
       // Un solo paquete con todo lo que se necesita sin señal (#25)
@@ -221,7 +231,7 @@ export function AppProvider({ children }) {
     } catch {
       return false
     }
-  }, [])
+  }
 
   useEffect(() => {
     if (user && online) cargarMaestros()
@@ -400,25 +410,44 @@ export function AppProvider({ children }) {
   }, [user, online, pendientes, enviarCola])
 
   // ---- Avisos en vivo (#66, D22) ----------------------------------------------------------------------------
+  // AUD-12: cada carga lleva un número; solo se aplica la respuesta de la última pedida (una vieja que llegue tarde
+  // no pisa a una nueva) y marcar como leídas invalida las cargas que ya iban en camino.
+  const turnoNotif = useRef(0)
   const cargarNotificaciones = useCallback(async () => {
     const s = sesionLocal.current
+    const turno = ++turnoNotif.current
     try {
       const r = await api.get('/notificaciones/')
-      if (s === sesionLocal.current) setNotificaciones(r)
+      if (s === sesionLocal.current && turno === turnoNotif.current) setNotificaciones(r)
     } catch {
       /* sin señal: se piden al volver */
     }
   }, [])
   const marcarLeidas = useCallback(
     async (ids) => {
+      turnoNotif.current += 1 // lo que venía en camino ya no vale
+      const ahora = new Date().toISOString()
+      setNotificaciones((n) => {
+        const marcar = (x) => !x.leida_en && (!ids || ids.includes(x.id))
+        const cuantas = n.results.filter(marcar).length
+        return {
+          no_leidas: ids ? Math.max(0, n.no_leidas - cuantas) : 0,
+          results: n.results.map((x) => (marcar(x) ? { ...x, leida_en: ahora } : x)),
+        }
+      })
       try {
         await api.post('/notificaciones/leer/', ids ? { ids } : { todas: true })
       } finally {
-        await cargarNotificaciones()
+        await cargarNotificaciones() // lo que diga el servidor manda
       }
     },
     [cargarNotificaciones],
   )
+  // Otra cuenta (o ninguna): las notificaciones de la anterior no se ven ni un instante
+  useEffect(() => {
+    turnoNotif.current += 1
+    setNotificaciones({ no_leidas: 0, results: [] })
+  }, [user?.id])
   const alAvisoRef = useRef(null)
   alAvisoRef.current = (m) => {
     // Las pantallas abiertas escuchan 'ilux:aviso' y vuelven a pedir lo suyo a la API
@@ -426,23 +455,26 @@ export function AppProvider({ children }) {
     if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') cargarMaestros()
     else if (!m.tipo.endsWith('.cambio')) cargarNotificaciones() // un aviso dirigido a esta persona
   }
-  const yaConectado = useRef(false)
+  // AUD-10: ¿esta cuenta ya tuvo una conexión antes? Se recuerda aunque el efecto se rehaga al perder y volver la
+  // red; solo se reinicia al cambiar de cuenta. Así la primera conexión tras volver la red cuenta como reconexión.
+  const conexionPrevia = useRef({ usuario: null, hubo: false })
   const [enVivo, setEnVivo] = useState(false) // el canal de avisos está abierto (se ve en la cabecera)
   useEffect(() => {
     if (!user || !online || typeof WebSocket === 'undefined') return
-    yaConectado.current = false
+    if (conexionPrevia.current.usuario !== user.id) conexionPrevia.current = { usuario: user.id, hubo: false }
     const cerrar = conectarAvisos({
       alAviso: (m) => alAvisoRef.current(m),
       alCaer: () => setEnVivo(false),
       alConectar: () => {
         setEnVivo(true)
-        // Al (re)conectar se recupera lo que pudo perderse mientras el canal estuvo caído
+        // Al (re)conectar se recupera lo que pudo perderse mientras el canal estuvo caído: notificaciones, copia
+        // local (si ya va en camino por la vuelta de la red, se reutiliza) y la pantalla abierta ('reconexion')
         cargarNotificaciones()
-        if (yaConectado.current) {
+        if (conexionPrevia.current.hubo) {
           cargarMaestros()
           window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'reconexion', id: '*' } }))
         }
-        yaConectado.current = true
+        conexionPrevia.current.hubo = true
       },
       // Antes de reintentar se pregunta a la API: si la sesión venció (401) la app sale y no se reintenta
       antesDeReconectar: () =>

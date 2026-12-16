@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { conectarAvisos, ESPERAS_RECONEXION_SEG, urlAvisos } from './avisos.js'
+import { conectarAvisos, ESPERA_PONG_SEG, ESPERAS_RECONEXION_SEG, PING_SEG, urlAvisos } from './avisos.js'
 
 // WebSocket de mentira: se controla desde la prueba
 class SocketFalso {
@@ -117,6 +117,108 @@ describe('canal en vivo (#66)', () => {
     cerrar()
     SocketFalso.todos[0].caer()
     vi.advanceTimersByTime(60000)
+    expect(SocketFalso.todos).toHaveLength(1)
+  })
+})
+
+// AUD-09 (auditoría 2): conexiones que parecen abiertas pero ya no responden
+describe('latido del canal', () => {
+  class Doc extends EventTarget {
+    visibilityState = 'visible'
+  }
+  let doc, win
+  beforeEach(() => {
+    SocketFalso.todos = []
+    vi.useFakeTimers()
+    doc = new Doc()
+    win = new EventTarget()
+  })
+  afterEach(() => vi.useRealTimers())
+  const abrirCanal = (extra = {}) =>
+    conectarAvisos({ url: 'ws://x', Socket: SocketFalso, azar: () => 0, doc, win, ...extra })
+  const activos = () => SocketFalso.todos.filter((s) => s.onmessage)
+
+  it('sin pong en el plazo: la da por muerta, avisa la caída y reconecta', async () => {
+    const alCaer = vi.fn()
+    const alConectar = vi.fn()
+    abrirCanal({ alCaer, alConectar })
+    SocketFalso.todos[0].abrir()
+    await vi.advanceTimersByTimeAsync(PING_SEG * 1000)
+    expect(SocketFalso.todos[0].enviados).toEqual([{ tipo: 'ping' }])
+    await vi.advanceTimersByTimeAsync(ESPERA_PONG_SEG * 1000) // el servidor nunca contestó
+    expect(alCaer).toHaveBeenCalledTimes(1)
+    expect(SocketFalso.todos[0].readyState).toBe(3)
+    await vi.advanceTimersByTimeAsync(ESPERAS_RECONEXION_SEG[0] * 1000)
+    expect(SocketFalso.todos).toHaveLength(2)
+    SocketFalso.todos[1].abrir()
+    expect(alConectar).toHaveBeenCalledTimes(2)
+    expect(activos()).toEqual([SocketFalso.todos[1]]) // el viejo quedó suelto: sin conexiones duplicadas
+  })
+
+  it('con pong a tiempo la conexión sigue (y cualquier aviso cuenta como señal de vida)', async () => {
+    const alCaer = vi.fn()
+    abrirCanal({ alCaer })
+    const s = SocketFalso.todos[0]
+    s.abrir()
+    const casi = (ESPERA_PONG_SEG - 1) * 1000 // contesta justo antes de que venza el plazo
+    for (let i = 0; i < 4; i++) {
+      await vi.advanceTimersByTimeAsync(i === 0 ? PING_SEG * 1000 : PING_SEG * 1000 - casi) // llega el ping
+      await vi.advanceTimersByTimeAsync(casi)
+      if (i % 2) s.recibir({ tipo: 'pong' })
+      else s.recibir({ tipo: 'catalogo.cambio', id: '*' })
+    }
+    await vi.advanceTimersByTimeAsync(ESPERA_PONG_SEG * 1000)
+    expect(alCaer).not.toHaveBeenCalled()
+    expect(SocketFalso.todos).toHaveLength(1)
+  })
+
+  it('al volver a la pestaña tras suspender: si el socket murió, reconecta ya; si vive, lo comprueba', async () => {
+    abrirCanal()
+    SocketFalso.todos[0].abrir()
+    // El celular se suspendió: el navegador no avisó el cierre, pero el socket ya no está abierto
+    SocketFalso.todos[0].readyState = 3
+    doc.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(SocketFalso.todos).toHaveLength(2)
+    SocketFalso.todos[1].abrir()
+    doc.dispatchEvent(new Event('visibilitychange'))
+    expect(SocketFalso.todos[1].enviados).toEqual([{ tipo: 'ping' }]) // vivo en apariencia: se comprueba
+  })
+
+  it('en segundo plano no fuerza nada; al recuperar la red reconecta en el acto', async () => {
+    abrirCanal()
+    SocketFalso.todos[0].caer()
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    expect(SocketFalso.todos).toHaveLength(1)
+    win.dispatchEvent(new Event('online')) // sigue oculta: espera su turno normal
+    expect(SocketFalso.todos).toHaveLength(1)
+    doc.visibilityState = 'visible'
+    win.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(SocketFalso.todos).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(SocketFalso.todos).toHaveLength(2) // la reconexión programada antes no abrió otra
+  })
+
+  it('un cierre final por autenticación no se reabre al volver a la pestaña', async () => {
+    const alFin = vi.fn()
+    abrirCanal({ alFin })
+    SocketFalso.todos[0].caer(4401)
+    doc.dispatchEvent(new Event('visibilitychange'))
+    win.dispatchEvent(new Event('online'))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(SocketFalso.todos).toHaveLength(1)
+    expect(alFin).toHaveBeenCalledWith(4401)
+  })
+
+  it('cerrar() limpia intervalos, temporizadores y escuchas', async () => {
+    const cerrar = abrirCanal()
+    SocketFalso.todos[0].abrir()
+    cerrar()
+    expect(vi.getTimerCount()).toBe(0)
+    doc.dispatchEvent(new Event('visibilitychange'))
+    win.dispatchEvent(new Event('online'))
     expect(SocketFalso.todos).toHaveLength(1)
   })
 })

@@ -361,3 +361,156 @@ describe('cadenas detenidas y recuperación (AUD-08, AUD-11)', () => {
     expect((await colaListar()).map((a) => a.id)).toEqual(['c1'])
   })
 })
+
+describe('recuperación al volver la red y notificaciones (AUD-10, AUD-12)', () => {
+  class Ws {
+    static todos = []
+    constructor() {
+      Ws.todos.push(this)
+      this.readyState = 0
+    }
+    send() {}
+    close() {
+      this.readyState = 3
+    }
+  }
+  const json = (cuerpo) =>
+    Promise.resolve(
+      new Response(JSON.stringify(cuerpo), { status: 200, headers: { 'content-type': 'application/json' } }),
+    )
+  const abrir = async (s) => {
+    s.readyState = 1
+    await act(async () => s.onopen())
+  }
+
+  it('online → offline → online: la conexión nueva cuenta como reconexión (refresca pantallas y copia)', async () => {
+    Ws.todos = []
+    vi.stubGlobal('WebSocket', Ws)
+    const urls = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        urls.push(String(url))
+        if (String(url).includes('/notificaciones/')) return json({ no_leidas: 0, results: [] })
+        if (String(url).includes('/paquete/')) return json({ catalogo: [], proyectos: [], unidades: [] })
+        return Promise.reject(new TypeError('x'))
+      }),
+    )
+    const avisos = []
+    const f = (e) => avisos.push(e.detail.tipo)
+    window.addEventListener('ilux:aviso', f)
+    montar(B)
+    await waitFor(() => expect(Ws.todos.length).toBe(1))
+    await abrir(Ws.todos[0])
+    expect(avisos).not.toContain('reconexion') // la primera conexión no es reconexión
+    await act(async () => window.dispatchEvent(new Event('offline')))
+    await act(async () => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(Ws.todos.length).toBe(2))
+    await abrir(Ws.todos[1])
+    await waitFor(() => expect(avisos).toContain('reconexion'))
+    window.removeEventListener('ilux:aviso', f)
+  })
+
+  it('una respuesta vieja de notificaciones no pisa una más nueva', async () => {
+    Ws.todos = []
+    vi.stubGlobal('WebSocket', Ws)
+    const respuestas = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/notificaciones/leer/')) return json({ marcadas: 1 })
+        if (String(url).includes('/notificaciones/'))
+          return new Promise((r) => respuestas.push((cuerpo) => r(json(cuerpo))))
+        return Promise.reject(new TypeError('x'))
+      }),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    respuestas.length = 0
+    let p1, p2
+    act(() => {
+      p1 = ctx.cargarNotificaciones()
+      p2 = ctx.cargarNotificaciones()
+    })
+    await waitFor(() => expect(respuestas.length).toBe(2))
+    await act(async () => {
+      respuestas[1]({ no_leidas: 3, results: [] }) // la más nueva llega primero
+      await p2
+      respuestas[0]({ no_leidas: 1, results: [] }) // la vieja llega tarde
+      await p1
+    })
+    expect(ctx.notificaciones.no_leidas).toBe(3)
+  })
+
+  it('marcar como leída actualiza en el acto y una carga anterior en camino no la revive', async () => {
+    Ws.todos = []
+    vi.stubGlobal('WebSocket', Ws)
+    const respuestas = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/notificaciones/leer/')) return json({ marcadas: 1 })
+        if (String(url).includes('/notificaciones/'))
+          return new Promise((r) => respuestas.push((cuerpo) => r(json(cuerpo))))
+        return Promise.reject(new TypeError('x'))
+      }),
+    )
+    const sinLeer = { no_leidas: 1, results: [{ id: 9, tipo: 'solicitud.devuelta', leida_en: null }] }
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    respuestas.length = 0
+    let carga
+    act(() => {
+      carga = ctx.cargarNotificaciones()
+    })
+    await waitFor(() => expect(respuestas.length).toBe(1))
+    await act(async () => {
+      respuestas[0](sinLeer)
+      await carga
+    })
+    expect(ctx.notificaciones.no_leidas).toBe(1)
+    // Una carga queda en camino (con la 9 sin leer) y la persona marca la 9 como leída
+    let vieja
+    act(() => {
+      vieja = ctx.cargarNotificaciones()
+    })
+    await waitFor(() => expect(respuestas.length).toBe(2))
+    let marcar
+    act(() => {
+      marcar = ctx.marcarLeidas([9])
+    })
+    expect(ctx.notificaciones.no_leidas).toBe(0) // en el acto
+    await act(async () => {
+      respuestas[1](sinLeer) // llega tarde la carga vieja
+      await vieja
+    })
+    expect(ctx.notificaciones.no_leidas).toBe(0)
+    await waitFor(() => expect(respuestas.length).toBe(3))
+    await act(async () => {
+      respuestas[2]({ no_leidas: 0, results: [{ id: 9, tipo: 'solicitud.devuelta', leida_en: 'x' }] })
+      await marcar
+    })
+    expect(ctx.notificaciones.results[0].leida_en).toBe('x')
+  })
+
+  it('al salir y entrar otra cuenta no se ven las notificaciones de la anterior', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    Ws.todos = []
+    vi.stubGlobal('WebSocket', Ws)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) =>
+        String(url).includes('/notificaciones/')
+          ? json({ no_leidas: 4, results: [] })
+          : Promise.reject(new TypeError('x')),
+      ),
+    )
+    montar(B)
+    await waitFor(() => expect(Ws.todos.length).toBe(1))
+    await abrir(Ws.todos[0])
+    await waitFor(() => expect(ctx.notificaciones.no_leidas).toBe(4))
+    localStorage.setItem('ilux_user', JSON.stringify(A))
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'ilux_user' })))
+    expect(ctx.notificaciones.no_leidas).toBe(0)
+  })
+})
