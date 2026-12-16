@@ -9,7 +9,7 @@ CLAVE_DE_EJEMPLO = "Ilux2026*"
 
 
 class Command(BaseCommand):
-    help = "Cambia la clave de los usuarios admin y almacen. Lee la nueva clave de la variable ILUX_CLAVE."
+    help = "Cambia la clave de los usuarios de demostración. Lee la nueva clave de la variable ILUX_CLAVE."
 
     def handle(self, *args, **opts):
         clave = os.environ.get("ILUX_CLAVE", "")
@@ -20,7 +20,7 @@ class Command(BaseCommand):
         except ValidationError as exc:
             raise CommandError(" ".join(exc.messages)) from exc
         User = get_user_model()
-        for nombre in ("admin", "almacen"):
+        for nombre in ("admin", "almacen", "lider", "director", "operativo"):
             u = User.objects.filter(username=nombre).first()
             if u:
                 u.set_password(clave)

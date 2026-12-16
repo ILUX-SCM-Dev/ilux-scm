@@ -5,13 +5,18 @@ import { TIPOS, UNIDADES } from '../util.js'
 import Icono from '../componentes/Icono.jsx'
 
 export default function Gestion() {
-  const { esAdmin } = useApp()
-  const [tab, setTab] = useState('catalogo')
-  if (!esAdmin)
+  const { puede } = useApp()
+  const pestanas = [
+    ['catalogo', 'Catálogo', 'catalogo.gestionar'],
+    ['proyectos', 'Proyectos', 'proyectos.gestionar'],
+    ['empleados', 'Empleados', 'usuarios.gestionar'],
+  ].filter(([, , accion]) => puede(accion))
+  const [tab, setTab] = useState(pestanas[0]?.[0])
+  if (!pestanas.length)
     return (
       <p className="msg-error">
         <Icono n="alerta" size={18} />
-        Esta sección es solo para administradores.
+        Tu perfil no administra catálogo, proyectos ni personas.
       </p>
     )
   return (
@@ -21,11 +26,7 @@ export default function Gestion() {
         <p className="muted">Catálogo, proyectos y empleados que usa la aplicación.</p>
       </div>
       <div className="tabs" role="tablist">
-        {[
-          ['catalogo', 'Catálogo'],
-          ['proyectos', 'Proyectos'],
-          ['empleados', 'Empleados'],
-        ].map(([k, t]) => (
+        {pestanas.map(([k, t]) => (
           <button
             key={k}
             role="tab"

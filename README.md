@@ -49,7 +49,9 @@ El script hace todo esto:
 - Levanta PostgreSQL y Valkey con Docker Compose.
 - Compila el front si falta.
 - Migra la base y carga datos de demostración.
-- Abre la app en **http://localhost:8000** (`admin` / `Ilux2026*`; cámbiala con `python manage.py changepassword admin`).
+- Abre la app en **http://localhost:8000** con un usuario de demo por perfil (#19), todos con la clave `Ilux2026*`: `admin`, `almacen`, `lider`, `director` y `operativo`. Cámbialas con `python manage.py changepassword <usuario>`.
+
+Qué puede hacer cada perfil: `backend/cuentas/permisos.py` (la matriz completa está en `docs/diseno/03-permisos.md`).
 
 Paso a paso, por si el script falla:
 

@@ -2,11 +2,22 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.management.base import BaseCommand
 
 from catalogo.models import Material
 from catalogo.services import importar
+from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO, PERFILES, perfil_de
 from remisiones.models import Empleado, Proyecto
+
+CLAVE_DEMO = "Ilux2026*"
+USUARIOS_DEMO = [
+    ("admin", ADMIN, "Administrador", "Demo"),
+    ("almacen", ALMACEN, "Almacén", "Demo"),
+    ("lider", LIDER, "Líder", "Demo"),
+    ("director", DIRECTOR, "Director", "Demo"),
+    ("operativo", OPERATIVO, "Operativo", "Demo"),
+]
 
 PROYECTOS = [
     "Estación de servicio Terpel – La Estrella",
@@ -30,16 +41,15 @@ class Command(BaseCommand):
 
     def handle(self, *args, catalogo, **opts):
         User = get_user_model()
-        if not User.objects.filter(username="admin").exists():
-            User.objects.create_superuser(
-                "admin", "admin@ilux.local", "Ilux2026*", first_name="Administrador", last_name="ILUX"
-            )
-            self.stdout.write("Usuario creado: admin / Ilux2026*  (administrador)")
-        if not User.objects.filter(username="almacen").exists():
-            User.objects.create_user(
-                "almacen", "almacen@ilux.local", "Ilux2026*", first_name="Compras y", last_name="Almacén"
-            )
-            self.stdout.write("Usuario creado: almacen / Ilux2026*  (operador)")
+        # Un usuario por perfil (#19) para probar los menús y permisos. Clave de ejemplo: cámbiala con fijar_claves
+        for usuario, perfil, nombre, apellido in USUARIOS_DEMO:
+            u = User.objects.filter(username=usuario).first()
+            if u is None:
+                crear = User.objects.create_superuser if usuario == "admin" else User.objects.create_user
+                u = crear(usuario, f"{usuario}@ejemplo.local", CLAVE_DEMO, first_name=nombre, last_name=apellido)
+                self.stdout.write(f"Usuario creado: {usuario} / {CLAVE_DEMO}  ({PERFILES[perfil]})")
+            if perfil_de(u) is None:
+                u.groups.add(Group.objects.get(name=perfil))
         for n in PROYECTOS:
             Proyecto.objects.get_or_create(nombre=n)
         for nombre, cc in EMPLEADOS:
