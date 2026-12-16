@@ -20,7 +20,7 @@ export function AppProvider({ children }) {
   // El usuario se guarda en el celular para trabajar sin señal; la sesión real es la cookie del servidor
   const [user, setUser] = useState(() => leer('ilux_user', null))
   // Catálogo, proyectos, unidades y receptores: copia local en IndexedDB (#25). Se llena al abrir.
-  const [maestros, setMaestros] = useState({ catalogo: [], proyectos: [], empleados: [], unidades: [] })
+  const [maestros, setMaestros] = useState({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
   // Nombre, logo y color de la empresa (#63). Se guardan para mostrarlos sin señal
   const [empresa, setEmpresa] = useState(() => leer('scm_empresa', null))
   const cargarEmpresa = useCallback(async () => {
@@ -73,7 +73,7 @@ export function AppProvider({ children }) {
         const u = leer('ilux_user', null)
         if (u) await migrarDesdeLocalStorage((p, creada) => accionRemision(p, u.id, creada))
         const paquete = await leerDato('paquete')
-        if (paquete) setMaestros(paquete)
+        if (paquete) setMaestros({ clientes: [], ...paquete })
       } catch {
         /* navegador sin IndexedDB (modo privado antiguo): se trabaja solo con señal */
       }
@@ -114,7 +114,7 @@ export function AppProvider({ children }) {
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
     setColaEstado([])
-    setMaestros({ catalogo: [], proyectos: [], empleados: [], unidades: [] })
+    setMaestros({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
     setUser(null)
   }, [])
 
@@ -165,7 +165,13 @@ export function AppProvider({ children }) {
     try {
       // Un solo paquete con todo lo que se necesita sin señal (#25)
       const p = await api.get('/sincronizacion/paquete/')
-      const paquete = { catalogo: p.catalogo, proyectos: p.proyectos, empleados: p.empleados, unidades: p.unidades }
+      const paquete = {
+        catalogo: p.catalogo,
+        proyectos: p.proyectos, // con cliente y cliente_nombre (#65): al elegir el proyecto, el cliente se llena solo
+        clientes: p.clientes || [],
+        empleados: p.empleados,
+        unidades: p.unidades,
+      }
       await guardarDato('paquete', paquete).catch(() => {})
       await guardarDato('paquete_generado', p.generado).catch(() => {})
       setMaestros(paquete)

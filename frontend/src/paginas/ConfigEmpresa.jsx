@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../api.js'
+import { api, descargar } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import Icono from '../componentes/Icono.jsx'
 import Marca from '../componentes/Marca.jsx'
@@ -204,6 +204,23 @@ export function ConfigEmpresa() {
       </section>
 
       <Consecutivos />
+
+      <section className="card stack">
+        <h2>Exportar todos los datos</h2>
+        <p className="ayuda">
+          Un Excel con la empresa, unidades, catálogo, proyectos, usuarios (sin contraseñas), remisiones con sus ítems y
+          la bitácora. Queda registrado en la bitácora.
+        </p>
+        <div>
+          <button
+            type="button"
+            className="btn btn-sec"
+            onClick={() => descargar('/exportar/', 'SCM_exportacion.xlsx').catch((err) => avisar(err.message, 'error'))}
+          >
+            Descargar Excel
+          </button>
+        </div>
+      </section>
 
       {error && (
         <p className="msg-error" role="alert">

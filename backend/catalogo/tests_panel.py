@@ -109,7 +109,17 @@ class ExportarTests(TestCase):
         wb = load_workbook(io.BytesIO(r.content))
         self.assertEqual(
             wb.sheetnames,
-            ["Empresa", "Unidades", "Catálogo", "Proyectos", "Usuarios", "Remisiones", "Ítems de remisión", "Bitácora"],
+            [
+                "Empresa",
+                "Unidades",
+                "Catálogo",
+                "Clientes",
+                "Proyectos",
+                "Usuarios",
+                "Remisiones",
+                "Ítems de remisión",
+                "Bitácora",
+            ],
         )
         texto = " ".join(str(c.value) for ws in wb for fila in ws.iter_rows() for c in fila)
         self.assertNotIn("argon2", texto)

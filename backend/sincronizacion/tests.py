@@ -79,7 +79,7 @@ class PaqueteTests(ConRemisiones):
         c.force_authenticate(usuario("op1", OPERATIVO))
         d = c.get("/api/sincronizacion/paquete/").json()
         self.assertEqual(
-            set(d), {"generado", "empresa", "unidades", "catalogo", "proyectos", "empleados", "remisiones"}
+            set(d), {"generado", "empresa", "unidades", "catalogo", "proyectos", "clientes", "empleados", "remisiones"}
         )
         self.assertTrue({self.cable.codigo, self.tornillo.codigo} <= {m["codigo"] for m in d["catalogo"]})
         self.assertIn("MT", {u["codigo"] for u in d["unidades"]})

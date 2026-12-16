@@ -62,7 +62,13 @@ export const api = {
   reemplazar: (p, form) => request(p, { method: 'PUT', form }),
   publico: (p) => request(p, { auth: false }),
   // Acción de la cola sin conexión (#25): su UUID viaja como Idempotency-Key para que un reenvío no la repita
-  accion: (a) => request(a.ruta, { method: a.metodo, json: a.datos, extra: { 'Idempotency-Key': a.id } }),
+  // La hora real en que se hizo la acción en el celular va a la bitácora (D11)
+  accion: (a) =>
+    request(a.ruta, {
+      method: a.metodo,
+      json: a.datos,
+      extra: { 'Idempotency-Key': a.id, ...(a.creada ? { 'X-Fecha-Dispositivo': a.creada } : {}) },
+    }),
 }
 
 // Descarga un archivo protegido (PDF / Excel). La cookie de sesión viaja sola.

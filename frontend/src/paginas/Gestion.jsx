@@ -4,13 +4,14 @@ import { useApp } from '../contexto.jsx'
 import { TIPOS } from '../util.js'
 import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Usuarios from './Usuarios.jsx'
+import Proyectos from './Proyectos.jsx'
 import Icono from '../componentes/Icono.jsx'
 
 export default function Gestion() {
   const { puede } = useApp()
   const pestanas = [
     ['catalogo', 'Catálogo', 'catalogo.gestionar'],
-    ['proyectos', 'Proyectos', 'proyectos.gestionar'],
+    ['proyectos', 'Proyectos y clientes', 'proyectos.gestionar'],
     ['usuarios', 'Usuarios', 'usuarios.gestionar'],
     // Receptores del prototipo de remisiones: desaparecen con #46, cuando recibe quien escanea (D16)
     ['empleados', 'Receptores (prototipo)', 'usuarios.gestionar'],
@@ -48,7 +49,7 @@ export default function Gestion() {
       {tab === 'usuarios' && <Usuarios />}
       {tab === 'empresa' && <ConfigEmpresa />}
       {tab === 'unidades' && <Unidades />}
-      {tab === 'proyectos' && <Simple ruta="/proyectos/" campos={[['nombre', 'Nombre del proyecto']]} />}
+      {tab === 'proyectos' && <Proyectos />}
       {tab === 'empleados' && (
         <Simple
           ruta="/empleados/"
@@ -57,6 +58,80 @@ export default function Gestion() {
             ['cedula', 'Cédula'],
           ]}
         />
+      )}
+    </div>
+  )
+}
+
+// Vista previa del importador (#67): qué pasaría, sin haber cambiado nada todavía
+function VistaPrevia({ previa, ocupado, onAplicar }) {
+  const r = previa.resumen
+  const conErrores = r.errores > 0
+  return (
+    <div className="stack-sm" role="status">
+      <p>
+        <strong>{r.filas}</strong> filas: <strong>{r.nuevos}</strong> nuevos, <strong>{r.actualizados}</strong>{' '}
+        actualizados, {r.sin_cambios} sin cambios
+        {r.a_archivar > 0 && (
+          <>
+            , <strong>{r.a_archivar}</strong> se archivarían
+          </>
+        )}
+        {conErrores && (
+          <>
+            , <strong className="txt-bad">{r.errores} con error</strong>
+          </>
+        )}
+        .
+      </p>
+      {conErrores && (
+        <>
+          <p className="msg-error">
+            Corrige estas filas en el archivo y revísalo de nuevo: no se aplica nada a medias.
+          </p>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Fila</th>
+                <th>Código</th>
+                <th>Problema</th>
+              </tr>
+            </thead>
+            <tbody>
+              {previa.errores.map((e) => (
+                <tr key={e.fila}>
+                  <td>{e.fila}</td>
+                  <td>{e.codigo || '—'}</td>
+                  <td>{e.motivo}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {!conErrores && previa.muestra.length > 0 && (
+        <details>
+          <summary>Ver ejemplos de cambios ({previa.muestra.length})</summary>
+          <ul className="lista-accesos">
+            {previa.muestra.map((m) => (
+              <li key={m.codigo}>
+                <strong>{m.codigo}</strong> {m.nombre} ·{' '}
+                {m.accion === 'nuevo'
+                  ? 'nuevo'
+                  : Object.entries(m.cambios)
+                      .map(([k, [a, b]]) => `${k}: ${a} → ${b}`)
+                      .join('; ')}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {!conErrores && (
+        <div>
+          <button type="button" className="btn btn-pri" disabled={ocupado} onClick={onAplicar}>
+            {ocupado ? 'Aplicando…' : 'Aplicar importación'}
+          </button>
+        </div>
       )}
     </div>
   )
@@ -77,6 +152,8 @@ function Catalogo() {
   const [archivo, setArchivo] = useState(null)
   const [desactivar, setDesactivar] = useState(false)
   const [resultado, setResultado] = useState('')
+  const [previa, setPrevia] = useState(null) // análisis del archivo antes de aplicar (#67)
+  const [ocupado, setOcupado] = useState(false)
 
   const cargar = useCallback(() => {
     const p = new URLSearchParams({ todos: '1' })
@@ -115,21 +192,46 @@ function Catalogo() {
     }
   }
 
-  async function importar(e) {
-    e.preventDefault()
-    if (!archivo) return
+  function formulario(vistaPrevia) {
     const f = new FormData()
     f.append('archivo', archivo)
     f.append('desactivar_faltantes', desactivar ? '1' : '')
+    if (vistaPrevia) f.append('vista_previa', '1')
+    return f
+  }
+
+  // Paso 1: revisar el archivo sin cambiar nada
+  async function revisar(e) {
+    e.preventDefault()
+    if (!archivo) return
+    setOcupado(true)
+    setResultado('')
     try {
-      const r = await api.upload('/catalogo/importar/', f)
+      setPrevia(await api.upload('/catalogo/importar/', formulario(true)))
+    } catch (err) {
+      setPrevia(null)
+      setResultado('Error: ' + err.message)
+    } finally {
+      setOcupado(false)
+    }
+  }
+
+  // Paso 2: aplicar (el servidor vuelve a revisar y no aplica si hay filas con error)
+  async function aplicar() {
+    setOcupado(true)
+    try {
+      const r = await api.upload('/catalogo/importar/', formulario(false))
       setResultado(
-        `Importación lista: ${r.creados} creados, ${r.actualizados} actualizados, ${r.desactivados} desactivados.`,
+        `Importación lista: ${r.creados} nuevos, ${r.actualizados} actualizados, ${r.desactivados} archivados.`,
       )
+      setPrevia(null)
+      setArchivo(null)
       cargar()
       cargarMaestros()
     } catch (err) {
       setResultado('Error: ' + err.message)
+    } finally {
+      setOcupado(false)
     }
   }
 
@@ -138,26 +240,37 @@ function Catalogo() {
       <section className="card stack-sm">
         <h2>Importar catálogo (Excel o CSV)</h2>
         <p className="ayuda">
-          Columnas requeridas: <code>sc_detalle_articulo</code>, <code>sc_detalle_grupo</code>,{' '}
-          <code>k_sc_codigo_articulo</code>, <code>sc_tipo_unidad</code>. Opcional: <code>tipo</code> (MATERIAL,
-          HERRAMIENTA o EQUIPO). Actualiza por código y nunca borra.
+          Columnas: <code>codigo</code>, <code>nombre</code>, <code>grupo</code>, <code>unidad</code> y, opcional,{' '}
+          <code>tipo</code> (MATERIAL, HERRAMIENTA o EQUIPO). También sirve el archivo del sistema contable. Primero se
+          revisa sin cambiar nada; actualiza por código y nunca borra.
         </p>
-        <form onSubmit={importar} className="fila-form">
+        <form onSubmit={revisar} className="fila-form">
           <input
             type="file"
             aria-label="Archivo del catálogo (Excel o CSV)"
             accept=".xls,.xlsx,.xlsm,.csv"
-            onChange={(e) => setArchivo(e.target.files[0])}
+            onChange={(e) => {
+              setArchivo(e.target.files[0])
+              setPrevia(null)
+            }}
             data-testid="archivo"
           />
           <label className="check">
-            <input type="checkbox" checked={desactivar} onChange={(e) => setDesactivar(e.target.checked)} /> Desactivar
-            los que no vengan en el archivo
+            <input
+              type="checkbox"
+              checked={desactivar}
+              onChange={(e) => {
+                setDesactivar(e.target.checked)
+                setPrevia(null)
+              }}
+            />{' '}
+            Archivar los que no vengan en el archivo
           </label>
-          <button className="btn btn-pri" disabled={!archivo}>
-            Importar
+          <button className="btn btn-sec" disabled={!archivo || ocupado}>
+            Revisar archivo
           </button>
         </form>
+        {previa && <VistaPrevia previa={previa} ocupado={ocupado} onAplicar={aplicar} />}
         {resultado && (
           <p className={resultado.startsWith('Error') ? 'msg-error' : 'msg-ok'} role="status">
             {resultado}
@@ -265,6 +378,7 @@ function Catalogo() {
                     <input
                       type="checkbox"
                       checked={m.activo}
+                      // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
                       onChange={(e) => cambiar(m, 'activo', e.target.checked)}
                       aria-label={`Activo ${m.nombre}`}
                     />

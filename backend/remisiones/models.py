@@ -24,17 +24,6 @@ class Empleado(models.Model):
         return f"{self.nombre} ({self.cedula})"
 
 
-class Proyecto(models.Model):
-    nombre = models.CharField(max_length=200, unique=True)
-    activo = models.BooleanField(default=True)
-
-    class Meta:
-        ordering = ["nombre"]
-
-    def __str__(self):
-        return self.nombre
-
-
 class Remision(models.Model):
     class Estado(models.TextChoices):
         BORRADOR = "BORRADOR", "Borrador"
@@ -45,7 +34,7 @@ class Remision(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # El número oficial se asigna al firmar
     numero = models.PositiveIntegerField(unique=True, null=True, blank=True, editable=False)
-    proyecto = models.ForeignKey(Proyecto, on_delete=models.PROTECT, related_name="remisiones")
+    proyecto = models.ForeignKey("proyectos.Proyecto", on_delete=models.PROTECT, related_name="remisiones")
     entregada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_entregadas"
     )

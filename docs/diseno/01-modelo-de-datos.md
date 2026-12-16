@@ -118,11 +118,12 @@ erDiagram
         int id PK
         string nombre UK
         string nit "opcional"
-        bool activo
+        bool archivado
     }
     Proyecto {
         int id PK
         string nombre
+        string codigo "opcional, único si se escribe"
         int cliente FK
         bool archivado
         int creado_por FK
@@ -132,6 +133,8 @@ erDiagram
 
 - Los crean la líder y el administrador (D21, P9); los demás eligen de una lista con búsqueda. Un proyecto con historial se archiva. ✎
 - Único por (`cliente`, `nombre`). El cliente se llena solo al elegir el proyecto.
+- Un cliente con proyectos activos no se archiva; con el cliente archivado no se crean ni reactivan proyectos suyos.
+- Los proyectos del prototipo (`remisiones.Proyecto`) pasaron a esta app con el mismo id y el cliente "Sin cliente asignado", que la líder corrige en el panel (#65).
 
 ## Solicitudes (`solicitudes`)
 
