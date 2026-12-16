@@ -5,7 +5,7 @@ import Icono from './Icono.jsx'
 import Marca from './Marca.jsx'
 
 export default function Layout() {
-  const { user, salir, online, cola, pendientes, puede, toast, empresa } = useApp()
+  const { user, salir, online, cola, pendientes, puede, toast, empresa, enVivo } = useApp()
   const rechazadas = cola.length - pendientes
   const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
     puede,
@@ -22,7 +22,12 @@ export default function Layout() {
             <Marca empresa={empresa} />
           </Link>
           <div className="usuario">
-            <span className={'estado-red' + (online ? '' : ' sin')}>{online ? 'En línea' : 'Sin conexión'}</span>
+            <span
+              className={'estado-red' + (online ? '' : ' sin')}
+              title={online && !enVivo ? 'Sin avisos en vivo: los cambios de otros se ven al recargar' : undefined}
+            >
+              {online ? (enVivo ? 'En línea · en vivo' : 'En línea') : 'Sin conexión'}
+            </span>
             <span className="usuario-nombre">{user.nombre}</span>
             <span className={'pill ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
               {user.perfil_nombre || 'Sin perfil'}
