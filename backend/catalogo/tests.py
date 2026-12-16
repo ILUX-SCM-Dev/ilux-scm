@@ -1,8 +1,10 @@
 import io
 
-from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
+
+from cuentas.permisos import ADMIN, OPERATIVO
+from cuentas.pruebas import usuario
 
 from .models import Grupo, Material
 from .services import ErrorImportacion, importar
@@ -65,9 +67,8 @@ class MaterialModelTests(TestCase):
 
 class CatalogoApiTests(TestCase):
     def setUp(self):
-        U = get_user_model()
-        self.admin = U.objects.create_user("adm", password="x", is_staff=True)
-        self.op = U.objects.create_user("op", password="x")
+        self.admin = usuario("adm", ADMIN)
+        self.op = usuario("op", OPERATIVO)
         g = Grupo.objects.create(nombre="CABLES")
         self.m = Material.objects.create(codigo="609009-1", nombre="CABLE UTP", grupo=g, unidad="MT")
         Material.objects.create(codigo="2", nombre="INACTIVO", grupo=g, unidad="UNIDAD", activo=False)
