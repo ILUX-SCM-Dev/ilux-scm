@@ -21,7 +21,8 @@ export default function MisSolicitudes() {
   const clave = `mis_solicitudes_${user.id}`
 
   const cargar = useCallback(async () => {
-    setEnCurso(await leerEnCurso(user.id))
+    const local = await leerEnCurso(user.id)
+    setEnCurso(local && !local.enviada ? local : null) // una copia ya enviada no cuenta (AUD-11)
     try {
       const r = await api.get('/solicitudes/?mias=1')
       setLista(r.results)

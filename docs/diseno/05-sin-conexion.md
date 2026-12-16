@@ -89,3 +89,16 @@ Reglas:
 - Cada acción lleva la `version` que tendrá la solicitud al llegar: crear la deja en 1 y cada edición o envío aceptado sube exactamente 1 (AUD-07). Así "crear → editar → enviar" hecho sin señal llega en orden y sin choques.
 - Mientras está en la cola la solicitud es "Provisional"; el número SOL lo da el servidor al recibir el envío.
 - Abrir un borrador ya guardado en el servidor necesita señal la primera vez; desde ahí se sigue editando en el celular.
+
+## Cadenas de una misma solicitud (AUD-08, auditoría 2)
+
+- Cada acción guarda su entidad (`solicitud:<id>`). Las acciones guardadas antes de este cambio la deducen del tipo y la ruta.
+- Si una acción de una solicitud se rechaza (por ejemplo, la versión cambió en otro dispositivo o el proyecto se archivó), las siguientes de esa misma solicitud no se envían: quedan **detenidas** con la causa original. Las de otras solicitudes siguen.
+- Tampoco se acepta una acción nueva sobre una solicitud con la cadena detenida.
+- En Pendientes, **Recuperar en el formulario** (necesita señal) pregunta al servidor la versión y el estado actuales, pone en el formulario lo último que escribió la persona y, solo después de guardarlo en el celular, quita esa cadena de la cola. Si la solicitud ya no se puede editar en el servidor, lo dice y no toca nada.
+- Dos pestañas no procesan la cola a la vez (candado del navegador, Web Locks). Lo que llega mientras se envía no espera la siguiente vuelta de 30 s.
+
+## Al enviar (AUD-11)
+
+- El resultado del envío se informa aparte de la limpieza del celular. Si la copia local no se puede borrar, se marca como enviada y no vuelve a aparecer como una solicitud nueva; no hay segundo envío.
+- Si no se puede guardar la acción en la cola del celular, la pantalla lo dice como error: nunca se informa como hecho.

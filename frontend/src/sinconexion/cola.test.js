@@ -9,7 +9,7 @@ import {
   leerDato,
   migrarDesdeLocalStorage,
 } from './almacen.js'
-import { accionRemision, esTemporal, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
+import { accionRemision, entidadDe, esTemporal, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
 
 class ApiError extends Error {
   constructor(status, msg = 'x', codigo = '') {
@@ -63,12 +63,12 @@ describe('procesar la cola', () => {
       }
     })
     const r1 = await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 1000 })
-    expect(r1).toEqual({ enviadas: 0, rechazadas: 0, detenida: true })
+    expect(r1).toEqual({ enviadas: 0, rechazadas: 0, bloqueadas: 0, detenida: true })
     const guardada = mem.m.get(a[0].id)
     expect(guardada).toMatchObject({ estado: 'pendiente', intentos: 1, proximoIntento: 1000 + ESPERAS_SEG[0] * 1000 })
     expect(mem.m.get(a[1].id).intentos).toBe(0) // la siguiente no se intentó: espera su turno
     const r2 = await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora: 1000 + 60000 })
-    expect(r2).toEqual({ enviadas: 2, rechazadas: 0, detenida: false })
+    expect(r2).toEqual({ enviadas: 2, rechazadas: 0, bloqueadas: 0, detenida: false })
     expect(ids).toEqual([a[0].id, a[0].id, a[1].id]) // mismo UUID en el reintento, y en orden
   })
 
@@ -91,7 +91,7 @@ describe('procesar la cola', () => {
     const mem = memoria(a)
     const orden = []
     const r = await procesar(a, { usuarioId: 7, enviar: async (x) => orden.push(x.datos.id), ...mem })
-    expect(r).toEqual({ enviadas: 2, rechazadas: 0, detenida: false })
+    expect(r).toEqual({ enviadas: 2, rechazadas: 0, bloqueadas: 0, detenida: false })
     expect(orden).toEqual(['r1', 'r2'])
     expect(mem.m.size).toBe(0)
   })
@@ -103,7 +103,7 @@ describe('procesar la cola', () => {
       if (x.datos.id === 'r1') throw new ApiError(409, 'Ya la recibió otra persona')
     })
     const r = await procesar(a, { usuarioId: 7, enviar, ...mem })
-    expect(r).toEqual({ enviadas: 1, rechazadas: 1, detenida: false })
+    expect(r).toEqual({ enviadas: 1, rechazadas: 1, bloqueadas: 0, detenida: false })
     expect(mem.m.get(a[0].id)).toMatchObject({ estado: 'rechazada', error: 'Ya la recibió otra persona' })
   })
 
@@ -166,5 +166,97 @@ describe('IndexedDB', () => {
     expect((await colaListar())[0]).toMatchObject({ tipo: 'remision.guardar', datos: { id: 'vieja' } })
     expect(localStorage.getItem('ilux_cola')).toBeNull()
     await borrarTodo()
+  })
+})
+
+// AUD-08 (auditoría 2): las acciones que dependen de una rechazada no se envían
+describe('dependencias entre acciones de una misma solicitud', () => {
+  const sol = (tipo, id, n, extra = {}) => ({
+    id: `a${n}`,
+    entidad: `solicitud:${id}`,
+    tipo,
+    ruta: tipo === 'solicitud.crear' ? '/solicitudes/' : `/solicitudes/${id}/`,
+    metodo: 'POST',
+    datos: { id },
+    resumen: `${tipo} ${id}`,
+    usuarioId: 7,
+    creada: `2027-01-01T10:00:0${n}Z`,
+    estado: 'pendiente',
+    error: '',
+    intentos: 0,
+    proximoIntento: 0,
+    ...extra,
+  })
+
+  it('crear rechazado: editar y enviar de esa solicitud quedan detenidos con la causa; otra solicitud sigue', async () => {
+    const a = [
+      sol('solicitud.crear', 'A', 1),
+      sol('solicitud.editar', 'A', 2),
+      sol('solicitud.crear', 'B', 3),
+      sol('solicitud.enviar', 'A', 4),
+    ]
+    const mem = memoria(a)
+    const enviadas = []
+    const enviar = vi.fn(async (x) => {
+      enviadas.push(x.id)
+      if (x.id === 'a1') throw new ApiError(400, 'Elige un proyecto activo', 'validacion')
+    })
+    const r = await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 0 })
+    expect(r).toEqual({ enviadas: 1, rechazadas: 1, bloqueadas: 2, detenida: false })
+    expect(enviadas).toEqual(['a1', 'a3']) // nunca se mandó la edición ni el envío de A
+    expect(mem.m.get('a2')).toMatchObject({ estado: 'bloqueada', bloqueadaPor: 'a1' })
+    expect(mem.m.get('a2').error).toMatch(/solicitud.crear A.*Elige un proyecto activo/)
+    expect(mem.m.get('a4')).toMatchObject({ estado: 'bloqueada', bloqueadaPor: 'a1' })
+  })
+
+  it('una cadena cortada en una vuelta anterior sigue cortada (al cerrar y abrir la app)', async () => {
+    const a = [
+      sol('solicitud.editar', 'A', 1, { estado: 'rechazada', error: 'La versión cambió', codigo: 'version' }),
+      sol('solicitud.enviar', 'A', 2),
+    ]
+    const mem = memoria(a)
+    const enviar = vi.fn()
+    const r = await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 0 })
+    expect(enviar).not.toHaveBeenCalled()
+    expect(r.bloqueadas).toBe(1)
+  })
+
+  it('una cadena de otra cuenta no detiene la mía', async () => {
+    const a = [
+      sol('solicitud.crear', 'A', 1, { usuarioId: 9, estado: 'rechazada', error: 'x' }),
+      sol('solicitud.editar', 'A', 2),
+    ]
+    const mem = memoria(a)
+    const enviar = vi.fn()
+    await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 0 })
+    expect(enviar).toHaveBeenCalledTimes(1)
+  })
+
+  it('un fallo temporal no corta la cadena: para y reintenta con el mismo UUID', async () => {
+    const a = [sol('solicitud.crear', 'A', 1), sol('solicitud.enviar', 'A', 2)]
+    const mem = memoria(a)
+    let n = 0
+    const ids = []
+    const enviar = vi.fn(async (x) => {
+      ids.push(x.id)
+      if (n++ === 0) throw new ApiError(503)
+    })
+    await procesar(a, { usuarioId: 7, enviar, ...mem, ahora: 0 })
+    expect(mem.m.get('a2').estado).toBe('pendiente')
+    await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora: 10 ** 9 })
+    expect(ids).toEqual(['a1', 'a1', 'a2'])
+  })
+
+  it('compatibilidad: acciones guardadas antes de AUD-08 (sin entidad) se agrupan por la solicitud', () => {
+    const viejaCrear = { tipo: 'solicitud.crear', ruta: '/solicitudes/', datos: { id: 'X' } }
+    const viejaEnviar = { tipo: 'solicitud.enviar', ruta: '/solicitudes/X/enviar/', datos: { version: 1 } }
+    const viejaEditar = { tipo: 'solicitud.editar', ruta: '/solicitudes/X/', datos: { version: 1 } }
+    expect([entidadDe(viejaCrear), entidadDe(viejaEnviar), entidadDe(viejaEditar)]).toEqual([
+      'solicitud:X',
+      'solicitud:X',
+      'solicitud:X',
+    ])
+    expect(entidadDe({ id: 'r', tipo: 'remision.guardar', datos: { id: 'R1' } })).toBe('remision:R1')
+    expect(entidadDe({ id: 'z', tipo: 'otra' })).toBe('accion:z')
   })
 })

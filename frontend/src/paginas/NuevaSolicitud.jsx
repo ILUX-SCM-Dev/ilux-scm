@@ -19,14 +19,18 @@ export default function NuevaSolicitud() {
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const cargada = useRef(false)
+  const enCurso = useRef(false) // un guardado o envío en marcha (evita el doble clic)
 
   // Retoma lo que estaba llenando en este celular (si cerró la app o se fue la señal)
   useEffect(() => {
     let vivo = true
     leerEnCurso(user.id).then((guardado) => {
       if (!vivo) return
-      // Lo guardado por una versión anterior de la pantalla puede no traer las secciones nuevas
-      setForm(guardado ? { ...solicitudVacia(), ...guardado } : solicitudVacia())
+      // Lo guardado por una versión anterior de la pantalla puede no traer las secciones nuevas.
+      // Una copia marcada como enviada (no se pudo borrar al enviar, AUD-11) no vuelve como solicitud nueva
+      const usable = guardado && !guardado.enviada ? guardado : null
+      if (guardado?.enviada) borrarEnCurso(user.id).catch(() => {})
+      setForm(usable ? { ...solicitudVacia(), ...usable } : solicitudVacia())
       cargada.current = true
     })
     return () => {
@@ -49,6 +53,8 @@ export default function NuevaSolicitud() {
   }
 
   async function alGuardar() {
+    if (enCurso.current) return
+    enCurso.current = true
     setOcupado(true)
     setError('')
     try {
@@ -64,15 +70,19 @@ export default function NuevaSolicitud() {
     } catch (e) {
       setError(e.message)
     } finally {
+      enCurso.current = false
       setOcupado(false)
     }
   }
 
   async function alEnviar() {
+    if (enCurso.current) return // doble clic o doble toque: una sola vez
     const falta = faltantes(form)
     if (falta.length) return setError(`Para enviar falta ${falta.join(', ')}.`)
+    enCurso.current = true
     setOcupado(true)
     setError('')
+    let r
     try {
       let f = form
       if (f.sinGuardar || f.version == null) {
@@ -80,28 +90,42 @@ export default function NuevaSolicitud() {
         setForm(f)
       }
       const { accion } = accionEnviar(f, user.id)
-      const r = await ejecutarAccion(accion)
-      cargada.current = false // lo que quede en pantalla ya no se vuelve a guardar en el celular
-      await borrarEnCurso(user.id)
-      avisar(
-        r.datos
-          ? `Solicitud ${r.datos.numero} enviada a la líder de servicios.`
-          : 'Sin señal: la solicitud quedó Provisional en Pendientes. Recibe su número al enviarse.',
-      )
-      nav('/solicitudes')
+      r = await ejecutarAccion(accion)
     } catch (e) {
-      // El servidor la rechazó (por ejemplo, un elemento archivado): se queda en pantalla para corregir
-      setError(e.message)
-      if (e.codigo === 'version') setError(`${e.message} Abre la solicitud de nuevo desde Mis solicitudes.`)
-    } finally {
+      // El servidor la rechazó (por ejemplo, un elemento archivado) o no se pudo guardar en la cola:
+      // se queda en pantalla para corregir y nada se informa como enviado
+      setError(e.codigo === 'version' ? `${e.message} Abre la solicitud de nuevo desde Mis solicitudes.` : e.message)
+      enCurso.current = false
       setOcupado(false)
+      return
     }
+    // AUD-11: desde aquí el envío ya se hizo (o quedó guardado en la cola). Un fallo al limpiar el celular no lo
+    // convierte en error ni permite un segundo envío: se marca como enviada para que no reaparezca como nueva.
+    cargada.current = false // lo que quede en pantalla ya no se vuelve a guardar en el celular
+    let limpio = true
+    try {
+      await borrarEnCurso(user.id)
+    } catch {
+      limpio = false
+      await guardarEnCurso(user.id, { ...form, enviada: true }).catch(() => {})
+    }
+    avisar(
+      (r.datos
+        ? `Solicitud ${r.datos.numero} enviada a la líder de servicios.`
+        : 'Sin señal: la solicitud quedó Provisional en Pendientes. Recibe su número al enviarse.') +
+        (limpio ? '' : ' No se pudo limpiar la copia de este celular; si la ves otra vez, descártala.'),
+    )
+    nav('/solicitudes')
   }
 
   async function alDescartar() {
     if (!window.confirm('¿Descartar lo que no has guardado? Lo ya guardado en el servidor se conserva.')) return
+    try {
+      await borrarEnCurso(user.id)
+    } catch (e) {
+      return setError(`No se pudo borrar la copia de este celular: ${e.message}`)
+    }
     cargada.current = false
-    await borrarEnCurso(user.id)
     nav('/solicitudes')
   }
 

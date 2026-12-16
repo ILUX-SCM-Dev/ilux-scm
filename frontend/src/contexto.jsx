@@ -10,8 +10,10 @@ import {
   leerDato,
   migrarDesdeLocalStorage,
 } from './sinconexion/almacen.js'
-import { accionRemision, esTemporal, procesar, sesionVigente } from './sinconexion/cola.js'
+import { accionRemision, CAIDAS, entidadDe, esTemporal, procesar, sesionVigente } from './sinconexion/cola.js'
 import { conectarAvisos } from './vivo/avisos.js'
+import { armarRecuperacion, cadena } from './solicitudes/recuperar.js'
+import { guardarEnCurso, leerEnCurso } from './solicitudes/formulario.js'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -240,33 +242,61 @@ export function AppProvider({ children }) {
     [user, leerCola],
   )
 
-  // Envía lo pendiente en orden. `forzar` ignora la espera entre reintentos (botón "Reintentar ahora")
+  // Envía lo pendiente en orden. `forzar` ignora la espera entre reintentos (botón "Reintentar ahora").
+  // Si ya se está enviando, se anota otra vuelta al terminar (lo que llegó mientras tanto no espera 30 s).
+  // Entre pestañas se usa un candado del navegador (Web Locks) para que dos pestañas no procesen a la vez (AUD-08).
+  const otraVuelta = useRef(false)
   const enviarCola = useCallback(
     async (forzar = false) => {
       const u = leer('ilux_user', null)
-      if (enviando.current || !u) return 0
+      if (!u) return 0
+      if (enviando.current) {
+        otraVuelta.current = true
+        return 0
+      }
       enviando.current = true
-      let resultado = { enviadas: 0, rechazadas: 0 }
-      try {
+      let total = { enviadas: 0, rechazadas: 0, bloqueadas: 0 }
+      const vuelta = async () => {
         const acciones = await colaListar()
-        resultado = await procesar(forzar ? acciones.map((x) => ({ ...x, proximoIntento: 0 })) : acciones, {
+        return procesar(forzar ? acciones.map((x) => ({ ...x, proximoIntento: 0 })) : acciones, {
           usuarioId: u.id,
           enviar: api.accion,
           guardar: colaGuardar,
           quitar: colaQuitar,
         })
+      }
+      const conCandado = (fn) =>
+        navigator.locks?.request
+          ? navigator.locks.request('scm-cola', { ifAvailable: true }, (candado) => (candado ? fn() : null))
+          : fn()
+      try {
+        do {
+          otraVuelta.current = false
+          const r = await conCandado(vuelta)
+          if (!r) break // otra pestaña la está procesando: ella se encarga
+          total = {
+            enviadas: total.enviadas + r.enviadas,
+            rechazadas: total.rechazadas + r.rechazadas,
+            bloqueadas: total.bloqueadas + (r.bloqueadas || 0),
+          }
+          if (r.detenida) break
+        } while (otraVuelta.current)
       } catch {
         /* IndexedDB no disponible */
       } finally {
         enviando.current = false
         await leerCola()
       }
-      if (resultado.enviadas) {
+      if (total.enviadas) {
         setVersion((v) => v + 1)
-        avisar(`${resultado.enviadas} acción(es) enviada(s) al servidor.`)
+        avisar(`${total.enviadas} acción(es) enviada(s) al servidor.`)
       }
-      if (resultado.rechazadas) avisar(`${resultado.rechazadas} acción(es) rechazada(s): revisa Pendientes.`, 'error')
-      return resultado.enviadas
+      if (total.rechazadas || total.bloqueadas)
+        avisar(
+          `${total.rechazadas + total.bloqueadas} acción(es) sin enviar (rechazadas o detenidas por una anterior): revisa Pendientes.`,
+          'error',
+        )
+      return total.enviadas
     },
     [avisar, leerCola],
   )
@@ -274,24 +304,73 @@ export function AppProvider({ children }) {
   // Hace una acción ya mismo si se puede, o la deja en la cola (#31). Para no saltarse el orden, si ya hay algo
   // pendiente de esta cuenta, la nueva va detrás. Devuelve { datos } si el servidor respondió, { encolada: true }
   // si quedó para después; si el servidor la rechaza por una regla, lanza el error (no se encola).
+  // AUD-08: si la misma entidad ya tiene una acción rechazada o detenida, no se acepta otra encima: primero hay que
+  // recuperarla desde Pendientes (si no, llevaría una versión que el servidor ya no tiene).
+  // AUD-11: si no se puede guardar en la cola del celular, se lanza un error claro: nunca se informa como hecho.
   const ejecutarAccion = useCallback(
     async (accion) => {
-      const propias = (await colaListar().catch(() => [])).filter(
-        (a) => a.usuarioId === accion.usuarioId && a.estado === 'pendiente',
-      )
-      if (navigator.onLine && !propias.length) {
+      const todas = await colaListar().catch(() => [])
+      const propias = todas.filter((a) => a.usuarioId === accion.usuarioId)
+      const entidad = entidadDe(accion)
+      const caida = propias.find((a) => CAIDAS.includes(a.estado) && entidadDe(a) === entidad)
+      if (caida) {
+        const e = new Error(
+          `Esta solicitud tiene una acción sin enviar en Pendientes («${caida.resumen}»: ${caida.error}). Recupérala desde Pendientes antes de seguir.`,
+        )
+        e.codigo = 'cadena_detenida'
+        throw e
+      }
+      if (navigator.onLine && !propias.some((a) => a.estado === 'pendiente')) {
         try {
           return { datos: await api.accion(accion) }
         } catch (e) {
           if (!esTemporal(e)) throw e
         }
       }
-      await colaGuardar(accion)
+      try {
+        await colaGuardar(accion)
+      } catch (e) {
+        throw new Error(`No se pudo guardar en este celular (${e.message}). No se envió nada: inténtalo de nuevo.`, {
+          cause: e,
+        })
+      }
       await leerCola()
       if (navigator.onLine) enviarCola()
       return { encolada: true }
     },
     [leerCola, enviarCola],
+  )
+
+  // AUD-08: recupera en el formulario una solicitud cuya cadena se detuvo y, solo después de guardarla en el
+  // celular, quita sus acciones de la cola. Necesita señal (hay que preguntar al servidor versión y estado).
+  const recuperarCadena = useCallback(
+    async (entidad) => {
+      const u = leer('ilux_user', null)
+      if (!u) return null
+      const acciones = await colaListar()
+      const { form, aviso } = await armarRecuperacion({
+        acciones,
+        entidad,
+        usuarioId: u.id,
+        api,
+        catalogo: maestros.catalogo,
+      })
+      const actual = await leerEnCurso(u.id)
+      if (
+        actual &&
+        actual.id !== form.id &&
+        actual.sinGuardar &&
+        !window.confirm(
+          'Tienes otra solicitud con cambios sin guardar en este celular. ¿Reemplazarla por la recuperada?',
+        )
+      )
+        return null
+      await guardarEnCurso(u.id, form) // primero se guarda lo recuperado; si falla, no se quita nada de la cola
+      for (const a of cadena(acciones, entidad, u.id)) await colaQuitar(a.id)
+      await leerCola()
+      return aviso
+    },
+    [maestros.catalogo, leerCola],
   )
 
   // Solo se descarta una acción de la cuenta con sesión
@@ -406,6 +485,7 @@ export function AppProvider({ children }) {
     encolar,
     enviarCola,
     ejecutarAccion,
+    recuperarCadena,
     descartarCola,
     notificaciones,
     enVivo,
