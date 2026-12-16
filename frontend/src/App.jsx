@@ -12,10 +12,12 @@ import Verificar from './paginas/Verificar.jsx'
 import Componentes from './paginas/Componentes.jsx'
 import Inicio from './paginas/Inicio.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
+import RequiereConexion from './componentes/RequiereConexion.jsx'
+import SesionVencida from './paginas/SesionVencida.jsx'
 import { useApp } from './contexto.jsx'
 
 export default function App() {
-  const { user, puede } = useApp()
+  const { user, puede, sesionVencidaSinSenal } = useApp()
   const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
     puede,
   )
@@ -24,6 +26,9 @@ export default function App() {
       <Route path="/verificar/:id" element={<Verificar />} />
       {!user ? (
         <Route path="*" element={<Login />} />
+      ) : sesionVencidaSinSenal ? (
+        // Sin señal y con la sesión vencida no se trabaja; la cola se conserva para cuando vuelva a entrar (#25)
+        <Route path="*" element={<SesionVencida />} />
       ) : user.debe_cambiar_clave ? (
         // Con clave temporal no hay otra pantalla hasta cambiarla (#20)
         <Route path="*" element={<CambiarClave obligatorio />} />
@@ -38,10 +43,35 @@ export default function App() {
               <Route path="/herramientas" element={<Herramientas />} />
             </>
           )}
-          {puede('reportes.ver') && <Route path="/panel" element={<Panel />} />}
-          {gestiona && <Route path="/gestion" element={<Gestion />} />}
+          {puede('reportes.ver') && (
+            <Route
+              path="/panel"
+              element={
+                <RequiereConexion>
+                  <Panel />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {gestiona && (
+            <Route
+              path="/gestion"
+              element={
+                <RequiereConexion>
+                  <Gestion />
+                </RequiereConexion>
+              }
+            />
+          )}
           <Route path="/pendientes" element={<Pendientes />} />
-          <Route path="/mi-clave" element={<CambiarClave />} />
+          <Route
+            path="/mi-clave"
+            element={
+              <RequiereConexion>
+                <CambiarClave />
+              </RequiereConexion>
+            }
+          />
           {/* Vitrina de los campos (#24): solo en desarrollo; en el build de producción no existe la ruta */}
           {import.meta.env.DEV && <Route path="/componentes" element={<Componentes />} />}
           <Route path="*" element={<Navigate to="/" replace />} />

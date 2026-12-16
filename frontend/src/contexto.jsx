@@ -1,6 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api, prepararCsrf } from './api'
 import { leer, guardar, setUnidades } from './util'
+import {
+  borrarTodo,
+  colaGuardar,
+  colaListar,
+  colaQuitar,
+  guardarDato,
+  leerDato,
+  migrarDesdeLocalStorage,
+} from './sinconexion/almacen.js'
+import { accionRemision, procesar, sesionVigente } from './sinconexion/cola.js'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -9,12 +19,8 @@ export const useApp = () => useContext(Ctx)
 export function AppProvider({ children }) {
   // El usuario se guarda en el celular para trabajar sin señal; la sesión real es la cookie del servidor
   const [user, setUser] = useState(() => leer('ilux_user', null))
-  const [maestros, setMaestros] = useState(() => ({
-    catalogo: leer('ilux_catalogo', []),
-    proyectos: leer('ilux_proyectos', []),
-    empleados: leer('ilux_empleados', []),
-    unidades: leer('scm_unidades', []),
-  }))
+  // Catálogo, proyectos, unidades y receptores: copia local en IndexedDB (#25). Se llena al abrir.
+  const [maestros, setMaestros] = useState({ catalogo: [], proyectos: [], empleados: [], unidades: [] })
   // Nombre, logo y color de la empresa (#63). Se guardan para mostrarlos sin señal
   const [empresa, setEmpresa] = useState(() => leer('scm_empresa', null))
   const cargarEmpresa = useCallback(async () => {
@@ -36,11 +42,10 @@ export function AppProvider({ children }) {
   }, [empresa])
   useEffect(() => setUnidades(maestros.unidades), [maestros.unidades])
   const [online, setOnline] = useState(navigator.onLine)
-  const [cola, setColaEstado] = useState(() => leer('ilux_cola', []))
+  const [cola, setColaEstado] = useState([])
   const [toast, setToast] = useState(null)
   const [version, setVersion] = useState(0) // sube cuando algo cambia en el servidor (para refrescar listas)
   const enviando = useRef(false)
-  const colaRef = useRef(cola)
 
   const avisar = useCallback((texto, tipo = 'ok') => {
     setToast({ texto, tipo, id: Date.now() })
@@ -51,11 +56,30 @@ export function AppProvider({ children }) {
     return () => clearTimeout(t)
   }, [toast])
 
-  const setCola = useCallback((c) => {
-    colaRef.current = c
-    setColaEstado(c)
-    guardar('ilux_cola', c)
+  const leerCola = useCallback(async () => {
+    try {
+      const c = await colaListar()
+      setColaEstado(c)
+      return c
+    } catch {
+      return []
+    }
   }, [])
+
+  // Al abrir: copia local desde IndexedDB y, una sola vez, la cola vieja de localStorage
+  useEffect(() => {
+    ;(async () => {
+      try {
+        const u = leer('ilux_user', null)
+        if (u) await migrarDesdeLocalStorage((p, creada) => accionRemision(p, u.id, creada))
+        const paquete = await leerDato('paquete')
+        if (paquete) setMaestros(paquete)
+      } catch {
+        /* navegador sin IndexedDB (modo privado antiguo): se trabaja solo con señal */
+      }
+      leerCola()
+    })()
+  }, [leerCola])
 
   // ---- sesión
   const login = useCallback(async (username, password) => {
@@ -72,13 +96,25 @@ export function AppProvider({ children }) {
   }, [])
 
   const salir = useCallback(async () => {
+    const pendientes = (await colaListar().catch(() => [])).filter((a) => a.estado === 'pendiente').length
+    if (
+      pendientes &&
+      !window.confirm(
+        `Tienes ${pendientes} acción(es) sin enviar al servidor. Si sales ahora se pierden. ¿Salir de todas formas?`,
+      )
+    )
+      return
     try {
       await api.post('/auth/logout/')
     } catch {
       /* sin red: se cierra igual en este dispositivo */
     }
+    // La copia local se borra al cerrar sesión (D25): otro usuario del mismo celular no la ve
+    await borrarTodo().catch(() => {})
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
+    setColaEstado([])
+    setMaestros({ catalogo: [], proyectos: [], empleados: [], unidades: [] })
     setUser(null)
   }, [])
 
@@ -127,17 +163,16 @@ export function AppProvider({ children }) {
   // ---- catálogo, proyectos y empleados (se guardan en el dispositivo para trabajar sin señal)
   const cargarMaestros = useCallback(async () => {
     try {
-      const [catalogo, proyectos, empleados, unidades] = await Promise.all([
-        api.get('/materiales/catalogo/'),
-        api.get('/proyectos/'),
-        api.get('/empleados/'),
-        api.get('/unidades/'),
-      ])
-      guardar('ilux_catalogo', catalogo)
-      guardar('ilux_proyectos', proyectos)
-      guardar('ilux_empleados', empleados)
-      guardar('scm_unidades', unidades)
-      setMaestros({ catalogo, proyectos, empleados, unidades })
+      // Un solo paquete con todo lo que se necesita sin señal (#25)
+      const p = await api.get('/sincronizacion/paquete/')
+      const paquete = { catalogo: p.catalogo, proyectos: p.proyectos, empleados: p.empleados, unidades: p.unidades }
+      await guardarDato('paquete', paquete).catch(() => {})
+      await guardarDato('paquete_generado', p.generado).catch(() => {})
+      setMaestros(paquete)
+      if (p.empresa) {
+        guardar('scm_empresa', p.empresa)
+        setEmpresa(p.empresa)
+      }
       return true
     } catch {
       return false
@@ -154,47 +189,73 @@ export function AppProvider({ children }) {
     return m
   }, [maestros.catalogo])
 
-  // ---- cola de remisiones firmadas sin señal
+  // ---- cola de acciones hechas sin señal (#25). Hoy: remisiones firmadas; luego solicitudes y recepciones
   const encolar = useCallback(
-    (payload) => {
-      setCola([...colaRef.current, { payload, creada: new Date().toISOString(), error: '' }])
+    async (payload) => {
+      await colaGuardar(accionRemision(payload, user?.id))
+      await leerCola()
     },
-    [setCola],
+    [user, leerCola],
   )
 
-  const enviarCola = useCallback(async () => {
-    if (enviando.current || !leer('ilux_user', null)) return 0
-    enviando.current = true
-    let enviadas = 0
-    try {
-      for (const item of [...colaRef.current]) {
-        try {
-          await api.post('/remisiones/guardar/', item.payload)
-          setCola(colaRef.current.filter((x) => x.payload.id !== item.payload.id))
-          enviadas += 1
-        } catch (e) {
-          if (e.sinConexion || e.status === 401) break
-          setCola(colaRef.current.map((x) => (x.payload.id === item.payload.id ? { ...x, error: e.message } : x)))
-        }
+  // Envía lo pendiente en orden. `forzar` ignora la espera entre reintentos (botón "Reintentar ahora")
+  const enviarCola = useCallback(
+    async (forzar = false) => {
+      const u = leer('ilux_user', null)
+      if (enviando.current || !u) return 0
+      enviando.current = true
+      let resultado = { enviadas: 0, rechazadas: 0 }
+      try {
+        const acciones = await colaListar()
+        resultado = await procesar(forzar ? acciones.map((x) => ({ ...x, proximoIntento: 0 })) : acciones, {
+          usuarioId: u.id,
+          enviar: api.accion,
+          guardar: colaGuardar,
+          quitar: colaQuitar,
+        })
+      } catch {
+        /* IndexedDB no disponible */
+      } finally {
+        enviando.current = false
+        await leerCola()
       }
-    } finally {
-      enviando.current = false
-    }
-    if (enviadas) {
-      setVersion((v) => v + 1)
-      avisar(`${enviadas} remisión(es) enviada(s) al servidor.`)
-    }
-    return enviadas
-  }, [avisar, setCola])
+      if (resultado.enviadas) {
+        setVersion((v) => v + 1)
+        avisar(`${resultado.enviadas} acción(es) enviada(s) al servidor.`)
+      }
+      if (resultado.rechazadas) avisar(`${resultado.rechazadas} acción(es) rechazada(s): revisa Pendientes.`, 'error')
+      return resultado.enviadas
+    },
+    [avisar, leerCola],
+  )
 
-  const descartarCola = useCallback((id) => setCola(colaRef.current.filter((x) => x.payload.id !== id)), [setCola])
+  const descartarCola = useCallback(
+    async (id) => {
+      await colaQuitar(id)
+      await leerCola()
+    },
+    [leerCola],
+  )
 
+  const pendientes = cola.filter((a) => a.estado === 'pendiente').length
+  // Al volver la señal (o al abrir con señal) se envía lo que haya en IndexedDB, aunque otra pestaña lo haya puesto
   useEffect(() => {
-    if (!user || !online || !cola.length) return
-    enviarCola()
+    if (user && online) enviarCola()
+  }, [user, online, enviarCola])
+  // Mientras quede algo pendiente, se reintenta cada 30 s (respetando la espera de cada acción)
+  useEffect(() => {
+    if (!user || !online || !pendientes) return
     const t = setInterval(enviarCola, 30000)
     return () => clearInterval(t)
-  }, [user, online, cola.length, enviarCola])
+  }, [user, online, pendientes, enviarCola])
+
+  // Sin señal la sesión vale hasta la hora que dio el servidor al iniciar (#25); después hay que entrar con señal
+  const [, setReloj] = useState(0)
+  useEffect(() => {
+    const t = setInterval(() => setReloj((x) => x + 1), 60000)
+    return () => clearInterval(t)
+  }, [])
+  const sesionVencidaSinSenal = Boolean(user) && !online && !sesionVigente(user)
 
   const valor = {
     user,
@@ -208,6 +269,8 @@ export function AppProvider({ children }) {
     porCodigo,
     online,
     cola,
+    pendientes,
+    sesionVencidaSinSenal,
     encolar,
     enviarCola,
     descartarCola,

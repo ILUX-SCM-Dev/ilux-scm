@@ -16,6 +16,7 @@ from auditoria.models import Registro
 from auditoria.servicios import ip_de, registrar
 from catalogo.models import Material
 from cuentas.permisos import Puede, PuedeEscribir, exigir, puede
+from sincronizacion.idempotencia import idempotente
 
 from .models import Devolucion, Empleado, ItemRemision, Proyecto, Remision
 from .serializers import (
@@ -134,6 +135,7 @@ class RemisionViewSet(
 
     @action(detail=False, methods=["post"], url_path="guardar")
     @transaction.atomic
+    @idempotente  # la cola del celular la reenvía con Idempotency-Key (#25)
     def guardar(self, request):
         """Crea o actualiza un borrador y, opcionalmente, lo firma (todo en una sola llamada).
 

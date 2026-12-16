@@ -4,7 +4,8 @@ import Icono from './Icono.jsx'
 import Marca from './Marca.jsx'
 
 export default function Layout() {
-  const { user, salir, online, cola, puede, toast, empresa } = useApp()
+  const { user, salir, online, cola, pendientes, puede, toast, empresa } = useApp()
+  const rechazadas = cola.length - pendientes
   const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
     puede,
   )
@@ -76,7 +77,7 @@ export default function Layout() {
         <div className="banner-caja">
           <div className="banner banner-warn" role="status">
             <Icono n="sinred" size={20} />
-            <span>Sin conexión. Puedes seguir trabajando: las remisiones firmadas se enviarán al volver la señal.</span>
+            <span>Sin conexión. Puedes seguir trabajando: lo que hagas se envía al volver la señal.</span>
           </div>
         </div>
       )}
@@ -85,7 +86,9 @@ export default function Layout() {
           <div className="banner banner-info">
             <Icono n="info" size={20} />
             <span>
-              {cola.length} remisión(es) firmada(s) pendiente(s) de enviar. <Link to="/pendientes">Ver</Link>
+              {pendientes > 0 && `${pendientes} pendiente(s) de enviar. `}
+              {rechazadas > 0 && `${rechazadas} rechazada(s) por el servidor. `}
+              <Link to="/pendientes">Ver</Link>
             </span>
           </div>
         </div>
