@@ -77,12 +77,14 @@ export default function InfoGeneral({ form, cambiar, proyectos, solicitante, onl
           etiqueta="Número de servicio"
           destacado
           min={1}
+          max={999999999999}
           valor={form.numero_servicio}
           onCambio={(v) => cambiar({ numero_servicio: v })}
         />
         <CampoEntero
           etiqueta="Número de cotización interna"
           min={1}
+          max={999999999999}
           valor={form.numero_cotizacion_interna}
           onCambio={(v) => cambiar({ numero_cotizacion_interna: v })}
         />
