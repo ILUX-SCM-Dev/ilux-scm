@@ -10,7 +10,7 @@ import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 
 export default function Detalle() {
   const { id } = useParams()
-  const { esAdmin, user, avisar, refrescar } = useApp()
+  const { puede, user, avisar, refrescar } = useApp()
   const nav = useNavigate()
   const [r, setR] = useState(null)
   const [firma, setFirma] = useState('')
@@ -196,17 +196,19 @@ export default function Detalle() {
         </button>
         {r.estado === 'BORRADOR' && (
           <>
-            <Link className="btn btn-pri" to={`/?borrador=${r.id}`}>
-              Continuar y firmar
-            </Link>
-            {(esAdmin || r.entregada_por === user.id) && (
+            {puede('remision.preparar') && r.entregada_por === user.id && (
+              <Link className="btn btn-pri" to={`/?borrador=${r.id}`}>
+                Continuar y firmar
+              </Link>
+            )}
+            {(puede('remision.anular') || r.entregada_por === user.id) && (
               <button className="btn btn-sec txt-bad" onClick={eliminar}>
                 Eliminar borrador
               </button>
             )}
           </>
         )}
-        {r.estado === 'FIRMADA' && esAdmin && (
+        {r.estado === 'FIRMADA' && puede('remision.anular') && (
           <button className="btn btn-sec txt-bad" onClick={() => setAnulando(true)}>
             Anular
           </button>

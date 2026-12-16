@@ -3,7 +3,9 @@ import { useApp } from '../contexto.jsx'
 import Icono from './Icono.jsx'
 
 export default function Layout() {
-  const { user, salir, online, cola, esAdmin, toast } = useApp()
+  const { user, salir, online, cola, puede, toast } = useApp()
+  const gestiona = puede('catalogo.gestionar') || puede('proyectos.gestionar') || puede('usuarios.gestionar')
+  const hayMenu = gestiona || ['remision.preparar', 'remision.ver_todas', 'reportes.ver'].some(puede)
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -22,8 +24,8 @@ export default function Layout() {
           <div className="usuario">
             <span className={'estado-red' + (online ? '' : ' sin')}>{online ? 'En línea' : 'Sin conexión'}</span>
             <span className="usuario-nombre">{user.nombre}</span>
-            <span className={'pill ' + (esAdmin ? 'pill-amber' : 'pill-gray')}>
-              {esAdmin ? 'Administrador' : 'Operador'}
+            <span className={'pill ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
+              {user.perfil_nombre || 'Sin perfil'}
             </span>
             <button className="btn-salir" onClick={salir}>
               <Icono n="salir" size={18} /> Salir
@@ -31,34 +33,44 @@ export default function Layout() {
           </div>
         </div>
       </header>
-      <nav className="nav" aria-label="Principal">
-        <div className="nav-interno">
-          <NavLink to="/" end>
-            <Icono n="scan" />
-            <span>
-              Nueva<span className="solo-escritorio"> remisión</span>
-            </span>
-          </NavLink>
-          <NavLink to="/remisiones">
-            <Icono n="lista" />
-            <span>Historial</span>
-          </NavLink>
-          <NavLink to="/herramientas">
-            <Icono n="llave" />
-            <span>Herramientas</span>
-          </NavLink>
-          <NavLink to="/panel">
-            <Icono n="grafica" />
-            <span>Panel</span>
-          </NavLink>
-          {esAdmin && (
-            <NavLink to="/gestion">
-              <Icono n="ajustes" />
-              <span>Gestión</span>
-            </NavLink>
-          )}
-        </div>
-      </nav>
+      {hayMenu && (
+        <nav className="nav" aria-label="Principal">
+          <div className="nav-interno">
+            {puede('remision.preparar') && (
+              <NavLink to="/" end>
+                <Icono n="scan" />
+                <span>
+                  Nueva<span className="solo-escritorio"> remisión</span>
+                </span>
+              </NavLink>
+            )}
+            {puede('remision.ver_todas') && (
+              <>
+                <NavLink to="/remisiones">
+                  <Icono n="lista" />
+                  <span>Historial</span>
+                </NavLink>
+                <NavLink to="/herramientas">
+                  <Icono n="llave" />
+                  <span>Herramientas</span>
+                </NavLink>
+              </>
+            )}
+            {puede('reportes.ver') && (
+              <NavLink to="/panel">
+                <Icono n="grafica" />
+                <span>Panel</span>
+              </NavLink>
+            )}
+            {gestiona && (
+              <NavLink to="/gestion">
+                <Icono n="ajustes" />
+                <span>Gestión</span>
+              </NavLink>
+            )}
+          </div>
+        </nav>
+      )}
       {!online && (
         <div className="banner-caja">
           <div className="banner banner-warn" role="status">

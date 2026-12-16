@@ -8,14 +8,14 @@ from django.utils.dateparse import parse_date
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import SAFE_METHODS, AllowAny, BasePermission
+from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from auditoria.models import Registro
 from auditoria.servicios import ip_de, registrar
 from catalogo.models import Material
-from cuentas.usuarios import es_admin
+from cuentas.permisos import Puede, PuedeEscribir, exigir, puede
 
 from .models import Devolucion, Empleado, ItemRemision, Proyecto, Remision
 from .serializers import (
@@ -33,19 +33,12 @@ from .services.pdf import generar_pdf
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-class EsAdminOLectura(BasePermission):
-    def has_permission(self, request, view):
-        if not (request.user and request.user.is_authenticated):
-            return False
-        return request.method in SAFE_METHODS or request.user.is_staff
-
-
 # ---------------- Proyectos y empleados -----------------------------------------------------
 
 
 class ProyectoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     serializer_class = ProyectoSerializer
-    permission_classes = [EsAdminOLectura]
+    permission_classes = [PuedeEscribir("proyectos.gestionar")]
     pagination_class = None
 
     def get_queryset(self):
@@ -57,7 +50,8 @@ class ProyectoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Upd
 
 class EmpleadoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.GenericViewSet):
     serializer_class = EmpleadoSerializer
-    permission_classes = [EsAdminOLectura]
+    # El empleado del prototipo pasa a ser usuario en #20: mientras tanto lo gestiona quien gestiona usuarios
+    permission_classes = [PuedeEscribir("usuarios.gestionar")]
     pagination_class = None
 
     def get_queryset(self):
@@ -104,6 +98,17 @@ def filtrar(qs, p):
 class RemisionViewSet(
     mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet
 ):
+    def get_permissions(self):
+        # Consultar: todos menos Operativo (en V1 verá las suyas, Fase 4). Crear y firmar: almacén.
+        # Anular: almacén, líder o administrador. Eliminar un borrador: lo revisa destroy().
+        if self.action == "guardar":
+            return [Puede("remision.preparar")()]
+        if self.action == "anular":
+            return [Puede("remision.anular")()]
+        if self.action == "destroy":
+            return [Puede("remision.preparar", "remision.anular")()]
+        return [Puede("remision.ver_todas")()]
+
     def get_queryset(self):
         return base_queryset()
 
@@ -120,8 +125,8 @@ class RemisionViewSet(
         r = self.get_object()
         if r.estado != Remision.Estado.BORRADOR:
             raise ValidationError("Solo se puede eliminar un borrador. Una remisión firmada se anula.")
-        if r.entregada_por_id != request.user.id and not es_admin(request.user):
-            raise PermissionDenied("Solo quien creó el borrador o un administrador puede eliminarlo.")
+        if r.entregada_por_id != request.user.id and not puede(request.user, "remision.anular"):
+            raise PermissionDenied("Solo quien creó el borrador, almacén con permiso de anular o la líder lo eliminan.")
         registrar(Registro.Accion.ELIMINAR, objeto=r, objeto_texto=f"Borrador {r.id}", request=request)
         r.items.all().delete()
         r.delete()
@@ -140,7 +145,7 @@ class RemisionViewSet(
 
         r = Remision.objects.select_for_update().filter(pk=d["id"]).first()
         if r is not None:
-            if r.entregada_por_id != request.user.id and not es_admin(request.user):
+            if r.entregada_por_id != request.user.id:
                 raise PermissionDenied("Esta remisión pertenece a otro usuario.")
             if r.estado != Remision.Estado.BORRADOR:
                 if d["firmar"] and r.estado == Remision.Estado.FIRMADA:
@@ -197,8 +202,7 @@ class RemisionViewSet(
     @action(detail=True, methods=["post"], url_path="anular")
     @transaction.atomic
     def anular(self, request, pk=None):
-        if not es_admin(request.user):
-            raise PermissionDenied("Solo un administrador puede anular remisiones.")
+        exigir(request.user, "remision.anular")
         r = self.get_object()
         r.anular(request.user, request.data.get("motivo"))
         registrar(Registro.Accion.ANULAR, objeto=r, detalle=r.motivo_anulacion, request=request)
@@ -264,6 +268,8 @@ def items_pendientes():
 
 
 class HerramientasPendientesView(APIView):
+    permission_classes = [Puede("remision.ver_todas")]
+
     def get(self, request):
         hoy = timezone.localdate()
         data = []
@@ -284,6 +290,8 @@ class HerramientasPendientesView(APIView):
 
 
 class HerramientasPendientesExcelView(APIView):
+    permission_classes = [Puede("remision.ver_todas")]
+
     def get(self, request):
         resp = HttpResponse(excel_herramientas(items_pendientes()), content_type=XLSX)
         resp["Content-Disposition"] = 'attachment; filename="Herramientas_entregadas.xlsx"'
@@ -291,6 +299,8 @@ class HerramientasPendientesExcelView(APIView):
 
 
 class DevolverItemView(APIView):
+    permission_classes = [Puede("herramientas.devolver")]
+
     @transaction.atomic
     def post(self, request, pk):
         item = ItemRemision.objects.select_related("material", "remision").filter(pk=pk).first()
@@ -334,6 +344,7 @@ def verificar(request, pk):
 
 
 @api_view(["GET"])
+@permission_classes([Puede("reportes.ver")])
 def resumen(request):
     ahora = timezone.now()
     hoy = timezone.localdate()
