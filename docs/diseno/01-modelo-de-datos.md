@@ -76,7 +76,7 @@ erDiagram
     Consecutivo {
         int id PK
         string tipo "SOLICITUD o REMISION"
-        int anio "null para remisión"
+        int anio "0 para remisión o serie sin año"
         int ultimo
     }
 ```

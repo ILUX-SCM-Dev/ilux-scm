@@ -26,6 +26,7 @@ CAMPOS_EMPRESA = [
     "formato_remision_vigencia",
     "prefijo_solicitud",
     "digitos_remision",
+    "solicitud_reinicia_anual",
     "aprobacion_cliente_con_cotizacion",
     "remision_manual",
     "sesion_horas",

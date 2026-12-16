@@ -185,6 +185,12 @@ export function ConfigEmpresa() {
             ayuda="Aplica a los inicios de sesión nuevos."
           />
           <CampoSiNo
+            etiqueta="¿El número de solicitud vuelve a 0001 cada año?"
+            valor={e.solicitud_reinicia_anual}
+            onCambio={poner('solicitud_reinicia_anual')}
+            ayuda="Sí: SOL-2027-0001, SOL-2028-0001. No: SOL-00001 sin año."
+          />
+          <CampoSiNo
             etiqueta="¿Con la casilla Cotización se pide la aprobación del cliente?"
             valor={e.aprobacion_cliente_con_cotizacion}
             onCambio={poner('aprobacion_cliente_con_cotizacion')}
@@ -195,8 +201,9 @@ export function ConfigEmpresa() {
             onCambio={poner('remision_manual')}
           />
         </div>
-        <p className="ayuda">El número inicial de los consecutivos se fija con el #22 (solo hacia adelante).</p>
       </section>
+
+      <Consecutivos />
 
       {error && (
         <p className="msg-error" role="alert">
@@ -210,6 +217,55 @@ export function ConfigEmpresa() {
         </button>
       </div>
     </form>
+  )
+}
+
+// Próximo número de cada serie (#22). El administrador lo puede mover solo hacia adelante (D7, D9)
+function Consecutivos() {
+  const { avisar } = useApp()
+  const [estado, setEstado] = useState(null)
+  const [nuevo, setNuevo] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    api
+      .get('/consecutivos/')
+      .then(setEstado)
+      .catch(() => {})
+  }, [])
+
+  async function fijar() {
+    setError('')
+    try {
+      setEstado(await api.post('/consecutivos/', { tipo: 'REMISION', siguiente: nuevo }))
+      setNuevo(null)
+      avisar('Próximo número de remisión actualizado.')
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  if (!estado) return null
+  return (
+    <section className="card stack">
+      <h2>Números</h2>
+      <p>
+        Próxima solicitud: <strong>{estado.solicitud.texto}</strong> · Próxima remisión:{' '}
+        <strong>{estado.remision.texto}</strong>
+      </p>
+      <div className="fila-izq" style={{ alignItems: 'end' }}>
+        <CampoEntero
+          etiqueta="Fijar el próximo número de remisión"
+          valor={nuevo}
+          onCambio={setNuevo}
+          min={estado.remision.siguiente + 1}
+          error={error}
+          ayuda="Para seguir la numeración de las remisiones de papel (D9). Solo hacia adelante: un número usado no se repite."
+        />
+        <button type="button" className="btn btn-sec" disabled={!nuevo} onClick={fijar}>
+          Fijar
+        </button>
+      </div>
+    </section>
   )
 }
 
