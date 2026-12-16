@@ -1,0 +1,122 @@
+"""Panel de catálogo: importador con vista previa, bitácora y exportación completa (#67)."""
+
+import io
+from unittest import mock
+
+from django.test import TestCase
+from openpyxl import load_workbook
+from rest_framework.test import APIClient
+
+from auditoria.models import Registro
+from cuentas.permisos import ADMIN, ALMACEN, LIDER
+from cuentas.pruebas import usuario
+
+from .models import Grupo, Material
+
+
+def archivo(filas, encabezado="codigo,nombre,grupo,unidad,tipo", nombre="cat.csv", sep=","):
+    f = io.BytesIO(("﻿" + "\n".join([encabezado, *filas])).replace(",", sep).encode())
+    f.name = nombre
+    return f
+
+
+class ImportadorTests(TestCase):
+    def setUp(self):
+        self.c = APIClient()
+        self.c.force_authenticate(usuario("lid", LIDER))
+        g = Grupo.objects.create(nombre="CABLES")
+        Material.objects.create(codigo="100", nombre="Cable 12", grupo=g, unidad="MT")
+        Material.objects.create(codigo="200", nombre="Viejo", grupo=g, unidad="UNIDAD")
+
+    def subir(self, f, **extra):
+        return self.c.post("/api/catalogo/importar/", {"archivo": f, **extra}, format="multipart")
+
+    def test_vista_previa_no_cambia_nada_y_resume(self):
+        r = self.subir(
+            archivo(["100,Cable 12 AWG,CABLES,MT,", "300,Guantes,EPP,UNIDAD,EQUIPO"]),
+            vista_previa="1",
+            desactivar_faltantes="1",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        d = r.json()
+        self.assertEqual(
+            d["resumen"],
+            {"nuevos": 1, "actualizados": 1, "sin_cambios": 0, "a_archivar": 1, "errores": 0, "filas": 2},
+        )
+        cambio = next(m for m in d["muestra"] if m["codigo"] == "100")
+        self.assertEqual(cambio["cambios"]["nombre"], ["Cable 12", "Cable 12 AWG"])
+        self.assertEqual(Material.objects.get(codigo="100").nombre, "Cable 12")  # no cambió nada
+        self.assertFalse(Material.objects.filter(codigo="300").exists())
+        self.assertFalse(Registro.objects.filter(accion=Registro.Accion.IMPORTAR).exists())
+
+    def test_errores_por_fila_y_no_aplica_si_hay_errores(self):
+        f = archivo(["400,,CABLES,MT,", "401,A,G,GALON,", "402,B,G,UNIDAD,PIEZA", "403,C,G,UNIDAD,", "403,D,G,UNIDAD,"])
+        d = self.subir(f, vista_previa="1").json()
+        self.assertEqual(d["resumen"]["errores"], 5)
+        self.assertEqual([e["fila"] for e in d["errores"]], [2, 3, 4, 5, 6])
+        self.assertIn("GALON", d["errores"][1]["motivo"])
+        r = self.subir(archivo(["400,,CABLES,MT,"]))
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(Material.objects.filter(codigo="400").exists())
+
+    def test_aplicar_queda_en_la_bitacora_y_avisa_en_vivo(self):
+        with mock.patch("catalogo.views.publicar") as pub, self.captureOnCommitCallbacks(execute=True):
+            r = self.subir(archivo(["300,Guantes,EPP,unidad,EQUIPO"], sep=";"))  # punto y coma y minúsculas
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Material.objects.get(codigo="300").tipo, "EQUIPO")
+        reg = Registro.objects.get(accion=Registro.Accion.IMPORTAR)
+        self.assertEqual(reg.cambios["nuevos"], 1)
+        pub.assert_called_with("catalogo.cambio", "*", todos=True)
+
+    def test_acepta_el_formato_del_sistema_contable(self):
+        enc = "sc_detalle_articulo,sc_detalle_grupo,k_sc_codigo_articulo,sc_tipo_unidad"
+        r = self.subir(archivo(["Toma doble,TOMAS,609009-1,UNIDAD"], encabezado=enc))
+        self.assertEqual(r.json()["creados"], 1)
+
+    def test_solo_lider_y_admin(self):
+        c = APIClient()
+        c.force_authenticate(usuario("al", ALMACEN))
+        r = c.post("/api/catalogo/importar/", {"archivo": archivo(["1,A,G,UNIDAD,"])}, format="multipart")
+        self.assertEqual(r.status_code, 403)
+
+
+class EdicionTests(TestCase):
+    def test_crear_y_archivar_quedan_en_la_bitacora(self):
+        c = APIClient()
+        c.force_authenticate(usuario("lid", LIDER))
+        nuevo = {"codigo": "X1", "nombre": "Pinza", "unidad": "UNIDAD", "tipo": "HERRAMIENTA"}
+        r = c.post("/api/materiales/", nuevo, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        rp = c.patch(f"/api/materiales/{r.json()['id']}/", {"activo": False}, format="json")
+        self.assertEqual(rp.status_code, 200, rp.content)
+        acciones = list(
+            Registro.objects.filter(modelo="catalogo.Material").order_by("id").values_list("accion", flat=True)
+        )
+        self.assertEqual(acciones, [Registro.Accion.CREAR, Registro.Accion.MODIFICAR])
+        self.assertEqual(Registro.objects.order_by("id").last().cambios["activo"], [True, False])
+        # Archivado no es borrado: sigue existiendo para los documentos viejos
+        self.assertTrue(Material.objects.filter(codigo="X1", activo=False).exists())
+        self.assertEqual(c.delete(f"/api/materiales/{r.json()['id']}/").status_code, 405)
+
+
+class ExportarTests(TestCase):
+    def test_el_admin_descarga_todo_sin_contrasenas(self):
+        c = APIClient()
+        c.force_authenticate(usuario("adm", ADMIN))
+        usuario("op", "OPERATIVO", first_name="Omar")
+        r = c.get("/api/exportar/")
+        self.assertEqual(r.status_code, 200)
+        wb = load_workbook(io.BytesIO(r.content))
+        self.assertEqual(
+            wb.sheetnames,
+            ["Empresa", "Unidades", "Catálogo", "Proyectos", "Usuarios", "Remisiones", "Ítems de remisión", "Bitácora"],
+        )
+        texto = " ".join(str(c.value) for ws in wb for fila in ws.iter_rows() for c in fila)
+        self.assertNotIn("argon2", texto)
+        self.assertIn("Omar", texto)
+        self.assertTrue(Registro.objects.filter(detalle="Exportación completa de los datos").exists())
+
+    def test_solo_el_administrador(self):
+        c = APIClient()
+        c.force_authenticate(usuario("lid", LIDER))
+        self.assertEqual(c.get("/api/exportar/").status_code, 403)
