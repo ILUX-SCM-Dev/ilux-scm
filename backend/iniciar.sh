@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ILUX SCM - arranque en un solo paso (Linux / macOS)
+# SCM - arranque en un solo paso (Linux / macOS)
 cd "$(dirname "$0")"
 [ -d venv ] || python3 -m venv venv
 . venv/bin/activate

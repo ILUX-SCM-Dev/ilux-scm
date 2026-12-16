@@ -26,7 +26,7 @@ class FijarClavesTests(TestCase):
         User.objects.create_user("almacen", password="Ilux2026*")
 
     def test_cambia_las_claves(self):
-        with mock.patch.dict(os.environ, {"ILUX_CLAVE": "Otra-clave-2026"}):
+        with mock.patch.dict(os.environ, {"SCM_CLAVE": "Otra-clave-2026"}):
             call_command("fijar_claves", stdout=StringIO())
         User = get_user_model()
         self.assertTrue(User.objects.get(username="admin").check_password("Otra-clave-2026"))
@@ -34,7 +34,7 @@ class FijarClavesTests(TestCase):
 
     def test_rechaza_clave_corta_o_de_ejemplo(self):
         for mala in ("corta", "Ilux2026*", "1234567890", "password123"):
-            with mock.patch.dict(os.environ, {"ILUX_CLAVE": mala}):
+            with mock.patch.dict(os.environ, {"SCM_CLAVE": mala}):
                 with self.assertRaises(CommandError):
                     call_command("fijar_claves", stdout=StringIO())
 

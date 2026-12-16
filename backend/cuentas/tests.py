@@ -56,8 +56,13 @@ class SesionTests(Base):
         vence = self.c.session.get_expiry_date()
         self.assertAlmostEqual((vence - antes).total_seconds(), 12 * 3600, delta=60)
 
-    @override_settings(SESION_HORAS=1)
     def test_la_duracion_es_configurable(self):
+        # La fija el administrador en la configuración de la empresa (#63)
+        from configuracion.models import Empresa
+
+        e = Empresa.actual()
+        e.sesion_horas = 1
+        e.save()
         antes = timezone.now()
         self.login()
         vence = self.c.session.get_expiry_date()

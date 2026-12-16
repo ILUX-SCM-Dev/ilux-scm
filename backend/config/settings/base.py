@@ -16,6 +16,12 @@ from django.core.exceptions import ImproperlyConfigured
 BASE_DIR = Path(__file__).resolve().parent.parent.parent  # backend/
 
 
+def var_scm(nombre, defecto=""):
+    """Variable opcional del producto: SCM_<nombre>. Acepta el nombre viejo ILUX_<nombre> mientras se cambian los
+    entornos (#63, D20: nada del cliente en el código)."""
+    return os.environ.get(f"SCM_{nombre}", os.environ.get(f"ILUX_{nombre}", defecto))
+
+
 def env(nombre, defecto=None):
     """Lee una variable de entorno; si falta y no tiene valor por defecto, la app no arranca."""
     valor = os.environ.get(nombre, defecto)
@@ -143,16 +149,16 @@ FRONTEND_DIST = BASE_DIR.parent / "frontend" / "dist"
 # Detrás de un túnel o proxy HTTPS (Cloudflare, App Platform): el proxy termina el HTTPS y avisa con
 # X-Forwarded-Proto. Sin esto, el QR del PDF y el inicio de sesión usarían http://. En desarrollo también se
 # confía en esa cabecera: la pone el servidor de Vite (npm run dev:https) para probar desde el celular.
-DETRAS_DE_PROXY = os.environ.get("ILUX_DETRAS_DE_PROXY", "0") == "1"
+DETRAS_DE_PROXY = var_scm("DETRAS_DE_PROXY", "0") == "1"
 if DETRAS_DE_PROXY or DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 if DETRAS_DE_PROXY:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    # Pide HTTPS siempre. La demo con túnel lo apaga (ILUX_REDIRIGIR_HTTPS=0) para abrir http://localhost
-    SECURE_SSL_REDIRECT = os.environ.get("ILUX_REDIRIGIR_HTTPS", "1") == "1"
+    # Pide HTTPS siempre. La demo con túnel lo apaga (SCM_REDIRIGIR_HTTPS=0) para abrir http://localhost
+    SECURE_SSL_REDIRECT = var_scm("REDIRIGIR_HTTPS", "1") == "1"
     SECURE_REDIRECT_EXEMPT = [r"^api/salud/$"]  # el chequeo de salud del proveedor entra por HTTP interno
-    SECURE_HSTS_SECONDS = int(os.environ.get("ILUX_HSTS_SEGUNDOS", "86400"))  # 1 día; subirlo con el dominio final
+    SECURE_HSTS_SECONDS = int(var_scm("HSTS_SEGUNDOS", "86400"))  # 1 día; subirlo con el dominio final
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     # "preload" compromete el dominio en los navegadores: solo se pide con el dominio definitivo (#9)
     SILENCED_SYSTEM_CHECKS = ["security.W021"]
@@ -162,16 +168,17 @@ CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS",
 # La sesión vive en una cookie HttpOnly (el JavaScript no la puede leer) y vence SESION_HORAS después de iniciarla,
 # se use o no. No hay cierre por inactividad (decisión del 14 dic). Al vencer, el celular pide iniciar sesión de nuevo;
 # lo hecho sin señal sigue guardado en el celular y se envía al volver a entrar.
-SESION_HORAS = int(os.environ.get("ILUX_SESION_HORAS", "12"))
-SESSION_COOKIE_AGE = SESION_HORAS * 3600
+# La duración real la fija el administrador en la configuración de la empresa (#63, máximo 24 h); este es solo el
+# tope de la cookie para sesiones creadas sin pasar por el inicio de sesión (por ejemplo, el /admin)
+SESSION_COOKIE_AGE = 12 * 3600
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False  # la PWA lee el token CSRF de esta cookie para mandarlo en la cabecera X-CSRFToken
 CSRF_FAILURE_VIEW = "cuentas.api.csrf_fallido"
 
-# Si se define, el QR del PDF apunta a este dominio (ej. https://scm.ilux.com.co).
-URL_PUBLICA = os.environ.get("ILUX_URL_PUBLICA", "")
+# Si se define, el QR del PDF apunta a este dominio (ej. https://scm.empresa.com.co).
+URL_PUBLICA = var_scm("URL_PUBLICA", "")
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["cuentas.autenticacion.SesionConCookie"],

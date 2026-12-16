@@ -58,7 +58,7 @@ Reglas:
 
 ## Sesión sin señal
 
-- La sesión vence a las horas configuradas desde que se inició (`ILUX_SESION_HORAS`, 12). Sin señal el celular no lo puede comprobar con el servidor, así que usa la hora guardada en `sesion`: pasadas las 12 h, bloquea la app y pide iniciar sesión cuando haya señal. Lo que estaba en la cola se conserva hasta que el mismo usuario vuelva a entrar.
+- La sesión vence a las horas configuradas desde que se inició (`sesion_horas` de la configuración de la empresa, 12 por defecto, #63). Sin señal el celular no lo puede comprobar con el servidor, así que usa la hora guardada en `sesion`: pasadas las 12 h, bloquea la app y pide iniciar sesión cuando haya señal. Lo que estaba en la cola se conserva hasta que el mismo usuario vuelva a entrar.
 - Abrir la app sin señal exige haber iniciado sesión con señal dentro de ese plazo (ADR 0006).
 
 ## Conflictos

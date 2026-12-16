@@ -1,13 +1,12 @@
 """Inicio y cierre de sesión con cookie (D26, issue #62).
 
 Flujo de la PWA: GET csrf/ (deja la cookie csrftoken) -> POST login/ con la cabecera X-CSRFToken -> la sesión
-queda en una cookie HttpOnly que el JavaScript no puede leer. La sesión dura SESION_HORAS desde que se inicia
-(no se alarga con el uso ni se cierra por inactividad).
+queda en una cookie HttpOnly que el JavaScript no puede leer. La sesión dura las horas que fija la configuración de
+la empresa desde que se inicia (no se alarga con el uso ni se cierra por inactividad).
 """
 
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.http import JsonResponse
 from django.utils import timezone
@@ -23,6 +22,7 @@ from rest_framework.views import APIView
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
+from configuracion.models import Empresa
 
 from .seguridad import ControlIntentos
 from .usuarios import datos_usuario
@@ -68,8 +68,9 @@ class LoginView(APIView):
             raise ValidationError("Usuario o contraseña incorrectos.")
         ControlIntentos.limpiar(usuario)
         login(request, user)  # crea la sesión nueva y cambia el token CSRF
-        # Vence a las SESION_HORAS de iniciada, se use o no (con una fecha fija no se alarga con cada petición)
-        request.session.set_expiry(timezone.now() + timedelta(hours=settings.SESION_HORAS))
+        # Vence a las horas configuradas de iniciada, se use o no (con una fecha fija no se alarga con cada petición)
+        horas = Empresa.actual().sesion_horas  # la fija el administrador (#63)
+        request.session.set_expiry(timezone.now() + timedelta(hours=horas))
         registrar(Registro.Accion.INICIAR_SESION, usuario=user, request=request)
         return Response({"user": datos_usuario(user)})
 

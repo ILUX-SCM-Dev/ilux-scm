@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useApp } from '../contexto.jsx'
 import Icono from '../componentes/Icono.jsx'
+import Marca from '../componentes/Marca.jsx'
 
 export default function Login() {
-  const { login } = useApp()
+  const { login, empresa } = useApp()
   const [u, setU] = useState('')
   const [p, setP] = useState('')
   const [error, setError] = useState('')
@@ -26,11 +27,7 @@ export default function Login() {
     <div className="acceso">
       <main className="acceso-panel">
         <form className="acceso-caja" onSubmit={enviar}>
-          <img
-            className="acceso-logo-movil"
-            src="/logo-ilux.png"
-            alt="ILUX · Ingeniería, diseño y mantenimiento eléctrico"
-          />
+          <Marca empresa={empresa} className="acceso-logo-movil" />
           <div className="cab-pagina">
             <h1>Ingresar al sistema</h1>
             <p className="muted">Sistema de Control de Materiales (SCM)</p>

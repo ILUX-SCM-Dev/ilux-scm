@@ -10,16 +10,11 @@ export default defineConfig(({ mode }) => ({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: [
-        'icon-192.png',
-        'apple-touch-icon.png',
-        'logo-ilux.png',
-        'logo-ilux-inverso.png',
-        'marca-ilux.png',
-      ],
+      includeAssets: ['icon-192.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'ILUX SCM – Control de Materiales',
-        short_name: 'ILUX SCM',
+        // Genérico: el nombre de la empresa sale de la configuración dentro de la app (#63, D20)
+        name: 'SCM – Control de Materiales',
+        short_name: 'SCM',
         description: 'Remisiones digitales de materiales, herramientas y equipos',
         lang: 'es-CO',
         theme_color: '#FFFFFF',

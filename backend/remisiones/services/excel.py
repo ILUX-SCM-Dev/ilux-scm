@@ -1,4 +1,4 @@
-"""Exportación a Excel (openpyxl) con la identidad de ILUX (ámbar y negro).
+"""Exportación a Excel (openpyxl) con el nombre y el color de la empresa de la configuración (#63).
 
 Las hojas llevan una Tabla de Excel con nombre fijo y el encabezado en la fila 1, para que Power Automate
 pueda usar 'List rows present in a table'. Por eso el diseño no agrega filas encima de la tabla.
@@ -13,7 +13,8 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-AMBAR = PatternFill("solid", fgColor="F3B600")
+from configuracion.models import Empresa
+
 FUENTE = "Calibri"
 TINTA = "1C1B1B"
 LINEA = Side(style="thin", color="DDDCD7")
@@ -35,13 +36,15 @@ def _local(dt):
 
 
 def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=None):
+    empresa = Empresa.actual()
+    relleno = PatternFill("solid", fgColor=empresa.color_principal.lstrip("#"))
     ws = wb.create_sheet(titulo)
     ws.append(encabezados)
     for f in filas:
         ws.append(f)
     for c in ws[1]:
         c.font = Font(name=FUENTE, bold=True, size=11, color="000000")
-        c.fill = AMBAR
+        c.fill = relleno
         c.border = CABECERA
         c.alignment = Alignment(
             vertical="center", horizontal="right" if c.value in NUMEROS else "left", indent=1, wrap_text=True
@@ -73,14 +76,14 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
     ws.sheet_properties.tabColor = "F3B600"
     ws.sheet_view.showGridLines = False
     ws.sheet_view.zoomScale = 100
-    # Impresión: horizontal, a lo ancho de una hoja, con el encabezado repetido y pie de ILUX
+    # Impresión: horizontal, a lo ancho de una hoja, con el encabezado repetido y el nombre de la empresa al pie
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.print_title_rows = "1:1"
     ws.page_margins.left = ws.page_margins.right = 0.4
-    ws.oddFooter.left.text = "ILUX Ingeniería S.A.S. · Sistema de Control de Materiales"
+    ws.oddFooter.left.text = f"{empresa.nombre} · Sistema de Control de Materiales"
     ws.oddFooter.right.text = "Página &P de &N"
     for lado in (ws.oddFooter.left, ws.oddFooter.right):
         lado.size = 8
@@ -237,7 +240,7 @@ def excel_herramientas(items):
 
 
 def _bytes(wb):
-    wb.properties.creator = "ILUX Ingeniería S.A.S."
+    wb.properties.creator = Empresa.actual().nombre
     wb.properties.title = "Sistema de Control de Materiales (SCM)"
     buf = BytesIO()
     wb.save(buf)

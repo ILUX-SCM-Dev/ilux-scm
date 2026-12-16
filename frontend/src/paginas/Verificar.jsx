@@ -4,10 +4,13 @@ import { api } from '../api.js'
 import { fmtFecha } from '../util.js'
 import Icono from '../componentes/Icono.jsx'
 import Esqueleto from '../componentes/Esqueleto.jsx'
+import Marca from '../componentes/Marca.jsx'
+import { useApp } from '../contexto.jsx'
 
 // Página pública a la que lleva el QR impreso en el PDF.
 export default function Verificar() {
   const { id } = useParams()
+  const { empresa } = useApp()
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -20,15 +23,12 @@ export default function Verificar() {
     <div className="acceso" style={{ gridTemplateColumns: '1fr' }}>
       <main className="acceso-panel">
         <div className="acceso-caja">
-          <img
-            className="acceso-logo-movil"
-            style={{ display: 'block' }}
-            src="/logo-ilux.png"
-            alt="ILUX · Ingeniería, diseño y mantenimiento eléctrico"
-          />
+          <Marca empresa={empresa} className="acceso-logo-movil" />
           <div className="cab-pagina">
             <h1>Verificación de remisión</h1>
-            <p className="muted">Consulta pública del estado de una remisión emitida por ILUX.</p>
+            <p className="muted">
+              Consulta pública del estado de una remisión emitida por {empresa?.nombre || 'la empresa'}.
+            </p>
           </div>
           {error && (
             <p className="msg-error" role="alert">

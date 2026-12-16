@@ -59,6 +59,7 @@ export const api = {
   patch: (p, json) => request(p, { method: 'PATCH', json }),
   del: (p) => request(p, { method: 'DELETE' }),
   upload: (p, form) => request(p, { method: 'POST', form }),
+  reemplazar: (p, form) => request(p, { method: 'PUT', form }),
   publico: (p) => request(p, { auth: false }),
 }
 
