@@ -2089,3 +2089,25 @@ label.btn {
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+/* Solicitud (#28): datos automáticos que no se editan y actividades enumeradas */
+.dato-fijo {
+  margin: 0;
+  padding: 0.55rem 0;
+  font-weight: 600;
+}
+.actividades {
+  margin: 0;
+  padding-left: 1.6rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.actividades input {
+  flex: 1;
+  min-width: 0;
+}
+fieldset.grupo-solicitud {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
