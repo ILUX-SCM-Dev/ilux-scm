@@ -8,7 +8,8 @@ class ClienteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Cliente
-        fields = ["id", "nombre", "nit", "archivado", "proyectos_activos"]
+        fields = ["id", "nombre", "nit", "archivado", "proyectos_activos", "version"]
+        read_only_fields = ["version"]
 
     def get_proyectos_activos(self, obj):
         n = getattr(obj, "n_activos", None)
@@ -44,8 +45,9 @@ class ProyectoSerializer(serializers.ModelSerializer):
             "activo",
             "creado_por_nombre",
             "creado_en",
+            "version",
         ]
-        read_only_fields = ["creado_en"]
+        read_only_fields = ["creado_en", "version"]
         validators = []  # la unicidad se revisa abajo con mensajes claros
 
     def get_creado_por_nombre(self, obj):

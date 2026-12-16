@@ -23,7 +23,8 @@ class EntradaSolicitudSerializer(serializers.Serializer):
     """Lo que escribe el solicitante (o la líder en la revisión). Nunca trae `estado` ni `numero`."""
 
     id = serializers.UUIDField(required=False)  # lo genera el celular (D11)
-    version = serializers.IntegerField(required=False, write_only=True)
+    # Obligatoria al editar (AUD-07); al crear no aplica (la vista lo decide)
+    version = serializers.IntegerField(required=False, write_only=True, min_value=1)
     proyecto = serializers.PrimaryKeyRelatedField(queryset=Proyecto.objects.all(), allow_null=True, required=False)
     fecha_requerida = serializers.DateField(allow_null=True, required=False)
     numero_servicio = serializers.IntegerField(min_value=1, allow_null=True, required=False)
@@ -54,22 +55,22 @@ class EntradaSolicitudSerializer(serializers.Serializer):
 
 
 class MotivoSerializer(serializers.Serializer):
-    version = serializers.IntegerField(required=False)
+    version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
     motivo = serializers.CharField(allow_blank=True, required=False, default="")
 
 
 class ComentarioSerializer(serializers.Serializer):
-    version = serializers.IntegerField(required=False)
+    version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
     comentario = serializers.CharField(allow_blank=True, required=False, default="")
 
 
 class NotaSerializer(serializers.Serializer):
-    version = serializers.IntegerField(required=False)
+    version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
     nota = serializers.CharField(allow_blank=True, required=False, default="")
 
 
 class FirmaSerializer(serializers.Serializer):
-    version = serializers.IntegerField(required=False)
+    version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
     firma = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate_firma(self, v):

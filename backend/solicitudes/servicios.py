@@ -4,6 +4,7 @@ Cada transición: bloquea la fila, revisa el perfil, el estado y la `version`, g
 su aviso después del commit (D22). Las vistas solo traducen HTTP.
 """
 
+import hashlib
 from decimal import Decimal
 
 from django.core.files.base import ContentFile
@@ -23,6 +24,7 @@ from notificaciones.eventos import publicar
 from .models import ActividadSolicitud, AprobacionCliente, Autorizacion, Devolucion, ElementoSolicitud, Solicitud
 
 E = Solicitud.Estado
+PARA_ALMACEN = {E.AUTORIZADA, E.EN_PROCESO_DESPACHO, E.REMISIONADA}
 
 EDITABLES_SOLICITANTE = {E.EN_ELABORACION, E.DEVUELTA}
 CANCELABLES = {
@@ -87,7 +89,10 @@ def _bloquear(sol):
 
 
 def _version(sol, version):
-    if version is not None and int(version) != sol.version:
+    """AUD-07: toda edición y toda acción traen la versión que tenía la pantalla (la API ya exige que venga)."""
+    if version is None:
+        raise ValidationError({"version": ["Falta la versión de la solicitud que estabas viendo."]})
+    if int(version) != sol.version:
         raise Conflicto()
 
 
@@ -124,6 +129,41 @@ def _original(sol):
         ],
         "actividades": list(sol.actividades.values_list("descripcion", flat=True)),
     }
+
+
+def requisitos(sol, al_enviar=False):
+    """Lo mínimo para que la solicitud siga su camino (AUD-05). Un borrador puede estar incompleto; desde que se
+    envía, toda transición la revalida: nada llega a autorización ni a almacén sin proyecto, fecha y elementos.
+
+    Al enviar se exige además que el proyecto y los materiales estén activos (no se piden cosas archivadas); después
+    no, porque archivar algo en el catálogo no invalida lo que ya se revisó."""
+    errores = {}
+    if not sol.proyecto_id:
+        errores["proyecto"] = ["Elige el proyecto."]
+    elif al_enviar and sol.proyecto.archivado:
+        errores["proyecto"] = ["Ese proyecto está archivado: elige uno activo."]
+    if not sol.fecha_requerida:
+        errores["fecha_requerida"] = ["Indica para cuándo se necesita."]
+    elementos = list(sol.elementos.select_related("material"))
+    if not elementos:
+        errores["elementos"] = ["La solicitud debe tener al menos un elemento. Para anularla, cancélala."]
+    elif al_enviar:
+        archivados = [e.material.codigo for e in elementos if not e.material.activo]
+        if archivados:
+            errores["elementos"] = [f"Quita los elementos archivados en el catálogo: {', '.join(archivados)}."]
+    return errores
+
+
+def _exigir_requisitos(sol, al_enviar=False):
+    errores = requisitos(sol, al_enviar)
+    if errores:
+        raise ValidationError(errores)
+
+
+def _exigir_solicitante(usuario, sol, accion):
+    """Es suya y su perfil todavía crea solicitudes (si le cambiaron el perfil, ya no la toca)."""
+    if not _es_solicitante(usuario, sol) or not puede(usuario, "solicitud.crear"):
+        raise PermissionDenied(f"Solo quien hizo la solicitud, con perfil operativo, la puede {accion}.")
 
 
 def _validar_elementos(elementos, antes=frozenset()):
@@ -172,8 +212,18 @@ def _aplicar(sol, datos):
         )
 
 
+def avisar_cambio(sol, estaba=None):
+    """Refresca las pantallas de quienes ven la solicitud (AUD-08). No es una notificación: esas son los eventos
+    dirigidos de 02-estados (solicitud.enviada, .autorizada...). Destinatarios = las reglas de visibilidad de la API."""
+    perfiles = [LIDER, DIRECTOR, ADMIN]
+    if sol.estado in PARA_ALMACEN or estaba in PARA_ALMACEN:
+        perfiles.append(ALMACEN)
+    publicar("solicitud.cambio", sol.pk, usuarios=[sol.solicitante_id], perfiles=perfiles)
+
+
 def _cambiar(sol, nuevo, usuario, request, detalle="", fecha_dispositivo=None):
     antes = sol.get_estado_display()
+    estaba = sol.estado
     sol.estado = nuevo
     sol.version += 1
     sol.save()
@@ -186,6 +236,7 @@ def _cambiar(sol, nuevo, usuario, request, detalle="", fecha_dispositivo=None):
         request=request,
         fecha_dispositivo=fecha_dispositivo,
     )
+    avisar_cambio(sol, estaba)
 
 
 def _firma(sol, usuario, imagen):
@@ -193,10 +244,16 @@ def _firma(sol, usuario, imagen):
     perfil = perfil_de(usuario)
     if not puede(usuario, "solicitud.firmar") or perfil not in (LIDER, DIRECTOR):
         raise PermissionDenied("Solo la líder de servicios o el director firman la autorización.")
-    a = Autorizacion(solicitud=sol, tipo=perfil, usuario=usuario)
+    a = Autorizacion(solicitud=sol, tipo=perfil, usuario=usuario, sha256=hashlib.sha256(imagen).hexdigest())
     a.imagen.save(f"{sol.pk}-{perfil.lower()}.png", ContentFile(imagen), save=False)
     a.save()
-    registrar(Registro.Accion.FIRMAR, usuario=usuario, objeto=sol, detalle=f"Autorizó como {a.get_tipo_display()}")
+    registrar(
+        Registro.Accion.FIRMAR,
+        usuario=usuario,
+        objeto=sol,
+        cambios={"firma_sha256": a.sha256},  # permite comprobar después que la imagen no cambió
+        detalle=f"Autorizó como {a.get_tipo_display()}",
+    )
     return a
 
 
@@ -214,7 +271,7 @@ def _avisar_pendiente(sol):
 def acciones(usuario, sol):
     """Lo que esta persona puede hacer ahora con la solicitud (la pantalla muestra solo esos botones)."""
     perfil = perfil_de(usuario)
-    propia = _es_solicitante(usuario, sol)
+    propia = _es_solicitante(usuario, sol) and puede(usuario, "solicitud.crear")
     r = []
     if sol.estado in EDITABLES_SOLICITANTE and propia:
         r += ["editar", "enviar"]
@@ -266,8 +323,7 @@ def editar(usuario, sol, datos, version=None, request=None, fecha_dispositivo=No
     """El solicitante edita su borrador o la devuelta; la líder modifica elementos en la revisión (§6.6)."""
     sol = _bloquear(sol)
     if sol.estado in EDITABLES_SOLICITANTE:
-        if not _es_solicitante(usuario, sol):
-            raise PermissionDenied("Solo quien hizo la solicitud la edita antes de enviarla.")
+        _exigir_solicitante(usuario, sol, "editar")
     elif sol.estado == E.EN_REVISION:
         if not puede(usuario, "solicitud.revisar"):
             raise PermissionDenied("En revisión solo la líder de servicios modifica la solicitud.")
@@ -279,10 +335,13 @@ def editar(usuario, sol, datos, version=None, request=None, fecha_dispositivo=No
     _version(sol, version)
     antes = foto(sol)
     _aplicar(sol, datos)
+    if sol.estado == E.EN_REVISION:
+        _exigir_requisitos(sol)  # la líder no puede dejarla sin elementos, proyecto ni fecha (AUD-05)
     cambios = diferencias(antes, foto(sol))
+    # Toda edición aceptada sube la versión una vez, cambie o no algo: así la cola sin conexión sabe cuál sigue
+    sol.version += 1
+    sol.save(update_fields=["version", "actualizada_en"])
     if cambios:
-        sol.version += 1
-        sol.save(update_fields=["version", "actualizada_en"])
         registrar(
             Registro.Accion.MODIFICAR,
             usuario=usuario,
@@ -302,26 +361,11 @@ def editar(usuario, sol, datos, version=None, request=None, fecha_dispositivo=No
 def enviar(usuario, sol, version=None, request=None, fecha_dispositivo=None):
     """En elaboración o Devuelta → En revisión. La primera vez recibe su número (D11): con señal, en el servidor."""
     sol = _bloquear(sol)
-    if not _es_solicitante(usuario, sol):
-        raise PermissionDenied("Solo quien hizo la solicitud la envía.")
+    _exigir_solicitante(usuario, sol, "enviar")
     if sol.estado not in EDITABLES_SOLICITANTE:
         raise EstadoInvalido(sol, "enviar")
     _version(sol, version)
-    errores = {}
-    if not sol.proyecto_id:
-        errores["proyecto"] = ["Elige el proyecto."]
-    elif sol.proyecto.archivado:
-        errores["proyecto"] = ["Ese proyecto está archivado: elige uno activo."]
-    if not sol.fecha_requerida:
-        errores["fecha_requerida"] = ["Indica para cuándo se necesita."]
-    elementos = list(sol.elementos.select_related("material"))
-    if not elementos:
-        errores["elementos"] = ["Agrega al menos un elemento."]
-    archivados = [e.material.codigo for e in elementos if not e.material.activo]
-    if archivados:
-        errores["elementos"] = [f"Quita los elementos archivados en el catálogo: {', '.join(archivados)}."]
-    if errores:
-        raise ValidationError(errores)
+    _exigir_requisitos(sol, al_enviar=True)
 
     reenvio = sol.estado == E.DEVUELTA
     if not sol.numero:
@@ -371,6 +415,7 @@ def aprobar_revision(usuario, sol, firma=None, version=None, request=None):
     if sol.estado != E.EN_REVISION:
         raise EstadoInvalido(sol, "aprobar")
     _version(sol, version)
+    _exigir_requisitos(sol)  # antes de guardar la firma: un rechazo no deja nada a medias
     if firma:
         _firma(sol, usuario, firma)
     if sol.tipo_cotizacion and Empresa.actual().aprobacion_cliente_con_cotizacion:
@@ -392,6 +437,7 @@ def marcar_aprobacion_cliente(usuario, sol, nota="", version=None, request=None)
     if sol.estado != E.PENDIENTE_APROBACION_CLIENTE:
         raise EstadoInvalido(sol, "marcar la aprobación del cliente")
     _version(sol, version)
+    _exigir_requisitos(sol)
     AprobacionCliente.objects.create(solicitud=sol, marcada_por=usuario, nota=(nota or "").strip())
     if sol.autorizaciones.exists():  # ya la había firmado al aprobar la revisión
         _cambiar(sol, E.AUTORIZADA, usuario, request, detalle="El cliente aprobó")
@@ -413,6 +459,7 @@ def firmar(usuario, sol, firma, version=None, request=None):
     _version(sol, version)
     if not firma:
         raise ValidationError({"firma": ["Falta la firma."]})
+    _exigir_requisitos(sol)
     _firma(sol, usuario, firma)
     _cambiar(sol, E.AUTORIZADA, usuario, request, detalle="Firmó la autorización")
     _avisar_autorizada(sol)

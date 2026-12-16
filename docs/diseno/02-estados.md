@@ -41,7 +41,9 @@ stateDiagram-v2
 | cancelar | Solicitante antes de cualquier autorización; Líder o Admin hasta Autorizada sin remisiones generadas (Q3) | Motivo obligatorio; el número no se reutiliza (D7) | `solicitud.cancelada` → solicitante, LIDER, y ALMACEN si estaba autorizada |
 
 Reglas fijas:
-- Un borrador puede quedarse así indefinidamente (D8).
+- Un borrador puede quedarse así indefinidamente (D8) y puede estar incompleto.
+- Desde que se envía, toda transición vuelve a exigir proyecto, fecha requerida y al menos un elemento (`requisitos()` en `solicitudes/servicios.py`, AUD-05). La líder no puede dejarla sin elementos en la revisión: para anularla, la cancela. La validación va antes de guardar la firma, así un rechazo no deja firma, aviso ni cambios.
+- Si a quien hizo la solicitud le cambian el perfil y deja de ser operativo, ya no la edita, envía ni cancela; la líder o el administrador sí pueden cancelarla.
 - La solicitud original no cambia cuando almacén prepara el despacho (§7.2): almacén trabaja sobre la remisión.
 - "Las firmas solo aparecen en la vista de la líder y del director" (D1): la API no las devuelve a otros perfiles.
 

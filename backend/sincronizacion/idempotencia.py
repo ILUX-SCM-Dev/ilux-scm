@@ -25,6 +25,7 @@ from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.exceptions import APIException
 from rest_framework.response import Response
+from rest_framework.utils.encoders import JSONEncoder
 
 from .models import AccionSincronizada
 
@@ -60,6 +61,12 @@ def huella_de(request):
         cuerpo = None
     texto = json.dumps(cuerpo, sort_keys=True, default=str, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(f"{request.method}\n{request.path}\n{texto}".encode()).hexdigest()
+
+
+def _para_guardar(data):
+    """La respuesta tal como la ve el cliente (fechas, decimales y UUID como texto). Sin esto, una respuesta con
+    una fecha cruda hacía fallar el guardado y la acción se deshacía con un 500 en cada reintento."""
+    return json.loads(json.dumps(data, cls=JSONEncoder))
 
 
 def _misma_operacion(previa, request, huella):
@@ -126,7 +133,7 @@ def idempotente(vista):
                         ruta=request.path[:200],
                         huella=huella,
                         estado_http=respuesta.status_code,
-                        respuesta=getattr(respuesta, "data", None),
+                        respuesta=_para_guardar(getattr(respuesta, "data", None)),
                     )
             except IntegrityError:
                 # Otra copia de la misma acción llegó al mismo tiempo y ganó: esta se deshace entera

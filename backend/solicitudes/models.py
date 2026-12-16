@@ -114,6 +114,8 @@ class Autorizacion(models.Model):
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     imagen = models.FileField(upload_to="autorizaciones/%Y/%m/")
+    # Huella de la imagen al firmar: permite comprobar que el archivo no cambió (también queda en la bitácora)
+    sha256 = models.CharField(max_length=64, blank=True)
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:

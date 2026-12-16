@@ -7,6 +7,7 @@ archiva y deja de salir en las listas, pero los documentos viejos lo siguen most
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Lower, Upper
 
 
 class Cliente(models.Model):
@@ -14,9 +15,12 @@ class Cliente(models.Model):
     nit = models.CharField(max_length=30, blank=True)
     archivado = models.BooleanField(default=False)
     creado_en = models.DateTimeField(auto_now_add=True)
+    version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)
 
     class Meta:
         ordering = ["nombre"]
+        # Sin importar mayúsculas: "Cliente uno" y "CLIENTE UNO" son el mismo (también si llegan a la vez)
+        constraints = [models.UniqueConstraint(Lower("nombre"), name="cliente_nombre_unico_sin_mayusculas")]
 
     def __str__(self):
         return self.nombre
@@ -33,12 +37,13 @@ class Proyecto(models.Model):
     )
     creado_en = models.DateTimeField(auto_now_add=True)
     actualizado_en = models.DateTimeField(auto_now=True)
+    version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)
 
     class Meta:
         ordering = ["nombre"]
         constraints = [
-            models.UniqueConstraint(fields=["cliente", "nombre"], name="proyecto_unico_por_cliente"),
-            models.UniqueConstraint(fields=["codigo"], condition=~Q(codigo=""), name="proyecto_codigo_unico"),
+            models.UniqueConstraint("cliente", Lower("nombre"), name="proyecto_unico_por_cliente"),
+            models.UniqueConstraint(Upper("codigo"), condition=~Q(codigo=""), name="proyecto_codigo_unico"),
         ]
         indexes = [models.Index(fields=["archivado", "nombre"])]
 

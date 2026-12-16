@@ -14,7 +14,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
   ```
   `codigo` es un texto fijo para que la pantalla reaccione sin leer el mensaje. Todo error lo trae (AUD-01): `validacion` (400), `not_authenticated` (401), `permission_denied` (403), `not_found` (404), `version`, `estado`, `en_proceso`, `clave_ajena` (409), `clave_reutilizada` (422), `throttled` (429) y los propios de cada regla (`ya_recibida`, `cambiar_clave`…).
 - **Códigos:** 400 datos inválidos o regla de negocio · 401 sin sesión · 403 sin permiso · 404 no existe o no la puede ver (no se distingue, para no revelar números ajenos) · 409 conflicto (versión vieja, ya recibida, estado cambió) · 429 límite de peticiones.
-- **Concurrencia:** los recursos editables devuelven `version`. Todo `PATCH` y toda acción mandan la `version` que la pantalla tenía; si no coincide, 409 `codigo: "version"` y la pantalla recarga el detalle y avisa "alguien más cambió esto".
+- **Concurrencia:** los recursos editables devuelven `version`. Todo `PATCH` y toda acción mandan la `version` que la pantalla tenía; si falta, 400 `validacion`; si no coincide, 409 `codigo: "version"` y la pantalla recarga el detalle y avisa "alguien más cambió esto". Cada edición o acción aceptada sube la versión exactamente en 1, aunque no cambie nada: así la cola sin conexión sabe qué versión mandar en la siguiente. Hoy lo cumplen solicitudes, proyectos, clientes y la empresa (AUD-07); catálogo y usuarios quedan pendientes (ver riesgos de la auditoría).
 - **Sin duplicados:** lo que se crea en el celular lleva su UUID en el cuerpo (`id`) y la cabecera `Idempotency-Key` con el UUID de la acción de la cola. Reenviar la misma acción devuelve la misma respuesta (ver [05](05-sin-conexion.md)). La clave queda atada al usuario y a una huella SHA-256 de método, ruta y contenido: con otra operación responde 422 `clave_reutilizada` sin ejecutar nada (AUD-06). Si dos copias llegan a la vez, una gana y la otra recibe 409 `en_proceso`, que la cola reintenta.
 
 ## Rutas
@@ -82,6 +82,7 @@ Por el canal solo viaja `{"tipo": "...", "id": "..."}` (ya implementado en `noti
 | `solicitud.autorizada` | `perfil_ALMACEN`, `usuario_<solicitante>` | UUID | Entra a la bandeja de almacén |
 | `solicitud.en_despacho` · `solicitud.remisionada` | `usuario_<solicitante>` (+ `perfil_LIDER` en remisionada) | UUID | Actualiza el estado |
 | `solicitud.cancelada` | `usuario_<solicitante>`, `perfil_LIDER` (+ `perfil_ALMACEN` si estaba autorizada) | UUID | Saca de las bandejas |
+| `solicitud.cambio` | `usuario_<solicitante>`, `perfil_LIDER`, `perfil_DIRECTOR`, `perfil_ADMIN` (+ `perfil_ALMACEN` si está o estaba en Autorizada, En proceso de despacho o Remisionada) | UUID | Solo refresca: sale en **todo** cambio de estado, también los que no notifican a nadie (por ejemplo, Pendiente de aprobación del cliente). Los destinatarios son quienes pueden ver la solicitud según la API, no una regla nueva (AUD-08) |
 | `remision.en_preparacion` | `perfil_ALMACEN` | id de la remisión | Muestra "la está preparando X" |
 | `remision.generada` | `usuario_<solicitante>` | id | Actualiza el estado |
 | `remision.despachada` | `usuario_<solicitante>`, `perfil_OPERATIVO` (cualquiera puede recibirla, P2) | id | Actualiza; el celular la agrega a su paquete sin conexión |

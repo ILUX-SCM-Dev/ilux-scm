@@ -5,6 +5,7 @@ from rest_framework.exceptions import ValidationError
 
 from auditoria.models import Registro
 from auditoria.servicios import diferencias, instantanea, registrar
+from configuracion.servicios import Conflicto
 from cuentas.permisos import exigir
 from notificaciones.eventos import publicar
 
@@ -17,6 +18,10 @@ CAMPOS = {
 
 
 def _validar(obj):
+    if isinstance(obj, Proyecto):
+        # Se bloquea la fila del cliente: si otra persona lo archiva al mismo tiempo, una de las dos espera y ve el
+        # dato ya guardado. Archivar un cliente también la bloquea (la actualiza), así que no se cruzan
+        obj.cliente = Cliente.objects.select_for_update().get(pk=obj.cliente_id)
     if isinstance(obj, Proyecto) and not obj.archivado and obj.cliente.archivado:
         raise ValidationError({"cliente": ["El cliente está archivado: reactívalo o elige otro."]})
     if isinstance(obj, Cliente) and obj.archivado and obj.pk and obj.proyectos.filter(archivado=False).exists():
@@ -26,15 +31,30 @@ def _validar(obj):
 
 
 @transaction.atomic
-def guardar(usuario, serializer, request=None):
-    """Crea o edita un cliente o proyecto. Archivar es archivado=True: nada con historial se borra (D21)."""
+def guardar(usuario, serializer, request=None, version=None):
+    """Crea o edita un cliente o proyecto. Archivar es archivado=True: nada con historial se borra (D21).
+
+    Al editar se exige la `version` que tenía la pantalla (AUD-07): con otra, 409 `version` y no cambia nada."""
     exigir(usuario, "proyectos.gestionar")
     modelo = serializer.Meta.model
     campos = CAMPOS[modelo]
     nuevo = serializer.instance is None
-    # Se lee de la base: la validación de DRF ya pudo cambiar los atributos de serializer.instance
-    antes = None if nuevo else instantanea(modelo.objects.get(pk=serializer.instance.pk), campos)
-    extra = {"creado_por": usuario} if nuevo and modelo is Proyecto else {}
+    extra = {}
+    antes = None
+    if nuevo:
+        if modelo is Proyecto:
+            extra["creado_por"] = usuario
+    else:
+        # Se lee (y bloquea) de la base: la validación de DRF ya pudo cambiar los atributos de serializer.instance
+        actual = modelo.objects.select_for_update().get(pk=serializer.instance.pk)
+        try:
+            version = int(version)
+        except (TypeError, ValueError):
+            raise ValidationError({"version": ["Falta la versión que estabas viendo."]}) from None
+        if version != actual.version:
+            raise Conflicto()
+        antes = instantanea(actual, campos)
+        extra["version"] = actual.version + 1
     obj = serializer.save(**extra)
     _validar(obj)
     if nuevo:
