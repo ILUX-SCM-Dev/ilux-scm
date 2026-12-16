@@ -101,6 +101,14 @@ Por el canal solo viaja `{"tipo": "...", "id": "..."}` (ya implementado en `noti
 6. Ping cada 25 s para que los proxys no corten la conexión.
 7. Cerrar sesión cierra solo el WebSocket de ese dispositivo (grupo `sesion_<clave>`); desactivar al usuario cierra todos los suyos.
 
+### Si Valkey falla (AUD-07, auditoría 2)
+
+- Los avisos son de mejor esfuerzo: salen después del commit (`transaction.on_commit(..., robust=True)`) y cada grupo se envía por separado. Si Valkey o la capa de canales fallan, la operación ya confirmada responde normal, el fallo queda en el log `scm.avisos` (consola) y los demás grupos sí reciben el aviso.
+- Lo que no se pudo avisar en vivo se recupera: las notificaciones dirigidas quedaron guardadas en la misma transacción y el navegador las pide al reconectar, junto con la copia local y la pantalla abierta.
+- Logout, desactivar y cambiar perfil tampoco fallan por Valkey: la sesión HTTP se borra igual, y el WebSocket huérfano se cierra con 4401 en su siguiente ping (cada 25 s), porque el servidor revisa en cada ping que la sesión siga viva (AUD-14). Lo mismo pasa cuando la sesión vence sola.
+- No hace falta infraestructura nueva (outbox, reintentos en cola): la base de datos ya es la fuente de verdad (D22) y el cliente recupera al reconectar.
+- La caché también usa Valkey (límite de peticiones y bloqueo por intentos). Antes, con Valkey caído **toda** la API respondía 500. Ahora (`config/cache_tolerante.py`) la API sigue funcionando y el fallo queda en el log `scm.cache`; mientras tanto no hay límite de peticiones ni bloqueo por intentos (Argon2 sigue haciendo lento cada intento). **Decisión a validar por el equipo**: se prefirió mantener el servicio a mantener esas dos protecciones durante la caída.
+
 ### Notificaciones guardadas (#66)
 
 - Los avisos dirigidos (no los `*.cambio`) se guardan como `Notificacion` por destinatario activo, dentro de la misma transacción que el cambio: si se deshace, no queda nada. Así quien estaba sin señal o con la app cerrada las ve al volver.

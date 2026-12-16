@@ -100,7 +100,15 @@ DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=
 # y el límite de peticiones; sin ella, cada proceso contaría aparte. Desde #61 también la capa de Channels.
 VALKEY_URL = os.environ.get("VALKEY_URL", "")
 if VALKEY_URL:
-    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": VALKEY_URL}}
+    # CacheTolerante: si Valkey se cae, la API sigue (sin límite de peticiones ni bloqueo por intentos mientras
+    # tanto) en vez de responder 500 a todo. Tiempos cortos para que una caída no vuelva lenta cada petición.
+    CACHES = {
+        "default": {
+            "BACKEND": "config.cache_tolerante.CacheTolerante",
+            "LOCATION": VALKEY_URL,
+            "OPTIONS": {"socket_connect_timeout": 1, "socket_timeout": 1},
+        }
+    }
 else:  # demo con túnel en un solo proceso
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
@@ -193,4 +201,15 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.UserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "user": "600/min", "login": "30/min"},
+}
+
+
+# Registro: los avisos que no se pudieron enviar (AUD-07) y demás eventos de la app salen por consola, que es lo que
+# recogen Docker y DigitalOcean. Sin esto Python solo mostraría los errores sin formato.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"simple": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
+    "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "loggers": {"scm": {"handlers": ["consola"], "level": "INFO", "propagate": False}},
 }

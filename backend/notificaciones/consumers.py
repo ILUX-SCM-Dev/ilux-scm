@@ -22,6 +22,7 @@ class AvisosConsumer(AsyncJsonWebsocketConsumer):
         perfiles = await database_sync_to_async(lambda: list(user.groups.values_list("name", flat=True)))()
         self.grupos = [GRUPO_TODOS, grupo_usuario(user.pk)] + [grupo_perfil(p) for p in perfiles]
         sesion = getattr(self.scope.get("session"), "session_key", None)
+        self.sesion = sesion
         if sesion:
             self.grupos.append(grupo_sesion(sesion))  # para cerrarla al salir de este dispositivo
         for g in self.grupos:
@@ -35,7 +36,22 @@ class AvisosConsumer(AsyncJsonWebsocketConsumer):
     async def receive_json(self, content, **kwargs):
         # El canal es solo de bajada: lo que mande el navegador se ignora (para cambiar datos está la API)
         if content.get("tipo") == "ping":
+            # AUD-14: en cada ping (cada 25 s) se revisa que la sesión siga viva. Si venció sola, la cerraron en
+            # otro lado o se borró al desactivar al usuario o cambiarle el perfil (aunque Valkey no haya podido
+            # avisar el cierre), se cierra con 4401 y el navegador vuelve al inicio de sesión.
+            if not await self._sesion_vigente():
+                await self.close(code=SIN_SESION)
+                return
             await self.send_json({"tipo": "pong"})
+
+    @database_sync_to_async
+    def _sesion_vigente(self):
+        from django.contrib.sessions.models import Session
+        from django.utils import timezone
+
+        if not self.sesion:
+            return True  # conexión sin cookie de sesión (pruebas): la autenticación ya se revisó al conectar
+        return Session.objects.filter(session_key=self.sesion, expire_date__gt=timezone.now()).exists()
 
     async def aviso(self, evento):
         await self.send_json({"tipo": evento["tipo"], "id": evento["id"]})
