@@ -67,6 +67,9 @@ export default function Gestion() {
 function VistaPrevia({ previa, ocupado, onAplicar }) {
   const r = previa.resumen
   const conErrores = r.errores > 0
+  // Archivar en masa se confirma a mano con el número exacto (AUD-03); el servidor lo vuelve a comparar
+  const [confirma, setConfirma] = useState(false)
+  const falta = r.a_archivar > 0 && !confirma
   return (
     <div className="stack-sm" role="status">
       <p>
@@ -126,9 +129,20 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
           </ul>
         </details>
       )}
+      {!conErrores && r.a_archivar > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={confirma} onChange={(e) => setConfirma(e.target.checked)} />
+          Confirmo archivar {r.a_archivar} elemento(s) que no están en el archivo
+        </label>
+      )}
       {!conErrores && (
         <div>
-          <button type="button" className="btn btn-pri" disabled={ocupado} onClick={onAplicar}>
+          <button
+            type="button"
+            className="btn btn-pri"
+            disabled={ocupado || falta}
+            onClick={() => onAplicar(r.a_archivar)}
+          >
             {ocupado ? 'Aplicando…' : 'Aplicar importación'}
           </button>
         </div>
@@ -192,11 +206,12 @@ function Catalogo() {
     }
   }
 
-  function formulario(vistaPrevia) {
+  function formulario(vistaPrevia, confirmarArchivar) {
     const f = new FormData()
     f.append('archivo', archivo)
     f.append('desactivar_faltantes', desactivar ? '1' : '')
     if (vistaPrevia) f.append('vista_previa', '1')
+    if (confirmarArchivar) f.append('confirmar_archivar', String(confirmarArchivar))
     return f
   }
 
@@ -217,10 +232,10 @@ function Catalogo() {
   }
 
   // Paso 2: aplicar (el servidor vuelve a revisar y no aplica si hay filas con error)
-  async function aplicar() {
+  async function aplicar(confirmarArchivar) {
     setOcupado(true)
     try {
-      const r = await api.upload('/catalogo/importar/', formulario(false))
+      const r = await api.upload('/catalogo/importar/', formulario(false, confirmarArchivar))
       setResultado(
         `Importación lista: ${r.creados} nuevos, ${r.actualizados} actualizados, ${r.desactivados} archivados.`,
       )

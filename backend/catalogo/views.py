@@ -102,7 +102,13 @@ class ImportarCatalogoView(APIView):
         previa = _si(request.data.get("vista_previa") or request.query_params.get("vista_previa"))
         try:
             with transaction.atomic():
-                resultado = importar(archivo, archivo.name, desactivar, vista_previa=previa)
+                resultado = importar(
+                    archivo,
+                    archivo.name,
+                    desactivar,
+                    vista_previa=previa,
+                    confirmar_archivar=request.data.get("confirmar_archivar"),
+                )
                 if not previa:
                     registrar(
                         Registro.Accion.IMPORTAR,
@@ -113,5 +119,5 @@ class ImportarCatalogoView(APIView):
                     )
                     publicar("catalogo.cambio", "*", todos=True)
         except ErrorImportacion as exc:
-            raise ValidationError(str(exc)) from exc
+            return Response({"detail": str(exc), "codigo": exc.codigo}, status=status.HTTP_400_BAD_REQUEST)
         return Response(resultado, status=status.HTTP_200_OK)
