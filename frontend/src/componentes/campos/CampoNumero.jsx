@@ -60,6 +60,7 @@ export function CampoDecimal({
   ayuda,
   error,
   requerido,
+  onValidez, // (válido) => …: avisa si el texto escrito no es un número (el valor anterior no se cambia)
   ...resto
 }) {
   const [texto, setTexto] = useState(() => formatearDecimal(valor, decimales))
@@ -82,6 +83,7 @@ export function CampoDecimal({
     const t = e.target.value.replace(/[^\d.,]/g, '')
     setTexto(t)
     const nuevo = leerDecimal(t, decimales)
+    onValidez?.(!Number.isNaN(nuevo))
     if (!Number.isNaN(nuevo)) {
       setAnterior(nuevo)
       onCambio?.(nuevo)

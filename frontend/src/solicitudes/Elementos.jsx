@@ -5,6 +5,9 @@ import { formatearDecimal } from '../formato.js'
 import { etiquetaUnidad, TIPOS } from '../util.js'
 import { opcionesMaterial } from './formulario.js'
 
+// Lo máximo que guarda la base (12 dígitos, 2 decimales)
+const CANTIDAD_MAXIMA = 9999999999.99
+
 // §6.2 Elementos solicitados (#29, D17). Busca en la copia local del catálogo (sirve sin señal) y arma la lista
 // Código · Elemento · Unidad · Cantidad. Decimales solo en las unidades que los admiten (las define la empresa, #63).
 export default function Elementos({ form, cambiar, catalogo }) {
@@ -12,6 +15,7 @@ export default function Elementos({ form, cambiar, catalogo }) {
   const [cantidad, setCantidad] = useState(null)
   const [editando, setEditando] = useState(null) // índice de la fila que se está editando
   const [error, setError] = useState('')
+  const [cantidadValida, setCantidadValida] = useState(true) // lo escrito es un número (si no, no se agrega)
 
   const porId = new Map(catalogo.map((m) => [m.id, m]))
   const opciones = opcionesMaterial(catalogo)
@@ -20,13 +24,18 @@ export default function Elementos({ form, cambiar, catalogo }) {
   function limpiar() {
     setElegido(null)
     setCantidad(null)
+    setCantidadValida(true)
     setEditando(null)
     setError('')
   }
 
   function agregar() {
     if (!material) return setError('Elige un elemento de la lista.')
+    // Auditoría 2: con un texto no válido (por ejemplo "1,234") el campo guarda el último número válido; no se
+    // agrega ese valor viejo sin avisar
+    if (!cantidadValida) return setError('La cantidad escrita no es válida: máximo 2 decimales, con coma.')
     if (!cantidad || cantidad <= 0) return setError('Escribe una cantidad mayor que cero.')
+    if (cantidad > CANTIDAD_MAXIMA) return setError('La cantidad es demasiado grande.')
     if (!material.admite_decimales && !Number.isInteger(cantidad))
       return setError(`La unidad ${etiquetaUnidad(material.unidad)} no admite decimales.`)
     const repetido = form.elementos.findIndex((e, i) => e.material === material.id && i !== editando)
@@ -48,6 +57,7 @@ export default function Elementos({ form, cambiar, catalogo }) {
 
   function editar(i) {
     const e = form.elementos[i]
+    setCantidadValida(true)
     setEditando(i)
     setElegido(e.material)
     setCantidad(e.cantidad)
@@ -94,7 +104,9 @@ export default function Elementos({ form, cambiar, catalogo }) {
           etiqueta="Cantidad"
           valor={cantidad}
           onCambio={setCantidad}
+          {...(CampoCantidad === CampoDecimal ? { onValidez: setCantidadValida } : {})}
           min={material && !material.admite_decimales ? 1 : undefined}
+          max={CANTIDAD_MAXIMA}
           ayuda={material ? (material.admite_decimales ? 'Admite decimales (con coma).' : 'Solo enteros.') : undefined}
         />
       </div>

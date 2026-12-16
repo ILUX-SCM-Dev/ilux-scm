@@ -110,3 +110,27 @@ describe('Elementos de la solicitud (#29)', () => {
     expect(aPayload(f).elementos).toEqual([{ material: 1, cantidad: '12.5', observacion: '' }])
   })
 })
+
+describe('validación de la cantidad (auditoría 2)', () => {
+  it('con un texto no válido no agrega el último número válido', async () => {
+    let ultimo
+    render(<Formulario alCambiar={(f) => (ultimo = f)} />)
+    await userEvent.type(screen.getByRole('combobox', { name: /Buscar elemento/ }), 'cable')
+    await userEvent.click(await screen.findByRole('option', { name: /Cable/ }))
+    await userEvent.type(screen.getByLabelText('Cantidad'), '1,234')
+    await userEvent.click(screen.getByRole('button', { name: /Agregar/ }))
+    expect(screen.getByRole('alert')).toHaveTextContent('no es válida')
+    expect(ultimo.elementos).toEqual([])
+    await userEvent.type(screen.getByLabelText('Cantidad'), '{backspace}')
+    await userEvent.click(screen.getByRole('button', { name: /Agregar/ }))
+    expect(ultimo.elementos[0].cantidad).toBe(1.23)
+  })
+
+  it('no deja pasar más de lo que guarda la base', async () => {
+    let ultimo
+    render(<Formulario alCambiar={(f) => (ultimo = f)} />)
+    await agregar('cable', 'Cable', '99999999999')
+    expect(screen.getByRole('alert')).toHaveTextContent('demasiado grande')
+    expect(ultimo.elementos).toEqual([])
+  })
+})
