@@ -65,6 +65,12 @@ export function AppProvider({ children }) {
     setUser(r.user)
   }, [])
 
+  // Después de cambiar la contraseña (#20) el servidor devuelve el usuario actualizado
+  const actualizarUsuario = useCallback((u) => {
+    guardar('ilux_user', u)
+    setUser(u)
+  }, [])
+
   const salir = useCallback(async () => {
     try {
       await api.post('/auth/logout/')
@@ -192,6 +198,7 @@ export function AppProvider({ children }) {
 
   const valor = {
     user,
+    actualizarUsuario,
     empresa,
     cargarEmpresa,
     login,

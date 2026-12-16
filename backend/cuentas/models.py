@@ -1,0 +1,21 @@
+"""Datos de la cuenta que Django no trae (#20). El usuario sigue siendo el User de Django."""
+
+from django.conf import settings
+from django.db import models
+
+
+class Ficha(models.Model):
+    usuario = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True, related_name="ficha"
+    )
+    # Con una clave temporal (creada o restablecida por la líder o el administrador) la persona debe cambiarla al
+    # entrar: hasta hacerlo, la API solo le deja usar /api/auth/. Así la clave temporal nadie la sigue conociendo.
+    debe_cambiar_clave = models.BooleanField(default=False)
+    clave_cambiada_en = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Ficha de {self.usuario}"
+
+
+def ficha_de(user):
+    return Ficha.objects.get_or_create(usuario=user)[0]

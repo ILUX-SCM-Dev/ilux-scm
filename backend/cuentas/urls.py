@@ -7,4 +7,5 @@ urlpatterns = [
     path("login/", api.LoginView.as_view()),
     path("logout/", api.LogoutView.as_view()),
     path("yo/", api.YoView.as_view()),
+    path("cambiar-clave/", api.CambiarClaveView.as_view()),
 ]

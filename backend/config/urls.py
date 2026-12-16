@@ -33,6 +33,7 @@ urlpatterns = [
     path("api/salud/", salud),
     path("admin/", admin.site.urls),
     path("api/auth/", include("cuentas.urls")),
+    path("api/usuarios/", include("cuentas.urls_usuarios")),
     path("api/", include("configuracion.urls")),
     path("api/", include("catalogo.urls")),
     path("api/", include("remisiones.urls")),
