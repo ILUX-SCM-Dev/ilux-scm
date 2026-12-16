@@ -183,7 +183,8 @@ export function AppProvider({ children }) {
     avisar,
     version,
     refrescar: () => setVersion((v) => v + 1),
-    esAdmin: user?.rol === 'ADMIN',
+    // Permisos del perfil que manda el servidor (#19). Solo decide qué se muestra: la API vuelve a revisar.
+    puede: (accion) => Boolean(user?.permisos?.includes(accion)),
   }
   return <Ctx.Provider value={valor}>{children}</Ctx.Provider>
 }

@@ -724,6 +724,14 @@ fieldset:disabled .sino-opcion {
   margin-top: 4px;
 }
 
+.lista-accesos {
+  margin: 0;
+  padding-left: var(--s5);
+  display: grid;
+  gap: var(--s2);
+  line-height: 1.6;
+}
+
 /* ---------- Botones: misma forma en toda la app ---------- */
 .btn {
   font: inherit;

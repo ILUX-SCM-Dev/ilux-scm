@@ -7,7 +7,7 @@ import Esqueleto from '../componentes/Esqueleto.jsx'
 import { fmtDia } from '../util.js'
 
 export default function Herramientas() {
-  const { avisar, version, refrescar } = useApp()
+  const { avisar, version, refrescar, puede } = useApp()
   const [lista, setLista] = useState(null)
   const [error, setError] = useState('')
 
@@ -95,9 +95,11 @@ export default function Herramientas() {
                   </small>
                 )}
               </div>
-              <button className="btn btn-sec" onClick={() => devolver(it)}>
-                Registrar devolución
-              </button>
+              {puede('herramientas.devolver') && (
+                <button className="btn btn-sec" onClick={() => devolver(it)}>
+                  Registrar devolución
+                </button>
+              )}
             </article>
           ))}
         </div>

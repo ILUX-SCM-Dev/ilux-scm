@@ -1,0 +1,58 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+
+// El menú muestra solo lo que el perfil puede hacer (#19). El contexto se reemplaza por uno de prueba.
+let permisos = []
+vi.mock('../contexto.jsx', () => ({
+  useApp: () => ({
+    user: { nombre: 'Prueba', perfil: 'X', perfil_nombre: 'Perfil de prueba', permisos },
+    puede: (a) => permisos.includes(a),
+    salir: () => {},
+    online: true,
+    cola: [],
+    toast: null,
+  }),
+}))
+
+const { default: Layout } = await import('./Layout.jsx')
+
+function menu(lista) {
+  permisos = lista
+  render(
+    <MemoryRouter>
+      <Layout />
+    </MemoryRouter>,
+  )
+  const nav = screen.queryByRole('navigation', { name: 'Principal' })
+  return nav ? Array.from(nav.querySelectorAll('a'), (a) => a.textContent) : []
+}
+
+describe('menú por perfil', () => {
+  it('almacén: remisiones, historial, herramientas y panel', () => {
+    expect(menu(['remision.preparar', 'remision.ver_todas', 'reportes.ver', 'herramientas.devolver'])).toEqual([
+      'Nueva remisión',
+      'Historial',
+      'Herramientas',
+      'Panel',
+    ])
+  })
+
+  it('líder: además, gestión; sin nueva remisión', () => {
+    expect(menu(['remision.ver_todas', 'reportes.ver', 'catalogo.gestionar', 'proyectos.gestionar'])).toEqual([
+      'Historial',
+      'Herramientas',
+      'Panel',
+      'Gestión',
+    ])
+  })
+
+  it('operativo: nada del prototipo todavía', () => {
+    expect(menu(['solicitud.crear', 'remision.recibir'])).toEqual([])
+  })
+
+  it('muestra el nombre del perfil', () => {
+    menu([])
+    expect(screen.getByText('Perfil de prueba')).toBeInTheDocument()
+  })
+})
