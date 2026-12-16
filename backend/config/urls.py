@@ -39,6 +39,7 @@ urlpatterns = [
     path("api/", include("configuracion.urls")),
     path("api/", include("catalogo.urls")),
     path("api/", include("proyectos.urls")),
+    path("api/", include("solicitudes.urls")),
     path("api/", include("remisiones.urls")),
     re_path(r"^(?!api/|admin/|static/)(?P<ruta>.*)$", spa),
 ]
