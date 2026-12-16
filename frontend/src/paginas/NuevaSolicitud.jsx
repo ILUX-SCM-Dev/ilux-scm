@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from '../contexto.jsx'
+import Elementos from '../solicitudes/Elementos.jsx'
 import InfoGeneral from '../solicitudes/InfoGeneral.jsx'
 import { guardarEnCurso, leerEnCurso, solicitudVacia } from '../solicitudes/formulario.js'
 
@@ -15,7 +16,8 @@ export default function NuevaSolicitud() {
     let vivo = true
     leerEnCurso(user.id).then((guardado) => {
       if (!vivo) return
-      setForm(guardado || solicitudVacia())
+      // Lo guardado por una versión anterior de la pantalla puede no traer las secciones nuevas
+      setForm(guardado ? { ...solicitudVacia(), ...guardado } : solicitudVacia())
       cargada.current = true
     })
     return () => {
@@ -41,10 +43,11 @@ export default function NuevaSolicitud() {
       <InfoGeneral
         form={form}
         cambiar={cambiar}
-        proyectos={maestros.proyectos}
+        proyectos={maestros.proyectos || []}
         solicitante={user.nombre || user.username}
         online={online}
       />
+      <Elementos form={form} cambiar={cambiar} catalogo={maestros.catalogo || []} />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 // Estado del formulario de solicitud (#28) y cómo se convierte en lo que espera la API (#27).
-// Guardar en el servidor y enviar a la líder llegan con #31; los elementos con #29 y lo operativo con #30.
+// Guardar en el servidor y enviar a la líder llegan con #31; lo operativo con #30.
 // Mientras se llena, el formulario se guarda en este celular (IndexedDB) para no perder nada sin señal (D11).
 // Al cerrar sesión se borra con el resto de la copia local (D25).
 import { guardarDato, leerDato } from '../sinconexion/almacen.js'
@@ -26,7 +26,15 @@ export function solicitudVacia(ahora = new Date()) {
     tipo_cotizacion: false,
     actividades: [''],
     observaciones: '',
+    // { material, codigo, nombre, unidad, admite_decimales, cantidad } (#29). Código, nombre y unidad se copian
+    // al agregar para mostrarlos aunque el catálogo cambie; al servidor solo va material y cantidad
+    elementos: [],
   }
+}
+
+// Opciones del buscador de elementos (#29, D17): se busca por nombre o por código, sin tildes ni mayúsculas
+export function opcionesMaterial(catalogo = []) {
+  return catalogo.map((m) => ({ valor: m.id, etiqueta: m.nombre, detalle: `${m.codigo} · ${m.unidad}` }))
 }
 
 // Opciones de la lista de proyectos (D21): solo los activos de la copia local, con número y cliente para buscar
@@ -56,6 +64,12 @@ export function aPayload(f) {
     // Se enumeran solas por su orden; las vacías no se mandan
     actividades: f.actividades.map((a) => a.trim()).filter(Boolean),
     observaciones: f.observaciones, // tal cual: conserva saltos de línea y espacios
+    // Cantidad como texto con punto decimal, como la espera la API ("12.5")
+    elementos: (f.elementos || []).map((e) => ({
+      material: e.material,
+      cantidad: String(e.cantidad),
+      observacion: '',
+    })),
   }
 }
 

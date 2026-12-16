@@ -2111,3 +2111,26 @@ fieldset.grupo-solicitud {
   padding: 0;
   margin: 0;
 }
+
+/* Elementos de la solicitud (#29): buscador, unidad y cantidad en un renglón en pantallas anchas */
+.grid-elemento {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  align-items: start;
+}
+@media (max-width: 640px) {
+  .grid-elemento {
+    grid-template-columns: 1fr 1fr;
+  }
+  .grid-elemento > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+.fila-activa td {
+  background: var(--ambar-tinte);
+}
+.pill-bad {
+  background: var(--mal-fondo);
+  color: var(--mal);
+}
