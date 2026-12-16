@@ -1,5 +1,5 @@
 // Estado del formulario de solicitud (#28) y cómo se convierte en lo que espera la API (#27).
-// Guardar en el servidor y enviar a la líder llegan con #31; lo operativo con #30.
+// Guardar en el servidor y enviar a la líder llegan con #31.
 // Mientras se llena, el formulario se guarda en este celular (IndexedDB) para no perder nada sin señal (D11).
 // Al cerrar sesión se borra con el resto de la copia local (D25).
 import { guardarDato, leerDato } from '../sinconexion/almacen.js'
@@ -10,6 +10,12 @@ export const TIPOS_SOLICITUD = [
   ['tipo_herramientas', 'Herramientas'],
   ['tipo_equipo_seguridad', 'Equipo de seguridad'],
   ['tipo_cotizacion', 'Cotización'],
+]
+
+// Mismos códigos que Solicitud.Horario en el backend
+export const HORARIOS = [
+  ['DIURNO', 'Diurno'],
+  ['NOCTURNO', 'Nocturno'],
 ]
 
 export function solicitudVacia(ahora = new Date()) {
@@ -29,6 +35,14 @@ export function solicitudVacia(ahora = new Date()) {
     // { material, codigo, nombre, unidad, admite_decimales, cantidad } (#29). Código, nombre y unidad se copian
     // al agregar para mostrarlos aunque el catálogo cambie; al servidor solo va material y cantidad
     elementos: [],
+    // Información operativa (#30). null = sin responder todavía
+    tecnicos: null,
+    auxiliares: null,
+    horas: null,
+    dias: null,
+    horario: '',
+    vehiculo_empresa: null,
+    viaticos: null,
   }
 }
 
@@ -70,6 +84,14 @@ export function aPayload(f) {
       cantidad: String(e.cantidad),
       observacion: '',
     })),
+    tecnicos: f.tecnicos ?? null,
+    auxiliares: f.auxiliares ?? null,
+    horas: f.horas == null ? null : String(f.horas), // "1.5": la API lo espera con punto
+    dias: f.dias ?? null,
+    horario: f.horario || '',
+    // En la base son Sí/No; sin responder se guarda como No
+    vehiculo_empresa: f.vehiculo_empresa === true,
+    viaticos: f.viaticos === true,
   }
 }
 
