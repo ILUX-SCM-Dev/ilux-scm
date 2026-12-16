@@ -47,7 +47,7 @@ Necesitas **Python 3.12**, **Node 22** y **Docker** (Docker Desktop abierto en W
 El script hace todo esto:
 - Crea el entorno virtual e instala las dependencias.
 - Levanta PostgreSQL y Valkey con Docker Compose.
-- Compila el front si falta.
+- Compila el front si cambió desde la última vez (`frontend/scripts/compilar-si-cambio.mjs`). Después de un `git pull`, volver a correr el script basta para ver los cambios del front.
 - Migra la base y carga datos de demostración.
 - Abre la app en **http://localhost:8000** con un usuario de demo por perfil (#19), todos con la clave `Ilux2026*`: `admin`, `almacen`, `lider`, `director` y `operativo`. Cámbialas con `python manage.py changepassword <usuario>`.
 

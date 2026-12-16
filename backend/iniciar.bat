@@ -15,12 +15,12 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-REM El front compilado ya no va en git (#61): se compila si falta (necesita Node 22)
-if not exist ..\frontend\dist\index.html (
-  pushd ..\frontend
-  call npm ci
-  call npm run build
-  popd
+REM El front compilado no va en git (#61): se vuelve a compilar si cambio desde la ultima vez (necesita Node 22)
+node ..\frontend\scripts\compilar-si-cambio.mjs
+if errorlevel 1 (
+  echo No se pudo compilar el front.
+  pause
+  exit /b 1
 )
 python manage.py migrate
 python manage.py cargar_demo

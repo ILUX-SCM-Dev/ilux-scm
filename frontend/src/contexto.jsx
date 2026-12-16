@@ -348,12 +348,15 @@ export function AppProvider({ children }) {
     else if (!m.tipo.endsWith('.cambio')) cargarNotificaciones() // un aviso dirigido a esta persona
   }
   const yaConectado = useRef(false)
+  const [enVivo, setEnVivo] = useState(false) // el canal de avisos está abierto (se ve en la cabecera)
   useEffect(() => {
     if (!user || !online || typeof WebSocket === 'undefined') return
     yaConectado.current = false
-    return conectarAvisos({
+    const cerrar = conectarAvisos({
       alAviso: (m) => alAvisoRef.current(m),
+      alCaer: () => setEnVivo(false),
       alConectar: () => {
+        setEnVivo(true)
         // Al (re)conectar se recupera lo que pudo perderse mientras el canal estuvo caído
         cargarNotificaciones()
         if (yaConectado.current) {
@@ -371,6 +374,10 @@ export function AppProvider({ children }) {
       // Sesión cerrada en el servidor o usuario desactivado: /auth/yo/ responde 401 y la app sale
       alFin: () => api.get('/auth/yo/').catch(() => {}),
     })
+    return () => {
+      cerrar()
+      setEnVivo(false)
+    }
   }, [user?.id, online, cargarNotificaciones, cargarMaestros]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sin señal la sesión vale hasta la hora que dio el servidor al iniciar (#25); después hay que entrar con señal
@@ -401,6 +408,7 @@ export function AppProvider({ children }) {
     ejecutarAccion,
     descartarCola,
     notificaciones,
+    enVivo,
     cargarNotificaciones,
     marcarLeidas,
     toast,

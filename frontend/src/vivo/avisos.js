@@ -19,6 +19,7 @@ export function urlAvisos(loc = window.location) {
 export function conectarAvisos({
   alAviso,
   alConectar,
+  alCaer,
   alFin,
   antesDeReconectar = async () => true,
   url = urlAvisos(),
@@ -51,6 +52,7 @@ export function conectarAvisos({
     }
     ws.onclose = (e) => {
       clearInterval(ping)
+      alCaer?.()
       if (cerrado) return
       if (CIERRES_FINALES.includes(e.code)) {
         cerrado = true

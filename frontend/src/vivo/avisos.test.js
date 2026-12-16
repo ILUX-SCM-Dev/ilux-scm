@@ -76,6 +76,14 @@ describe('canal en vivo (#66)', () => {
     expect(alConectar).toHaveBeenCalledTimes(2)
   })
 
+  it('avisa cuando el canal se cae (para mostrarlo en la cabecera)', () => {
+    const alCaer = vi.fn()
+    conectarAvisos({ alCaer, url: 'ws://x', Socket: SocketFalso, azar: () => 0 })
+    SocketFalso.todos[0].abrir()
+    SocketFalso.todos[0].caer()
+    expect(alCaer).toHaveBeenCalledTimes(1)
+  })
+
   it('sin sesión o sesión cerrada por el servidor: no reintenta', () => {
     const alFin = vi.fn()
     conectarAvisos({ alFin, url: 'ws://x', Socket: SocketFalso })
