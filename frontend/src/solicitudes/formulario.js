@@ -1,0 +1,78 @@
+// Estado del formulario de solicitud (#28) y cómo se convierte en lo que espera la API (#27).
+// Guardar en el servidor y enviar a la líder llegan con #31; los elementos con #29 y lo operativo con #30.
+// Mientras se llena, el formulario se guarda en este celular (IndexedDB) para no perder nada sin señal (D11).
+// Al cerrar sesión se borra con el resto de la copia local (D25).
+import { guardarDato, leerDato } from '../sinconexion/almacen.js'
+import { uuid } from '../util.js'
+
+export const TIPOS_SOLICITUD = [
+  ['tipo_material', 'Material'],
+  ['tipo_herramientas', 'Herramientas'],
+  ['tipo_equipo_seguridad', 'Equipo de seguridad'],
+  ['tipo_cotizacion', 'Cotización'],
+]
+
+export function solicitudVacia(ahora = new Date()) {
+  return {
+    id: uuid(), // el mismo UUID irá al servidor: reenviar no duplica (D11)
+    creada: ahora.toISOString(),
+    proyecto: null,
+    fecha_requerida: null,
+    numero_servicio: null,
+    numero_cotizacion_interna: null,
+    tipo_material: false,
+    tipo_herramientas: false,
+    tipo_equipo_seguridad: false,
+    tipo_cotizacion: false,
+    actividades: [''],
+    observaciones: '',
+  }
+}
+
+// Opciones de la lista de proyectos (D21): solo los activos de la copia local, con número y cliente para buscar
+export function opcionesProyecto(proyectos = []) {
+  return proyectos.map((p) => ({
+    valor: p.id,
+    etiqueta: p.nombre,
+    detalle: [p.codigo, p.cliente_nombre].filter(Boolean).join(' · '),
+  }))
+}
+
+// Cliente que se llena solo al elegir el proyecto (P9)
+export function clienteDe(proyectoId, proyectos = []) {
+  return proyectos.find((p) => p.id === proyectoId)?.cliente_nombre || ''
+}
+
+// Cuerpo para POST/PATCH /api/solicitudes/ (sin version: la pone quien guarda, #31)
+export function aPayload(f) {
+  return {
+    id: f.id,
+    proyecto: f.proyecto,
+    fecha_requerida: f.fecha_requerida,
+    numero_servicio: f.numero_servicio,
+    // En la base es texto (puede traer ceros o letras en el futuro); en pantalla se escribe como entero
+    numero_cotizacion_interna: f.numero_cotizacion_interna == null ? '' : String(f.numero_cotizacion_interna),
+    ...Object.fromEntries(TIPOS_SOLICITUD.map(([k]) => [k, Boolean(f[k])])),
+    // Se enumeran solas por su orden; las vacías no se mandan
+    actividades: f.actividades.map((a) => a.trim()).filter(Boolean),
+    observaciones: f.observaciones, // tal cual: conserva saltos de línea y espacios
+  }
+}
+
+const clave = (usuarioId) => `solicitud_en_curso_${usuarioId}`
+
+export async function leerEnCurso(usuarioId) {
+  try {
+    return await leerDato(clave(usuarioId))
+  } catch {
+    return null
+  }
+}
+
+export async function guardarEnCurso(usuarioId, form) {
+  try {
+    await guardarDato(clave(usuarioId), form)
+  } catch {
+    /* sin IndexedDB: el formulario vive solo en la pantalla */
+  }
+}

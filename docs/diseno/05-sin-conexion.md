@@ -19,6 +19,7 @@
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
 | `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
+| `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
 

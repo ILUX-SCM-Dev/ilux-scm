@@ -43,7 +43,10 @@ export default function Combo({
   const hayBusqueda = Boolean(buscar)
 
   const suficiente = texto.trim().length >= minLetras
-  const fuente = hayBusqueda && remotas && !sinSenal ? remotas : opciones.filter((o) => coincide(o.etiqueta, texto))
+  const fuente =
+    hayBusqueda && remotas && !sinSenal
+      ? remotas
+      : opciones.filter((o) => coincide(`${o.etiqueta} ${o.detalle || ''}`, texto)) // también por el detalle (número, cliente)
   const resultados = suficiente ? fuente.slice(0, maxResultados) : []
   const mostrar = abierta && suficiente
 
