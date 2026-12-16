@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp } from '../contexto.jsx'
 import Elementos from '../solicitudes/Elementos.jsx'
 import InfoGeneral from '../solicitudes/InfoGeneral.jsx'
+import InfoOperativa from '../solicitudes/InfoOperativa.jsx'
 import { guardarEnCurso, leerEnCurso, solicitudVacia } from '../solicitudes/formulario.js'
 
-// Nueva solicitud (§6). Esta pantalla crece por secciones: información general (#28), elementos (#29),
-// información operativa (#30) y guardar o enviar (#31). Funciona sin señal con la copia local de proyectos.
+// Nueva solicitud (§6): información general (#28), elementos (#29), información operativa (#30).
+// Guardar o enviar llega con #31. Funciona sin señal con la copia local de proyectos.
 export default function NuevaSolicitud() {
   const { user, maestros, online } = useApp()
   const [form, setForm] = useState(null)
@@ -48,6 +49,7 @@ export default function NuevaSolicitud() {
         online={online}
       />
       <Elementos form={form} cambiar={cambiar} catalogo={maestros.catalogo || []} />
+      <InfoOperativa form={form} cambiar={cambiar} />
     </div>
   )
 }
