@@ -1,0 +1,178 @@
+import { useState } from 'react'
+import { CampoDecimal, CampoEntero, ListaBusqueda } from '../componentes/campos/index.js'
+import Icono from '../componentes/Icono.jsx'
+import { formatearDecimal } from '../formato.js'
+import { etiquetaUnidad, TIPOS } from '../util.js'
+import { opcionesMaterial } from './formulario.js'
+
+// §6.2 Elementos solicitados (#29, D17). Busca en la copia local del catálogo (sirve sin señal) y arma la lista
+// Código · Elemento · Unidad · Cantidad. Decimales solo en las unidades que los admiten (las define la empresa, #63).
+export default function Elementos({ form, cambiar, catalogo }) {
+  const [elegido, setElegido] = useState(null) // material del catálogo
+  const [cantidad, setCantidad] = useState(null)
+  const [editando, setEditando] = useState(null) // índice de la fila que se está editando
+  const [error, setError] = useState('')
+
+  const porId = new Map(catalogo.map((m) => [m.id, m]))
+  const opciones = opcionesMaterial(catalogo)
+  const material = elegido && porId.get(elegido)
+
+  function limpiar() {
+    setElegido(null)
+    setCantidad(null)
+    setEditando(null)
+    setError('')
+  }
+
+  function agregar() {
+    if (!material) return setError('Elige un elemento de la lista.')
+    if (!cantidad || cantidad <= 0) return setError('Escribe una cantidad mayor que cero.')
+    if (!material.admite_decimales && !Number.isInteger(cantidad))
+      return setError(`La unidad ${etiquetaUnidad(material.unidad)} no admite decimales.`)
+    const repetido = form.elementos.findIndex((e, i) => e.material === material.id && i !== editando)
+    if (repetido >= 0) return setError(`${material.codigo} ya está en la lista (fila ${repetido + 1}): edítala.`)
+    const fila = {
+      material: material.id,
+      codigo: material.codigo,
+      nombre: material.nombre,
+      unidad: material.unidad,
+      admite_decimales: material.admite_decimales,
+      cantidad,
+    }
+    const lista = [...form.elementos]
+    if (editando === null) lista.push(fila)
+    else lista[editando] = fila
+    cambiar({ elementos: lista })
+    limpiar()
+  }
+
+  function editar(i) {
+    const e = form.elementos[i]
+    setEditando(i)
+    setElegido(e.material)
+    setCantidad(e.cantidad)
+    setError('')
+  }
+
+  function eliminar(i) {
+    cambiar({ elementos: form.elementos.filter((_, j) => j !== i) })
+    if (editando !== null) limpiar()
+  }
+
+  const CampoCantidad = material && !material.admite_decimales ? CampoEntero : CampoDecimal
+
+  return (
+    <section className="card stack" aria-labelledby="sec-elementos">
+      <h2 id="sec-elementos">Elementos solicitados</h2>
+      {!catalogo.length && (
+        <p className="msg-error">
+          <Icono n="alerta" size={18} />
+          No hay catálogo en este celular. Ábrelo una vez con señal para descargarlo.
+        </p>
+      )}
+      <div className="grid-elemento">
+        <ListaBusqueda
+          etiqueta={editando === null ? 'Buscar elemento' : `Editar fila ${editando + 1}`}
+          opciones={opciones}
+          valor={elegido}
+          etiquetaActual={editando !== null ? form.elementos[editando]?.nombre : undefined}
+          onCambio={(v) => {
+            setElegido(v)
+            setError('')
+          }}
+          placeholder="Nombre o código…"
+          ayuda="¿No existe? La líder de servicios o el administrador lo crea en Gestión › Catálogo."
+        />
+        <div className="campo">
+          <span className="campo-etiqueta">Unidad</span>
+          <p className="dato-fijo" data-testid="unidad">
+            {material ? etiquetaUnidad(material.unidad) : '—'}
+          </p>
+        </div>
+        <CampoCantidad
+          key={`${elegido}-${editando}`}
+          etiqueta="Cantidad"
+          valor={cantidad}
+          onCambio={setCantidad}
+          min={material && !material.admite_decimales ? 1 : undefined}
+          ayuda={material ? (material.admite_decimales ? 'Admite decimales (con coma).' : 'Solo enteros.') : undefined}
+        />
+      </div>
+      {error && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {error}
+        </p>
+      )}
+      <div className="fila-izq">
+        <button type="button" className="btn btn-pri" onClick={agregar} disabled={!material}>
+          <Icono n="mas" size={18} /> {editando === null ? 'Agregar' : 'Guardar cambio'}
+        </button>
+        {editando !== null && (
+          <button type="button" className="btn btn-sec" onClick={limpiar}>
+            Cancelar
+          </button>
+        )}
+      </div>
+
+      {form.elementos.length > 0 ? (
+        <div className="tabla-scroll" role="region" aria-label="Elementos de la solicitud" tabIndex={0}>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Elemento</th>
+                <th>Unidad</th>
+                <th className="num">Cantidad</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {form.elementos.map((e, i) => {
+                // Se archivó en el catálogo desde que se agregó: el servidor no la dejará enviar así
+                const archivado = catalogo.length > 0 && !porId.has(e.material)
+                const tipo = porId.get(e.material)?.tipo
+                return (
+                  <tr key={`${e.material}-${i}`} className={editando === i ? 'fila-activa' : undefined}>
+                    <td>{i + 1}</td>
+                    <td>{e.codigo}</td>
+                    <td>
+                      {e.nombre}
+                      {tipo && tipo !== 'MATERIAL' && <span className="pill pill-gray"> {TIPOS[tipo]}</span>}
+                      {archivado && <span className="pill pill-bad"> Ya no está en el catálogo</span>}
+                    </td>
+                    <td>{etiquetaUnidad(e.unidad)}</td>
+                    <td className="num">{formatearDecimal(e.cantidad)}</td>
+                    <td>
+                      <div className="fila-izq">
+                        <button
+                          type="button"
+                          className="btn btn-sec"
+                          aria-label={`Editar ${e.codigo}`}
+                          onClick={() => editar(i)}
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sec txt-bad"
+                          aria-label={`Eliminar ${e.codigo}`}
+                          onClick={() => eliminar(i)}
+                        >
+                          Eliminar
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">Todavía no hay elementos. Para enviar la solicitud hace falta al menos uno.</p>
+      )}
+    </section>
+  )
+}
