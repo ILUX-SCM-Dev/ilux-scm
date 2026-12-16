@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from cuentas.permisos import Puede, PuedeEscribir
 
-from . import servicios
+from . import consecutivos, servicios
 from .models import Empresa, Unidad
 
 
@@ -129,3 +129,18 @@ class UnidadView(APIView):
         s.is_valid(raise_exception=True)
         u = servicios.guardar_unidad(request.user, s.validated_data, unidad=u, request=request)
         return Response(UnidadSerializer(u).data)
+
+
+class ConsecutivosView(APIView):
+    """GET: próximos números (administrador). POST {tipo, siguiente}: fija el próximo, solo hacia adelante (D7, D9)."""
+
+    permission_classes = [Puede("consecutivos.fijar")]
+
+    def get(self, request):
+        return Response(consecutivos.estado())
+
+    def post(self, request):
+        datos = consecutivos.fijar_siguiente(
+            request.user, request.data.get("tipo"), request.data.get("siguiente"), request
+        )
+        return Response(datos)

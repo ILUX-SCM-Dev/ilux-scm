@@ -14,10 +14,11 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from catalogo.models import Grupo, Material
+from configuracion.models import Consecutivo
 from cuentas.permisos import ADMIN, ALMACEN
 from cuentas.pruebas import usuario
 
-from .models import Consecutivo, Empleado, ItemRemision, Proyecto, Remision
+from .models import Empleado, ItemRemision, Proyecto, Remision
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -65,7 +66,7 @@ class ReglasDeNegocioTests(Base):
     def test_numero_se_asigna_al_firmar_y_es_consecutivo(self):
         r1, r2 = self.firmada(), self.firmada()
         self.assertEqual((r1.numero, r2.numero), (1, 2))
-        self.assertEqual(r1.numero_formato, "000001")
+        self.assertEqual(r1.numero_formato, "0001")  # dígitos de la configuración (#22), 4 por defecto
         self.assertIsNone(self.nueva().numero)
 
     def test_no_se_firma_vacia_ni_sin_nombre(self):
@@ -75,7 +76,8 @@ class ReglasDeNegocioTests(Base):
         ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=1)
         with self.assertRaises(ValidationError):
             r.firmar(ContentFile(b"x", name="f.png"), "", "")
-        self.assertEqual(Consecutivo.objects.count(), 0)
+        # Ningún número gastado: la firma fallida no consume la serie (#22)
+        self.assertFalse(Consecutivo.objects.filter(ultimo__gt=0).exists())
 
     def test_firmada_es_inmutable(self):
         r = self.firmada()
@@ -284,7 +286,7 @@ class ApiRemisionesTests(Base):
         anon = APIClient()
         r = anon.get(f"/api/verificar/{d['id']}/")
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.json()["numero_formato"], "000001")
+        self.assertEqual(r.json()["numero_formato"], "0001")
         self.assertNotIn("cedula", r.content.decode())
         self.assertEqual(anon.get(f"/api/verificar/{b['id']}/").status_code, 404)  # borrador no se verifica
         self.assertEqual(anon.get(f"/api/verificar/{uuid.uuid4()}/").status_code, 404)

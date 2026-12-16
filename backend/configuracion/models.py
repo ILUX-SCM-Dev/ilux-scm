@@ -41,12 +41,15 @@ class Empresa(models.Model):
     formato_remision_codigo = models.CharField(max_length=30, blank=True)
     formato_remision_version = models.CharField(max_length=10, blank=True)
     formato_remision_vigencia = models.DateField(null=True, blank=True)
-    # Consecutivos (D9): el número inicial y el siguiente número viven en #22
+    # Consecutivos (D9, #22): los números viven en la tabla Consecutivo
     prefijo_solicitud = models.CharField(
         max_length=10, default="SOL", validators=[RegexValidator(r"^[A-Z0-9]{1,10}$", "Solo mayúsculas y números.")]
     )
     digitos_remision = models.PositiveSmallIntegerField(
         default=4, validators=[MinValueValidator(3), MaxValueValidator(8)]
+    )
+    solicitud_reinicia_anual = models.BooleanField(
+        default=True, help_text="El número de solicitud vuelve a 0001 cada año (SOL-2027-0001)."
     )
     # Opciones del flujo (D20)
     aprobacion_cliente_con_cotizacion = models.BooleanField(
@@ -122,3 +125,22 @@ def unidades():
             for u in Unidad.objects.all()
         }
     return _memo["unidades"]
+
+
+class Consecutivo(models.Model):
+    """Último número usado de cada serie (#22). Se bloquea la fila al tomar un número: nunca hay duplicados aunque
+    varias personas generen al mismo tiempo, y un número usado no se reutiliza (D7)."""
+
+    class Tipo(models.TextChoices):
+        SOLICITUD = "SOLICITUD", "Solicitud"
+        REMISION = "REMISION", "Remisión"
+
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    anio = models.PositiveSmallIntegerField(default=0, help_text="0 = serie sin año (remisiones)")
+    ultimo = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tipo", "anio"], name="consecutivo_unico_por_tipo_y_anio")]
+
+    def __str__(self):
+        return f"{self.get_tipo_display()} {self.anio or ''} · último {self.ultimo}".replace("  ", " ")

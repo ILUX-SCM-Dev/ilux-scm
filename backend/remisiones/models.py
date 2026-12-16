@@ -7,6 +7,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from catalogo.models import Material
+from configuracion.consecutivos import formato_remision, siguiente_remision
 
 
 class Empleado(models.Model):
@@ -32,22 +33,6 @@ class Proyecto(models.Model):
 
     def __str__(self):
         return self.nombre
-
-
-class Consecutivo(models.Model):
-    """Una sola fila que lleva el último número de remisión (se bloquea al usarla)."""
-
-    ultimo = models.PositiveIntegerField(default=0)
-
-    def __str__(self):
-        return f"Último número: {self.ultimo}"
-
-    @classmethod
-    def siguiente(cls):
-        fila, _ = cls.objects.select_for_update().get_or_create(pk=1)
-        fila.ultimo += 1
-        fila.save(update_fields=["ultimo"])
-        return fila.ultimo
 
 
 class Remision(models.Model):
@@ -98,7 +83,7 @@ class Remision(models.Model):
 
     @property
     def numero_formato(self):
-        return f"{self.numero:06d}" if self.numero else None
+        return formato_remision(self.numero)
 
     @transaction.atomic
     def firmar(self, archivo_firma, nombre, cedula, ip=None):
@@ -109,7 +94,7 @@ class Remision(models.Model):
         if not (nombre or "").strip() or not (cedula or "").strip():
             raise ValidationError("La firma requiere nombre y cédula de quien recibe.")
         Firma.objects.create(remision=self, imagen=archivo_firma, nombre=nombre.strip(), cedula=cedula.strip(), ip=ip)
-        self.numero = Consecutivo.siguiente()
+        self.numero = siguiente_remision()  # #22: serie de la configuración, con bloqueo de fila
         self.estado = self.Estado.FIRMADA
         self.firmada_en = timezone.now()
         self.save()
