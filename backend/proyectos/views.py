@@ -24,7 +24,7 @@ class _Base(
         servicios.guardar(self.request.user, serializer, self.request)
 
     def perform_update(self, serializer):
-        servicios.guardar(self.request.user, serializer, self.request)
+        servicios.guardar(self.request.user, serializer, self.request, version=self.request.data.get("version"))
 
     def filtrar_archivado(self, qs):
         p = self.request.query_params

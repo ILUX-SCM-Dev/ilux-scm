@@ -87,7 +87,7 @@ class ProyectosTests(APITestCase):
         c = self.como(self.lider)
         self.assertEqual(c.delete(f"/api/proyectos/{p.id}/").status_code, 405)
         self.assertEqual(c.delete(f"/api/clientes/{self.cli.id}/").status_code, 405)
-        r = c.patch(f"/api/proyectos/{p.id}/", {"archivado": True}, format="json")
+        r = c.patch(f"/api/proyectos/{p.id}/", {"archivado": True, "version": 1}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertNotIn(p.id, [x["id"] for x in c.get("/api/proyectos/").json()])
         self.assertIn(p.id, [x["id"] for x in c.get("/api/proyectos/?archivado=1").json()])
@@ -98,16 +98,18 @@ class ProyectosTests(APITestCase):
     def test_cliente_con_proyectos_activos_no_se_archiva(self):
         p = proyecto("Activo", cliente="Cliente Uno")
         c = self.como(self.lider)
-        r = c.patch(f"/api/clientes/{self.cli.id}/", {"archivado": True}, format="json")
+        r = c.patch(f"/api/clientes/{self.cli.id}/", {"archivado": True, "version": 1}, format="json")
         self.assertEqual(r.status_code, 400)
         self.cli.refresh_from_db()
         self.assertFalse(self.cli.archivado)
         Proyecto.objects.filter(pk=p.pk).update(archivado=True)
-        self.assertEqual(c.patch(f"/api/clientes/{self.cli.id}/", {"archivado": True}, format="json").status_code, 200)
+        r = c.patch(f"/api/clientes/{self.cli.id}/", {"archivado": True, "version": 1}, format="json")
+        self.assertEqual(r.status_code, 200)
         # Con el cliente archivado no se crean ni se reactivan proyectos suyos
         r = c.post("/api/proyectos/", {"nombre": "Nuevo", "cliente": self.cli.id}, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(c.patch(f"/api/proyectos/{p.id}/", {"archivado": False}, format="json").status_code, 400)
+        r = c.patch(f"/api/proyectos/{p.id}/", {"archivado": False, "version": 1}, format="json")
+        self.assertEqual(r.status_code, 400)
         p.refresh_from_db()
         self.assertTrue(p.archivado)
 
@@ -129,7 +131,7 @@ class ProyectosTests(APITestCase):
             r = c.post("/api/proyectos/", {"nombre": "Obra", "cliente": self.cli.id}, format="json")
             pub.assert_called_once_with("proyectos.cambio", "*", todos=True)
             pub.reset_mock()
-            c.patch(f"/api/proyectos/{r.json()['id']}/", {"nombre": "Obra"}, format="json")
+            c.patch(f"/api/proyectos/{r.json()['id']}/", {"nombre": "Obra", "version": 1}, format="json")
             pub.assert_not_called()
 
     def test_paquete_sin_conexion_lleva_los_activos_con_su_cliente(self):

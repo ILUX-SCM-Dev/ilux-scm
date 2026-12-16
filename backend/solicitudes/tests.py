@@ -70,12 +70,17 @@ class SolicitudesTests(APITestCase):
 
     def enviada(self, **kw):
         s = self.borrador(**kw)
-        r = self.como(self.op).post(f"/api/solicitudes/{s['id']}/enviar/", {}, format="json")
+        r = self.como(self.op).post(f"/api/solicitudes/{s['id']}/enviar/", {"version": s["version"]}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()
 
+    def v(self, s):
+        return Solicitud.objects.get(pk=s["id"]).version
+
     def post(self, u, s, accion, datos=None):
-        return self.como(u).post(f"/api/solicitudes/{s['id']}/{accion}/", datos or {}, format="json")
+        # Toda acción manda la versión que tenía la pantalla (AUD-07)
+        datos = {"version": self.v(s), **(datos or {})}
+        return self.como(u).post(f"/api/solicitudes/{s['id']}/{accion}/", datos, format="json")
 
     # ------------------------------------------------------------ crear y editar
 
@@ -148,7 +153,7 @@ class SolicitudesTests(APITestCase):
     def test_nunca_se_cambia_el_estado_ni_el_numero_por_patch(self):
         s = self.borrador()
         r = self.como(self.op).patch(
-            f"/api/solicitudes/{s['id']}/", {"estado": E.AUTORIZADA, "numero": "SOL-1"}, format="json"
+            f"/api/solicitudes/{s['id']}/", {"version": 1, "estado": E.AUTORIZADA, "numero": "SOL-1"}, format="json"
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual((r.json()["estado"], r.json()["numero"]), (E.EN_ELABORACION, None))
@@ -185,8 +190,9 @@ class SolicitudesTests(APITestCase):
         self.assertRegex(s["numero"], r"^SOL-\d{4}-0001$")
         self.assertEqual(s["estado"], E.EN_REVISION)
         self.assertEqual([e["codigo"] for e in s["original"]["elementos"]], ["100", "200"])
-        pub.assert_called_once()
-        self.assertEqual(pub.call_args.kwargs["perfiles"], [LIDER, DIRECTOR])
+        enviada = [c for c in pub.call_args_list if c.args[0] == "solicitud.enviada"]
+        self.assertEqual(len(enviada), 1)
+        self.assertEqual(enviada[0].kwargs["perfiles"], [LIDER, DIRECTOR])
         # El cliente quedó copiado: cambiar el cliente del proyecto no la toca
         sol = Solicitud.objects.get(pk=s["id"])
         otro = proyecto("x", cliente="Cliente Dos").cliente
@@ -217,7 +223,7 @@ class SolicitudesTests(APITestCase):
         self.assertEqual(r.json()["devoluciones"][0]["comentario"], "Falta la cantidad del tablero")
         self.assertEqual(self.post(self.dir, s, "devolver", {"comentario": "x"}).status_code, 403)
         c = self.como(self.op)
-        c.patch(f"/api/solicitudes/{s['id']}/", {"observaciones": "corregida"}, format="json")
+        c.patch(f"/api/solicitudes/{s['id']}/", {"version": self.v(s), "observaciones": "corregida"}, format="json")
         r = self.post(self.op, s, "enviar")
         self.assertEqual((r.json()["estado"], r.json()["numero"]), (E.EN_REVISION, s["numero"]))
 
@@ -226,7 +232,7 @@ class SolicitudesTests(APITestCase):
         c = self.como(self.lider)
         r = c.patch(
             f"/api/solicitudes/{s['id']}/",
-            {"elementos": [{"material": self.cable.id, "cantidad": "10"}]},
+            {"version": self.v(s), "elementos": [{"material": self.cable.id, "cantidad": "10"}]},
             format="json",
         )
         self.assertEqual(r.status_code, 200, r.content)
@@ -235,9 +241,11 @@ class SolicitudesTests(APITestCase):
         reg = Registro.objects.filter(accion=Registro.Accion.MODIFICAR, objeto_id=s["id"]).get()
         self.assertEqual(reg.cambios["elementos"][1], ["100 × 10"])
         # El proyecto no lo cambia la líder; el solicitante tampoco puede editar mientras está en revisión
-        r = c.patch(f"/api/solicitudes/{s['id']}/", {"proyecto": self.proy.id}, format="json")
+        r = c.patch(f"/api/solicitudes/{s['id']}/", {"version": self.v(s), "proyecto": self.proy.id}, format="json")
         self.assertEqual(r.status_code, 400)
-        r = self.como(self.op).patch(f"/api/solicitudes/{s['id']}/", {"observaciones": "x"}, format="json")
+        r = self.como(self.op).patch(
+            f"/api/solicitudes/{s['id']}/", {"version": self.v(s), "observaciones": "x"}, format="json"
+        )
         self.assertEqual(r.status_code, 403)
 
     def test_aprobar_sin_firma_queda_para_el_director_y_el_firma(self):
@@ -335,8 +343,9 @@ class SolicitudesTests(APITestCase):
         s = self.enviada()
         clave = str(uuid.uuid4())
         c = self.como(self.op)
-        r1 = c.post(f"/api/solicitudes/{s['id']}/enviar/", {}, format="json", HTTP_IDEMPOTENCY_KEY=clave)
-        r2 = c.post(f"/api/solicitudes/{s['id']}/enviar/", {}, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        datos = {"version": s["version"]}
+        r1 = c.post(f"/api/solicitudes/{s['id']}/enviar/", datos, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        r2 = c.post(f"/api/solicitudes/{s['id']}/enviar/", datos, format="json", HTTP_IDEMPOTENCY_KEY=clave)
         self.assertEqual((r1.status_code, r2.status_code), (409, 409))
         self.assertEqual(r2["Idempotent-Replayed"], "true")
 
@@ -344,7 +353,7 @@ class SolicitudesTests(APITestCase):
         s = self.borrador()
         self.como(self.op).post(
             f"/api/solicitudes/{s['id']}/enviar/",
-            {},
+            {"version": s["version"]},
             format="json",
             HTTP_X_FECHA_DISPOSITIVO="2027-01-10T08:30:00-05:00",
         )

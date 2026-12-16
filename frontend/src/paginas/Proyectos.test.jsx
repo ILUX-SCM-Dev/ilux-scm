@@ -12,7 +12,15 @@ const clientes = [
   { id: 2, nombre: 'Cliente Dos', nit: '', archivado: false, proyectos_activos: 0 },
 ]
 const proyectos = [
-  { id: 7, nombre: 'Obra norte', codigo: 'P-1', cliente: 1, cliente_nombre: 'Cliente Uno', archivado: false },
+  {
+    id: 7,
+    nombre: 'Obra norte',
+    codigo: 'P-1',
+    cliente: 1,
+    cliente_nombre: 'Cliente Uno',
+    archivado: false,
+    version: 3,
+  },
 ]
 const api = {
   get: vi.fn((ruta) => Promise.resolve(ruta.startsWith('/clientes/') ? clientes : proyectos)),
@@ -46,7 +54,7 @@ describe('Proyectos y clientes', () => {
     await screen.findByText('Obra norte')
     const botones = screen.getAllByRole('button', { name: 'Archivar' })
     await userEvent.click(botones[0])
-    expect(api.patch).toHaveBeenCalledWith('/proyectos/7/', { archivado: true })
+    expect(api.patch).toHaveBeenCalledWith('/proyectos/7/', { archivado: true, version: 3 })
     expect(screen.queryByRole('button', { name: /Borrar|Eliminar/ })).toBeNull()
     expect(botones[1]).toBeDisabled() // Cliente Uno tiene un proyecto activo
     expect(botones[2]).toBeEnabled()

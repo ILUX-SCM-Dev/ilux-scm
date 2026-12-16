@@ -4,7 +4,7 @@ from django.http import FileResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -24,7 +24,7 @@ from .serializers import (
 )
 
 E = Solicitud.Estado
-PARA_ALMACEN = [E.AUTORIZADA, E.EN_PROCESO_DESPACHO, E.REMISIONADA]
+PARA_ALMACEN = servicios.PARA_ALMACEN
 
 
 def fecha_dispositivo(request):
@@ -105,7 +105,9 @@ class SolicitudViewSet(
         s = EntradaSolicitudSerializer(data=request.data, partial=True)
         s.is_valid(raise_exception=True)
         datos = dict(s.validated_data)
-        version = datos.pop("version", None)
+        if "version" not in datos:  # AUD-07: sin la versión de la pantalla no se edita
+            raise ValidationError({"version": ["Falta la versión de la solicitud que estabas viendo."]})
+        version = datos.pop("version")
         datos.pop("id", None)
         sol = servicios.editar(request.user, sol, datos, version, request, fecha_dispositivo(request))
         return self._responder(sol)
@@ -124,7 +126,7 @@ class SolicitudViewSet(
             request,
             pk,
             MotivoSerializer,
-            lambda sol, d: servicios.enviar(request.user, sol, d.get("version"), request, fecha_dispositivo(request)),
+            lambda sol, d: servicios.enviar(request.user, sol, d["version"], request, fecha_dispositivo(request)),
         )
 
     @action(detail=True, methods=["post"])
@@ -135,7 +137,7 @@ class SolicitudViewSet(
             request,
             pk,
             ComentarioSerializer,
-            lambda sol, d: servicios.devolver(request.user, sol, d["comentario"], d.get("version"), request),
+            lambda sol, d: servicios.devolver(request.user, sol, d["comentario"], d["version"], request),
         )
 
     @action(detail=True, methods=["post"], url_path="aprobar-revision")
@@ -146,7 +148,7 @@ class SolicitudViewSet(
             request,
             pk,
             FirmaSerializer,
-            lambda sol, d: servicios.aprobar_revision(request.user, sol, d["firma"], d.get("version"), request),
+            lambda sol, d: servicios.aprobar_revision(request.user, sol, d["firma"], d["version"], request),
         )
 
     @action(detail=True, methods=["post"], url_path="aprobacion-cliente")
@@ -157,7 +159,7 @@ class SolicitudViewSet(
             request,
             pk,
             NotaSerializer,
-            lambda sol, d: servicios.marcar_aprobacion_cliente(request.user, sol, d["nota"], d.get("version"), request),
+            lambda sol, d: servicios.marcar_aprobacion_cliente(request.user, sol, d["nota"], d["version"], request),
         )
 
     @action(detail=True, methods=["post"])
@@ -168,7 +170,7 @@ class SolicitudViewSet(
             request,
             pk,
             FirmaSerializer,
-            lambda sol, d: servicios.firmar(request.user, sol, d["firma"], d.get("version"), request),
+            lambda sol, d: servicios.firmar(request.user, sol, d["firma"], d["version"], request),
         )
 
     @action(detail=True, methods=["post"])
@@ -180,7 +182,7 @@ class SolicitudViewSet(
             pk,
             MotivoSerializer,
             lambda sol, d: servicios.cancelar(
-                request.user, sol, d["motivo"], d.get("version"), request, fecha_dispositivo(request)
+                request.user, sol, d["motivo"], d["version"], request, fecha_dispositivo(request)
             ),
         )
 

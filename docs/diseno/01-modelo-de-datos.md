@@ -119,6 +119,7 @@ erDiagram
         string nombre UK
         string nit "opcional"
         bool archivado
+        int version
     }
     Proyecto {
         int id PK
@@ -128,11 +129,13 @@ erDiagram
         bool archivado
         int creado_por FK
         datetime creado_en
+        int version
     }
 ```
 
 - Los crean la líder y el administrador (D21, P9); los demás eligen de una lista con búsqueda. Un proyecto con historial se archiva. ✎
-- Único por (`cliente`, `nombre`). El cliente se llena solo al elegir el proyecto.
+- Único por (`cliente`, `nombre`) sin importar mayúsculas; el número del proyecto y el nombre del cliente también. El cliente se llena solo al elegir el proyecto.
+- Crear o reactivar un proyecto bloquea la fila de su cliente: archivar el cliente al mismo tiempo no deja un cliente archivado con proyectos activos.
 - Un cliente con proyectos activos no se archiva; con el cliente archivado no se crean ni reactivan proyectos suyos.
 - Los proyectos del prototipo (`remisiones.Proyecto`) pasaron a esta app con el mismo id y el cliente "Sin cliente asignado", que la líder corrige en el panel (#65).
 
@@ -195,6 +198,7 @@ erDiagram
         string tipo "LIDER o DIRECTOR"
         int usuario FK
         file imagen "PNG; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
+        string sha256 "huella de la imagen, también en la bitácora"
         datetime fecha
     }
     AprobacionCliente {

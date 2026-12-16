@@ -62,6 +62,10 @@ export default function Proyectos() {
       return true
     } catch (err) {
       avisar(err.message, 'error')
+      if (err.codigo === 'version') {
+        setEditando(null) // alguien más lo cambió: se recarga lo último
+        await refrescar()
+      }
       return false
     }
   }
@@ -87,16 +91,17 @@ export default function Proyectos() {
   async function guardarEdicion(e) {
     e.preventDefault()
     const { tipo, id, ...d } = editando
+    // Se manda la versión que se estaba viendo: si otra persona lo cambió, el servidor responde 409 (AUD-07)
     const datos =
       tipo === 'proyecto'
-        ? { nombre: d.nombre, codigo: d.codigo, cliente: d.cliente }
-        : { nombre: d.nombre, nit: d.nit }
+        ? { nombre: d.nombre, codigo: d.codigo, cliente: d.cliente, version: d.version }
+        : { nombre: d.nombre, nit: d.nit, version: d.version }
     if (await ejecutar(api.patch(`/${tipo}s/${id}/`, datos), 'Cambios guardados.')) setEditando(null)
   }
 
   const archivar = (tipo, x) =>
     ejecutar(
-      api.patch(`/${tipo}s/${x.id}/`, { archivado: !x.archivado }),
+      api.patch(`/${tipo}s/${x.id}/`, { archivado: !x.archivado, version: x.version }),
       x.archivado ? 'Reactivado.' : 'Archivado: ya no sale en las listas, pero su historial se conserva.',
     )
 
