@@ -146,12 +146,11 @@ erDiagram
     Solicitud ||--o| AprobacionCliente : "con Cotización"
     Solicitud ||--o{ Devolucion : "devuelta con comentario"
     Proyecto ||--o{ Solicitud : ""
-    Elemento ||--o{ ElementoSolicitud : ""
-    Firma ||--o| Autorizacion : ""
+    Material ||--o{ ElementoSolicitud : ""
     Solicitud {
         uuid id PK "creado en el celular"
         string numero UK "SOL-2027-0001, null en borrador"
-        int proyecto FK
+        int proyecto FK "puede faltar en borrador"
         int cliente FK "copia al enviar"
         int solicitante FK
         date fecha_requerida
@@ -171,6 +170,7 @@ erDiagram
         bool viaticos
         string estado
         text motivo_cancelacion
+        json original "lo pedido al primer envío (§7.2)"
         datetime creada_en
         datetime enviada_en
         int version
@@ -178,7 +178,7 @@ erDiagram
     ElementoSolicitud {
         int id PK
         uuid solicitud FK
-        int elemento FK
+        int material FK
         decimal cantidad
         string observacion
         int orden
@@ -194,7 +194,7 @@ erDiagram
         uuid solicitud FK
         string tipo "LIDER o DIRECTOR"
         int usuario FK
-        uuid firma FK
+        file imagen "PNG; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
         datetime fecha
     }
     AprobacionCliente {
@@ -217,6 +217,7 @@ erDiagram
 - Al enviar se copia el cliente del proyecto: si después el proyecto cambia de cliente, la solicitud no cambia.
 - Cantidades: `decimal(12,2)`; si la unidad no admite decimales, la capa de servicios exige entero (regla que ya existe en el prototipo).
 - La líder puede modificar elementos durante la revisión (§6.6): cada cambio va a la bitácora con valor anterior y nuevo. ✎
+- Implementado en #27 (`solicitudes/servicios.py`). Un borrador se guarda incompleto; al enviar se exige proyecto activo, fecha requerida y al menos un elemento con material activo.
 - `Devolucion` aquí es "devuelta para corrección", no devolución de herramientas (§9, fuera de V1).
 
 ## Remisiones (`remisiones`)
