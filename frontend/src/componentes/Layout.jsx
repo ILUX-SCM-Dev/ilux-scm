@@ -39,10 +39,10 @@ export default function Layout() {
         <nav className="nav" aria-label="Principal">
           <div className="nav-interno">
             {puede('solicitud.crear') && (
-              <NavLink to="/solicitudes/nueva">
-                <Icono n="mas" />
+              <NavLink to="/solicitudes">
+                <Icono n="lista" />
                 <span>
-                  Nueva<span className="solo-escritorio"> solicitud</span>
+                  <span className="solo-escritorio">Mis </span>solicitudes
                 </span>
               </NavLink>
             )}

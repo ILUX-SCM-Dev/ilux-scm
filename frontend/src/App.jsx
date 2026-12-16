@@ -12,6 +12,7 @@ import Verificar from './paginas/Verificar.jsx'
 import Componentes from './paginas/Componentes.jsx'
 import Inicio from './paginas/Inicio.jsx'
 import NuevaSolicitud from './paginas/NuevaSolicitud.jsx'
+import MisSolicitudes from './paginas/MisSolicitudes.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -38,7 +39,12 @@ export default function App() {
           {/* Cada perfil solo tiene las rutas que puede usar (#19); el resto lleva a su inicio */}
           <Route path="/" element={puede('remision.preparar') ? <NuevaRemision /> : <Inicio />} />
           {/* Sin RequiereConexion: se llena sin señal con la copia local (D11) */}
-          {puede('solicitud.crear') && <Route path="/solicitudes/nueva" element={<NuevaSolicitud />} />}
+          {puede('solicitud.crear') && (
+            <>
+              <Route path="/solicitudes" element={<MisSolicitudes />} />
+              <Route path="/solicitudes/nueva" element={<NuevaSolicitud />} />
+            </>
+          )}
           {puede('remision.ver_todas') && (
             <>
               <Route path="/remisiones" element={<Historial />} />

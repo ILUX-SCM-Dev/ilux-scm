@@ -19,6 +19,7 @@
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
 | `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
+| `mis_solicitudes_<usuario>` | La última lista de "Mis solicitudes" descargada (#31) | Cada vez que se abre con señal |
 | `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
@@ -81,3 +82,10 @@ Reglas:
 - Reenviar la misma acción dos veces (simular corte en medio de la respuesta): una sola recepción en la base.
 - Dos navegadores reciben la misma remisión sin señal y sincronizan: uno 201, otro 409 con el nombre del primero.
 - Cerrar sesión borra IndexedDB.
+
+## Solicitudes sin señal (#31)
+
+- Guardar borrador y enviar usan la misma cola. Si hay señal y nada pendiente de esa cuenta, la acción se hace ya; si falla la red, o ya hay algo pendiente, va a la cola detrás de lo anterior.
+- Cada acción lleva la `version` que tendrá la solicitud al llegar: crear la deja en 1 y cada edición o envío aceptado sube exactamente 1 (AUD-07). Así "crear → editar → enviar" hecho sin señal llega en orden y sin choques.
+- Mientras está en la cola la solicitud es "Provisional"; el número SOL lo da el servidor al recibir el envío.
+- Abrir un borrador ya guardado en el servidor necesita señal la primera vez; desde ahí se sigue editando en el celular.

@@ -6,7 +6,7 @@ import { useApp } from '../contexto.jsx'
 export default function Inicio() {
   const { user, puede } = useApp()
   const accesos = [
-    ['solicitud.crear', '/solicitudes/nueva', 'Nueva solicitud'],
+    ['solicitud.crear', '/solicitudes', 'Mis solicitudes'],
     ['remision.ver_todas', '/remisiones', 'Historial de remisiones'],
     ['reportes.ver', '/panel', 'Panel'],
     ['catalogo.gestionar', '/gestion', 'Gestión de catálogo y proyectos'],

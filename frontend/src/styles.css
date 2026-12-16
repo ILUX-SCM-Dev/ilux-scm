@@ -2134,3 +2134,18 @@ fieldset.grupo-solicitud {
   background: var(--mal-fondo);
   color: var(--mal);
 }
+.fila-entre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+/* Guardar / enviar la solicitud (#31): siempre a la vista al final del formulario en el celular */
+.barra-acciones {
+  position: sticky;
+  bottom: 0;
+  padding: 0.75rem 0;
+  background: var(--fondo);
+  z-index: 2;
+}

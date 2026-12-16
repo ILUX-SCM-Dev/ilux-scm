@@ -43,7 +43,62 @@ export function solicitudVacia(ahora = new Date()) {
     horario: '',
     vehiculo_empresa: null,
     viaticos: null,
+    // Lo que sabe el celular del servidor (#31). version null = todavía no existe allá (ni en la cola)
+    version: null,
+    numero: null,
+    estado: 'EN_ELABORACION',
+    devoluciones: [],
+    sinGuardar: false, // hay cambios que no se han mandado (ni puesto en la cola)
   }
+}
+
+// Una solicitud que viene de la API (borrador o devuelta) -> estado del formulario
+export function desdeApi(s, catalogo = []) {
+  const porId = new Map(catalogo.map((m) => [m.id, m]))
+  const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v))
+  return {
+    ...solicitudVacia(),
+    id: s.id,
+    creada: s.creada_en,
+    proyecto: s.proyecto,
+    fecha_requerida: s.fecha_requerida,
+    numero_servicio: num(s.numero_servicio),
+    numero_cotizacion_interna: /^\d+$/.test(s.numero_cotizacion_interna || '')
+      ? Number(s.numero_cotizacion_interna)
+      : null,
+    ...Object.fromEntries(TIPOS_SOLICITUD.map(([k]) => [k, Boolean(s[k])])),
+    actividades: s.actividades?.length ? [...s.actividades] : [''],
+    observaciones: s.observaciones || '',
+    elementos: (s.elementos || []).map((e) => ({
+      material: e.material,
+      codigo: e.codigo,
+      nombre: e.nombre,
+      unidad: e.unidad,
+      admite_decimales: porId.get(e.material)?.admite_decimales ?? true,
+      cantidad: Number(e.cantidad),
+    })),
+    tecnicos: num(s.tecnicos),
+    auxiliares: num(s.auxiliares),
+    horas: num(s.horas),
+    dias: num(s.dias),
+    horario: s.horario || '',
+    vehiculo_empresa: s.vehiculo_empresa,
+    viaticos: s.viaticos,
+    version: s.version,
+    numero: s.numero,
+    estado: s.estado,
+    devoluciones: s.devoluciones || [],
+    sinGuardar: false,
+  }
+}
+
+// Lo que falta para poder enviar (el servidor lo vuelve a revisar, AUD-05). Un borrador puede guardarse así
+export function faltantes(f) {
+  const r = []
+  if (!f.proyecto) r.push('el proyecto')
+  if (!f.fecha_requerida) r.push('la fecha requerida')
+  if (!f.elementos?.length) r.push('al menos un elemento')
+  return r
 }
 
 // Opciones del buscador de elementos (#29, D17): se busca por nombre o por código, sin tildes ni mayúsculas
@@ -102,6 +157,14 @@ export async function leerEnCurso(usuarioId) {
     return await leerDato(clave(usuarioId))
   } catch {
     return null
+  }
+}
+
+export async function borrarEnCurso(usuarioId) {
+  try {
+    await guardarDato(clave(usuarioId), null)
+  } catch {
+    /* nada que borrar */
   }
 }
 
