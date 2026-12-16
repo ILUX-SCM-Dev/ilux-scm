@@ -12,10 +12,10 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
   ```json
   {"detail": "Texto legible para mostrar", "errores": {"campo": ["mensaje"]}, "codigo": "ya_recibida"}
   ```
-  `codigo` es nuevo y opcional: un texto fijo para que la pantalla reaccione sin leer el mensaje.
+  `codigo` es un texto fijo para que la pantalla reaccione sin leer el mensaje. Todo error lo trae (AUD-01): `validacion` (400), `not_authenticated` (401), `permission_denied` (403), `not_found` (404), `version`, `estado`, `en_proceso`, `clave_ajena` (409), `clave_reutilizada` (422), `throttled` (429) y los propios de cada regla (`ya_recibida`, `cambiar_clave`…).
 - **Códigos:** 400 datos inválidos o regla de negocio · 401 sin sesión · 403 sin permiso · 404 no existe o no la puede ver (no se distingue, para no revelar números ajenos) · 409 conflicto (versión vieja, ya recibida, estado cambió) · 429 límite de peticiones.
 - **Concurrencia:** los recursos editables devuelven `version`. Todo `PATCH` y toda acción mandan la `version` que la pantalla tenía; si no coincide, 409 `codigo: "version"` y la pantalla recarga el detalle y avisa "alguien más cambió esto".
-- **Sin duplicados:** lo que se crea en el celular lleva su UUID en el cuerpo (`id`) y la cabecera `Idempotency-Key` con el UUID de la acción de la cola. Reenviar la misma acción devuelve la misma respuesta (ver [05](05-sin-conexion.md)).
+- **Sin duplicados:** lo que se crea en el celular lleva su UUID en el cuerpo (`id`) y la cabecera `Idempotency-Key` con el UUID de la acción de la cola. Reenviar la misma acción devuelve la misma respuesta (ver [05](05-sin-conexion.md)). La clave queda atada al usuario y a una huella SHA-256 de método, ruta y contenido: con otra operación responde 422 `clave_reutilizada` sin ejecutar nada (AUD-06). Si dos copias llegan a la vez, una gana y la otra recibe 409 `en_proceso`, que la cola reintenta.
 
 ## Rutas
 

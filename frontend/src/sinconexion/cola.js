@@ -2,9 +2,11 @@
 // se corta en medio de la respuesta y se reenvía, el servidor no la repite.
 //
 // Reglas (docs/diseno/05-sin-conexion.md):
-// 1. Se envía en orden y de a una. Si falla la red o el servidor (5xx, 429), se para y se reintenta después con
-//    esperas crecientes; las siguientes esperan su turno.
-// 2. Si el servidor la rechaza (400, 403, 404, 409), queda "rechazada" con el motivo y NO bloquea las demás.
+// 1. Se envía en orden y de a una. Si el fallo es pasajero (sin red, 5xx, 401, 408, 429, o 409 `en_proceso`: otra
+//    copia de la misma acción se está guardando), se para y se reintenta después con esperas crecientes y el MISMO
+//    UUID; las siguientes esperan su turno.
+// 2. Si el servidor la rechaza por una regla (400, 403, 404, 409 `estado`/`version`, 422), queda "rechazada" con el
+//    motivo y NO bloquea las demás. Un 409 se decide por su `codigo`, no por el número (AUD-01).
 // 3. Solo se envían las acciones del usuario con sesión.
 import { uuid } from '../util.js'
 
@@ -40,7 +42,14 @@ export function accionRemision(payload, usuarioId, creada) {
   })
 }
 
-const esRechazo = (e) => e.status >= 400 && e.status < 500 && ![401, 408, 429].includes(e.status)
+// Fallos que se arreglan solos esperando. Todo lo demás es un rechazo definitivo de esa acción.
+const CODIGOS_TEMPORALES = ['en_proceso', 'cambiar_clave'] // cambiar_clave: se envía después de crear su clave
+export function esTemporal(e) {
+  const s = e?.status
+  if (!s) return true // sin red o error que no es de la API
+  if (s >= 500 || [401, 408, 429].includes(s)) return true
+  return CODIGOS_TEMPORALES.includes(e.codigo)
+}
 
 /**
  * Envía lo pendiente. `enviar(accion)` hace la petición (lanza ApiError); `guardar` y `quitar` tocan IndexedDB.
@@ -57,8 +66,8 @@ export async function procesar(acciones, { usuarioId, enviar, guardar, quitar, a
       await quitar(a.id)
       enviadas += 1
     } catch (e) {
-      if (esRechazo(e)) {
-        await guardar({ ...a, estado: 'rechazada', error: e.message })
+      if (!esTemporal(e)) {
+        await guardar({ ...a, estado: 'rechazada', error: e.message, codigo: e.codigo || '' })
         rechazadas += 1
         continue
       }

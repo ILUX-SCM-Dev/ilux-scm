@@ -3,6 +3,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -27,4 +28,10 @@ def manejador(exc, context):
     if resp is not None and "detail" not in (resp.data if isinstance(resp.data, dict) else {}):
         # Unifica: siempre {"detail": "texto legible", "errores": {...}}
         resp.data = {"detail": _texto(resp.data), "errores": resp.data}
+    if resp is not None and isinstance(resp.data, dict) and "codigo" not in resp.data:
+        # Código estable para que el cliente decida sin leer el texto (AUD-01): en_proceso, version, estado...
+        if isinstance(exc, ValidationError):
+            resp.data["codigo"] = "validacion"
+        elif isinstance(exc, APIException) and isinstance(exc.get_codes(), str):
+            resp.data["codigo"] = exc.get_codes()
     return resp

@@ -90,3 +90,92 @@ class PaqueteTests(ConRemisiones):
         r = c.post("/api/auth/login/", {"username": "op", "password": "x"}, format="json").json()
         self.assertIn("sesion_vence", r["user"])
         self.assertIn("sesion_vence", c.get("/api/auth/yo/").json())
+
+
+class HuellaTests(ConRemisiones):
+    """AUD-06: la misma Idempotency-Key solo repite la MISMA operación (usuario, método, ruta y contenido)."""
+
+    def setUp(self):
+        super().setUp()
+        self.op2 = usuario("opx", OPERATIVO)
+        self.c2 = APIClient()
+        self.c2.force_authenticate(self.op2)
+
+    def crear(self, clave, **extra):
+        from proyectos.pruebas import proyecto
+
+        datos = {"id": str(uuid.uuid4()), "proyecto": proyecto("Obra H", cliente="Cli H").id, **extra}
+        return datos, self.c2.post("/api/solicitudes/", datos, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+
+    def test_misma_clave_y_mismo_contenido_repite(self):
+        clave = str(uuid.uuid4())
+        datos, r1 = self.crear(clave)
+        r2 = self.c2.post("/api/solicitudes/", datos, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        self.assertEqual((r1.status_code, r2.status_code, r2["Idempotent-Replayed"]), (201, 201, "true"))
+
+    def test_misma_clave_en_otra_ruta_no_devuelve_la_respuesta_vieja(self):
+        from solicitudes.models import Solicitud
+
+        clave = str(uuid.uuid4())
+        datos, _ = self.crear(clave)
+        r = self.c2.post(f"/api/solicitudes/{datos['id']}/enviar/", {}, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "clave_reutilizada"))
+        self.assertFalse(r.has_header("Idempotent-Replayed"))
+        self.assertEqual(Solicitud.objects.get(pk=datos["id"]).estado, "EN_ELABORACION")
+
+    def test_misma_clave_con_otro_contenido_u_otro_metodo(self):
+        clave = str(uuid.uuid4())
+        datos, _ = self.crear(clave)
+        r = self.c2.post(
+            "/api/solicitudes/", {**datos, "observaciones": "otra"}, format="json", HTTP_IDEMPOTENCY_KEY=clave
+        )
+        self.assertEqual((r.status_code, r.json()["codigo"]), (422, "clave_reutilizada"))
+        r = self.c2.patch(f"/api/solicitudes/{datos['id']}/", {"version": 1}, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        self.assertEqual(r.status_code, 422)
+
+    def test_el_orden_de_las_llaves_no_cambia_la_huella(self):
+        from rest_framework.parsers import JSONParser
+        from rest_framework.request import Request
+        from rest_framework.test import APIRequestFactory
+
+        from .idempotencia import huella_de
+
+        f = APIRequestFactory()
+        a = Request(f.post("/x/", {"a": 1, "b": [1, 2]}, format="json"), parsers=[JSONParser()])
+        b = Request(f.post("/x/", {"b": [1, 2], "a": 1}, format="json"), parsers=[JSONParser()])
+        c = Request(f.post("/x/", {"b": [2, 1], "a": 1}, format="json"), parsers=[JSONParser()])
+        self.assertEqual(huella_de(a), huella_de(b))
+        self.assertNotEqual(huella_de(a), huella_de(c))
+
+    def test_registros_viejos_sin_huella_comparan_metodo_y_ruta(self):
+        clave = uuid.uuid4()
+        AccionSincronizada.objects.create(
+            clave=clave, usuario=self.op2, metodo="POST", ruta="/api/solicitudes/", estado_http=201, respuesta={"x": 1}
+        )
+        r = self.c2.post("/api/solicitudes/", {"z": 1}, format="json", HTTP_IDEMPOTENCY_KEY=str(clave))
+        self.assertEqual((r.status_code, r.json()), (201, {"x": 1}))
+        r = self.c2.post("/api/solicitudes/otra/", {}, format="json", HTTP_IDEMPOTENCY_KEY=str(clave))
+        self.assertIn(r.status_code, (404, 405, 422))
+
+    def test_clave_de_otro_usuario_da_codigo_estable(self):
+        clave = str(uuid.uuid4())
+        datos, _ = self.crear(clave)
+        r = self.c.post("/api/solicitudes/", datos, format="json", HTTP_IDEMPOTENCY_KEY=clave)
+        # self.c es almacén (no crea solicitudes), pero la clave ajena se corta antes
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "clave_ajena"))
+
+
+class CodigoDeErrorTests(ConRemisiones):
+    """AUD-01: el JSON de error lleva un `codigo` estable que la cola usa para decidir si reintenta."""
+
+    def test_errores_llevan_codigo(self):
+        r = APIClient().get("/api/solicitudes/")
+        self.assertEqual(r.json()["codigo"], "not_authenticated")
+        r = self.c.post("/api/remisiones/guardar/", {"id": "x"}, format="json")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (400, "validacion"))
+        from remisiones.api_errors import manejador
+
+        from .idempotencia import EnProceso
+
+        resp = manejador(EnProceso(), {})
+        self.assertEqual((resp.status_code, resp.data["codigo"]), (409, "en_proceso"))

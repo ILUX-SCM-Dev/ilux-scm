@@ -10,9 +10,15 @@ misma acción llegan a la vez, la segunda choca con la clave, se deshace entera 
 recibe la respuesta guardada).
 
 Sin la cabecera Idempotency-Key la vista funciona igual que siempre (por ejemplo, desde otra pantalla con señal).
+
+La clave solo repite la MISMA operación (AUD-06): se guarda una huella SHA-256 de método, ruta y contenido. Si llega
+la misma clave con otra operación, se responde 422 `clave_reutilizada` y no se ejecuta nada: nunca se devuelve la
+respuesta de otra operación como si esta hubiera funcionado.
 """
 
 import functools
+import hashlib
+import json
 import uuid
 
 from django.db import IntegrityError, transaction
@@ -26,9 +32,41 @@ CABECERA = "HTTP_IDEMPOTENCY_KEY"
 
 
 class EnProceso(APIException):
+    """Conflicto TEMPORAL: otra copia de la misma acción está guardándose. La cola la reintenta (AUD-01)."""
+
     status_code = status.HTTP_409_CONFLICT
     default_detail = "Esta acción ya se está procesando. Se reintentará."
     default_code = "en_proceso"
+
+
+def _normal(v):
+    """Contenido de la petición en una forma estable (sin depender del orden de las llaves)."""
+    if hasattr(v, "lists"):  # QueryDict de un formulario
+        return {k: [_normal(x) for x in vs] for k, vs in v.lists()}
+    if isinstance(v, dict):
+        return {str(k): _normal(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_normal(x) for x in v]
+    if hasattr(v, "read") and hasattr(v, "size"):  # archivo subido: nombre y tamaño, no su contenido
+        return f"archivo:{getattr(v, 'name', '')}:{v.size}"
+    return v
+
+
+def huella_de(request):
+    """SHA-256 de método, ruta y contenido. No guarda el contenido (puede traer firmas)."""
+    try:
+        cuerpo = _normal(request.data)
+    except Exception:  # noqa: BLE001  cuerpo ilegible: lo rechazará la vista
+        cuerpo = None
+    texto = json.dumps(cuerpo, sort_keys=True, default=str, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(f"{request.method}\n{request.path}\n{texto}".encode()).hexdigest()
+
+
+def _misma_operacion(previa, request, huella):
+    if previa.huella:
+        return previa.huella == huella
+    # Registro anterior a la huella (#25): al menos método y ruta deben coincidir
+    return previa.metodo == request.method and previa.ruta == request.path[:200]
 
 
 def _clave(request):
@@ -49,11 +87,22 @@ def idempotente(vista):
             return vista(self, request, *args, **kwargs)
         if clave is False:
             return Response({"detail": "Idempotency-Key debe ser un UUID."}, status=status.HTTP_400_BAD_REQUEST)
+        huella = huella_de(request)
         previa = AccionSincronizada.objects.filter(clave=clave).first()
         if previa is not None:
             if previa.usuario_id != request.user.pk:
                 # Una clave de otra persona no se revela ni se reutiliza
-                return Response({"detail": "Idempotency-Key ya usada."}, status=status.HTTP_409_CONFLICT)
+                return Response(
+                    {"detail": "Idempotency-Key ya usada.", "codigo": "clave_ajena"}, status=status.HTTP_409_CONFLICT
+                )
+            if not _misma_operacion(previa, request, huella):
+                return Response(
+                    {
+                        "detail": "Esta Idempotency-Key ya se usó para otra operación. No se hizo nada.",
+                        "codigo": "clave_reutilizada",
+                    },
+                    status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                )
             r = Response(previa.respuesta, status=previa.estado_http)
             r["Idempotent-Replayed"] = "true"
             return r
@@ -75,6 +124,7 @@ def idempotente(vista):
                         usuario=request.user,
                         metodo=request.method,
                         ruta=request.path[:200],
+                        huella=huella,
                         estado_http=respuesta.status_code,
                         respuesta=getattr(respuesta, "data", None),
                     )

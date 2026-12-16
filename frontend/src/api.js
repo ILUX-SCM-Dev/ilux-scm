@@ -2,9 +2,12 @@
 // Lo que cambia datos lleva el token CSRF (cookie csrftoken -> cabecera X-CSRFToken). Un 401 cierra la sesión.
 
 export class ApiError extends Error {
-  constructor(msg, status = 0) {
+  // `codigo`: el código estable que manda el servidor (en_proceso, version, estado, validacion...). AUD-01
+  constructor(msg, status = 0, codigo = '', errores = null) {
     super(msg)
     this.status = status
+    this.codigo = codigo
+    this.errores = errores
     this.sinConexion = status === 0
   }
 }
@@ -49,7 +52,13 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
     await prepararCsrf()
     return request(path, { method, json, form, auth, reintento: false, extra })
   }
-  if (!res.ok) throw new ApiError(data?.detail || `Error del servidor (${res.status}).`, res.status)
+  if (!res.ok)
+    throw new ApiError(
+      data?.detail || `Error del servidor (${res.status}).`,
+      res.status,
+      data?.codigo || '',
+      data?.errores || null,
+    )
   return data
 }
 
