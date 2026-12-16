@@ -14,3 +14,6 @@ frontend/dist/
 # Cobertura de pruebas (#64)
 .coverage
 htmlcov/
+
+# Volcados de Redis/Valkey locales (se colaron en #100)
+*.rdb
