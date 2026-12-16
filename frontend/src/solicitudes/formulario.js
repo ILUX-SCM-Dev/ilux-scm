@@ -160,12 +160,9 @@ export async function leerEnCurso(usuarioId) {
   }
 }
 
+// Lanza si IndexedDB falla: quien la llama decide qué hacer (AUD-11)
 export async function borrarEnCurso(usuarioId) {
-  try {
-    await guardarDato(clave(usuarioId), null)
-  } catch {
-    /* nada que borrar */
-  }
+  await guardarDato(clave(usuarioId), null)
 }
 
 export async function guardarEnCurso(usuarioId, form) {

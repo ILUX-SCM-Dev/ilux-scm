@@ -134,3 +134,51 @@ describe('Nueva solicitud: guardar y enviar (#31)', () => {
     expect(screen.getByRole('button', { name: 'Reenviar a revisión' })).toBeInTheDocument()
   })
 })
+
+describe('limpieza después de enviar (AUD-11)', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.online = true
+  })
+
+  it('envío hecho y falla la limpieza del celular: informa el envío, no reenvía y la copia no vuelve como nueva', async () => {
+    await guardarEnCurso(5, { ...completa(), version: 2, sinGuardar: false })
+    app.ejecutarAccion.mockResolvedValue({ datos: { version: 3, numero: 'SOL-2030-0009', estado: 'EN_REVISION' } })
+    const formulario = await import('../solicitudes/formulario.js')
+    const espia = vi.spyOn(formulario, 'borrarEnCurso').mockRejectedValueOnce(new Error('IndexedDB cerrada'))
+    const { unmount } = montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar a revisión' }))
+    expect(await screen.findByText('LISTA')).toBeInTheDocument()
+    expect(app.ejecutarAccion).toHaveBeenCalledTimes(1)
+    expect(app.avisar).toHaveBeenCalledWith(expect.stringMatching(/SOL-2030-0009 enviada.*No se pudo limpiar/))
+    espia.mockRestore()
+    expect((await leerEnCurso(5)).enviada).toBe(true)
+    unmount()
+    montar() // al volver al formulario no aparece la enviada como una solicitud nueva
+    expect(await screen.findByRole('heading', { name: 'Nueva solicitud' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Observaciones')).toHaveValue('')
+  })
+
+  it('doble clic en Enviar: una sola acción', async () => {
+    await guardarEnCurso(5, { ...completa(), version: 2, sinGuardar: false })
+    let soltar
+    app.ejecutarAccion.mockImplementation(() => new Promise((r) => (soltar = r)))
+    montar()
+    const boton = await screen.findByRole('button', { name: 'Enviar a revisión' })
+    await userEvent.dblClick(boton)
+    expect(app.ejecutarAccion).toHaveBeenCalledTimes(1)
+    soltar({ encolada: true })
+    expect(await screen.findByText('LISTA')).toBeInTheDocument()
+  })
+
+  it('si no se pudo guardar en la cola, no dice que se envió', async () => {
+    await guardarEnCurso(5, { ...completa(), version: 2, sinGuardar: false })
+    app.ejecutarAccion.mockRejectedValue(new Error('No se pudo guardar en este celular (QuotaExceededError).'))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Enviar a revisión' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar en este celular')
+    expect(app.avisar).not.toHaveBeenCalled()
+    expect((await leerEnCurso(5)).version).toBe(2)
+  })
+})

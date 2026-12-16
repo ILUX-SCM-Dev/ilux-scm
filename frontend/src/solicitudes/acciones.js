@@ -7,6 +7,7 @@ import { nuevaAccion } from '../sinconexion/cola.js'
 import { aPayload } from './formulario.js'
 
 const corto = (f) => f.numero || `Provisional ${f.id.slice(0, 6)}`
+export const entidadSolicitud = (id) => `solicitud:${id}`
 
 // Guardar el borrador: crearlo si el servidor no lo conoce, o editarlo con la versión que tenía la pantalla
 export function accionGuardar(form, usuarioId) {
@@ -15,6 +16,7 @@ export function accionGuardar(form, usuarioId) {
     return {
       accion: nuevaAccion({
         tipo: 'solicitud.crear',
+        entidad: entidadSolicitud(form.id),
         ruta: '/solicitudes/',
         datos,
         resumen: `Solicitud ${corto(form)} · guardar borrador`,
@@ -27,6 +29,7 @@ export function accionGuardar(form, usuarioId) {
   return {
     accion: nuevaAccion({
       tipo: 'solicitud.editar',
+      entidad: entidadSolicitud(form.id),
       ruta: `/solicitudes/${id}/`,
       metodo: 'PATCH',
       datos: { ...resto, version: form.version },
@@ -41,6 +44,7 @@ export function accionEnviar(form, usuarioId) {
   return {
     accion: nuevaAccion({
       tipo: 'solicitud.enviar',
+      entidad: entidadSolicitud(form.id),
       ruta: `/solicitudes/${form.id}/enviar/`,
       datos: { version: form.version },
       resumen: `Solicitud ${corto(form)} · enviar a revisión`,

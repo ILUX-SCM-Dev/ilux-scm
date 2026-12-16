@@ -270,3 +270,94 @@ describe('avisos en vivo en la app (#66)', () => {
     expect(Ws.ultimo).toBeNull()
   })
 })
+
+describe('cadenas detenidas y recuperación (AUD-08, AUD-11)', () => {
+  const caida = (u, id, n, extra = {}) => ({
+    id: `c${n}`,
+    entidad: `solicitud:${id}`,
+    tipo: 'solicitud.crear',
+    ruta: '/solicitudes/',
+    metodo: 'POST',
+    datos: {
+      id,
+      proyecto: 7,
+      fecha_requerida: '2030-01-01',
+      elementos: [{ material: 1, cantidad: '2', observacion: '' }],
+      observaciones: 'lo que escribí sin señal',
+    },
+    resumen: `Solicitud ${id}`,
+    usuarioId: u.id,
+    creada: `2030-01-01T10:00:0${n}Z`,
+    estado: 'rechazada',
+    error: 'Ese proyecto está archivado',
+    intentos: 0,
+    proximoIntento: 0,
+    ...extra,
+  })
+
+  it('no acepta otra acción encima de una solicitud con una acción rechazada', async () => {
+    await colaGuardar(caida(B, 'S1', 1))
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const nueva = { ...caida(B, 'S1', 2), id: 'nueva', estado: 'pendiente', tipo: 'solicitud.enviar' }
+    await expect(act(() => ctx.ejecutarAccion(nueva))).rejects.toMatchObject({ codigo: 'cadena_detenida' })
+    expect((await colaListar()).map((a) => a.id)).toEqual(['c1'])
+  })
+
+  it('si no se puede guardar en la cola, falla con un error claro (nunca "encolada")', async () => {
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const almacen = await import('./sinconexion/almacen.js')
+    const espia = vi.spyOn(almacen, 'colaGuardar').mockRejectedValueOnce(new Error('QuotaExceededError'))
+    const a = { ...caida(B, 'S2', 1), estado: 'pendiente', id: 'z1' }
+    await expect(act(() => ctx.ejecutarAccion(a))).rejects.toThrow(/No se pudo guardar en este celular/)
+    espia.mockRestore()
+  })
+
+  it('recuperar: con la versión del servidor y lo escrito localmente; después quita la cadena de la cola', async () => {
+    await colaGuardar(caida(B, 'S3', 1))
+    await colaGuardar({
+      ...caida(B, 'S3', 2),
+      id: 'c2',
+      tipo: 'solicitud.enviar',
+      estado: 'bloqueada',
+      datos: { version: 1 },
+    })
+    await colaGuardar({ ...caida(B, 'OTRA', 3), id: 'c3' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) =>
+        String(url).includes('/solicitudes/S3/')
+          ? Promise.resolve(
+              new Response(JSON.stringify({ detail: 'No existe', codigo: 'not_found' }), {
+                status: 404,
+                headers: { 'content-type': 'application/json' },
+              }),
+            )
+          : Promise.reject(new TypeError('x')),
+      ),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    const aviso = await act(() => ctx.recuperarCadena('solicitud:S3'))
+    expect(aviso).toMatch(/Ese proyecto está archivado/)
+    const form = await leerDato('solicitud_en_curso_2')
+    expect(form).toMatchObject({
+      id: 'S3',
+      version: null,
+      proyecto: 7,
+      observaciones: 'lo que escribí sin señal',
+      sinGuardar: true,
+    })
+    expect(form.elementos[0]).toMatchObject({ material: 1, cantidad: 2 })
+    expect((await colaListar()).map((a) => a.id)).toEqual(['c3']) // la otra solicitud sigue en la cola
+  })
+
+  it('recuperar sin señal no toca nada', async () => {
+    await colaGuardar(caida(B, 'S4', 1))
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    await expect(act(() => ctx.recuperarCadena('solicitud:S4'))).rejects.toMatchObject({ status: 0 })
+    expect((await colaListar()).map((a) => a.id)).toEqual(['c1'])
+  })
+})

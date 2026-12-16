@@ -1,11 +1,34 @@
+import { useNavigate } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
+import { CAIDAS, entidadDe } from '../sinconexion/cola.js'
 import { fmtFecha } from '../util.js'
 import Icono from '../componentes/Icono.jsx'
 
 // Lo hecho sin señal que todavía no llega al servidor (#25). Se envía solo, en orden, al volver la conexión.
 export default function Pendientes() {
-  const { cola, colaAjena, enviarCola, descartarCola, online, avisar } = useApp()
+  const { cola, colaAjena, enviarCola, descartarCola, recuperarCadena, online, avisar } = useApp()
+  const nav = useNavigate()
   const hayPendientes = cola.some((c) => c.estado === 'pendiente')
+  // La primera acción caída de cada solicitud lleva el botón para recuperarla en el formulario (AUD-08)
+  const primeraCaida = new Set()
+  const vistas = new Set()
+  for (const c of cola) {
+    const e = entidadDe(c)
+    if (CAIDAS.includes(c.estado) && e.startsWith('solicitud:') && !vistas.has(e)) {
+      vistas.add(e)
+      primeraCaida.add(c.id)
+    }
+  }
+  async function recuperar(c) {
+    try {
+      const aviso = await recuperarCadena(entidadDe(c))
+      if (!aviso) return
+      avisar(aviso)
+      nav('/solicitudes/nueva')
+    } catch (e) {
+      avisar(e.sinConexion ? 'Para recuperarla necesitas señal.' : e.message, 'error')
+    }
+  }
   return (
     <div className="stack">
       <div className="cab-pagina">
@@ -36,28 +59,35 @@ export default function Pendientes() {
                 <small>
                   {c.estado === 'rechazada'
                     ? 'Rechazada por el servidor'
-                    : c.intentos
-                      ? `Pendiente · ${c.intentos} intento(s)`
-                      : 'Pendiente'}
+                    : c.estado === 'bloqueada'
+                      ? 'Detenida: depende de una acción rechazada'
+                      : c.intentos
+                        ? `Pendiente · ${c.intentos} intento(s)`
+                        : 'Pendiente'}
                 </small>
                 {c.error && (
-                  <p className={c.estado === 'rechazada' ? 'msg-error' : 'ayuda'}>
+                  <p className={CAIDAS.includes(c.estado) ? 'msg-error' : 'ayuda'}>
                     <Icono n="alerta" size={16} />
-                    {c.estado === 'rechazada' ? `Motivo: ${c.error}` : `Último intento: ${c.error}`}
+                    {CAIDAS.includes(c.estado) ? `Motivo: ${c.error}` : `Último intento: ${c.error}`}
                   </p>
                 )}
               </div>
+              {primeraCaida.has(c.id) && (
+                <button className="btn btn-pri" disabled={!online} onClick={() => recuperar(c)}>
+                  Recuperar en el formulario
+                </button>
+              )}
               <button
                 className="btn btn-sec txt-bad"
                 onClick={() =>
                   window.confirm(
-                    c.estado === 'rechazada'
-                      ? '¿Quitar esta acción rechazada de la lista?'
+                    CAIDAS.includes(c.estado)
+                      ? '¿Quitar esta acción de la lista? No se enviará. Para conservar lo escrito, usa «Recuperar en el formulario».'
                       : '¿Descartar esta acción? No se enviará y no se podrá recuperar.',
                   ) && descartarCola(c.id)
                 }
               >
-                {c.estado === 'rechazada' ? 'Quitar' : 'Descartar'}
+                {CAIDAS.includes(c.estado) ? 'Quitar' : 'Descartar'}
               </button>
             </article>
           ))}
