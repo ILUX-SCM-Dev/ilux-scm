@@ -14,6 +14,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from configuracion.models import Empresa
+from reportes.excel_seguro import agregar_fila
 
 FUENTE = "Calibri"
 TINTA = "1C1B1B"
@@ -39,9 +40,9 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
     empresa = Empresa.actual()
     relleno = PatternFill("solid", fgColor=empresa.color_principal.lstrip("#"))
     ws = wb.create_sheet(titulo)
-    ws.append(encabezados)
+    agregar_fila(ws, encabezados)
     for f in filas:
-        ws.append(f)
+        agregar_fila(ws, f)  # texto literal, nunca fórmula (AUD-04)
     for c in ws[1]:
         c.font = Font(name=FUENTE, bold=True, size=11, color="000000")
         c.fill = relleno

@@ -40,7 +40,12 @@ GRUPOS_EQUIPO = {"ACONDICIONADORES UPS Y REGULAD"}
 
 
 class ErrorImportacion(ValueError):
-    pass
+    def __init__(self, mensaje, codigo="importacion"):
+        super().__init__(mensaje)
+        self.codigo = codigo
+
+
+NO_EXIGIR = object()  # el comando de consola no pide confirmar el archivado (lo corre el administrador a mano)
 
 
 def tipo_por_grupo(grupo):
@@ -95,6 +100,8 @@ def leer_archivo(origen, nombre=None):
     df = df[list(cols)].rename(columns=cols)
     for c in df.columns:
         df[c] = df[c].fillna("").astype(str).str.strip()
+    # Filas totalmente en blanco (las deja Excel al borrar contenido): se ignoran. El índice conserva la fila real
+    df = df[(df != "").any(axis=1)]
     df["unidad"] = df["unidad"].str.upper()
     if "tipo" in df.columns:
         df["tipo"] = df["tipo"].str.upper()
@@ -110,7 +117,7 @@ def analizar(df, desactivar_faltantes=False):
     cuenta = {"nuevos": 0, "actualizados": 0, "sin_cambios": 0}
     duplicados = set(df.codigo[df.codigo.duplicated(keep=False) & (df.codigo != "")])
     filas_ok = []
-    for i, fila in enumerate(df.itertuples(index=False), start=2):  # fila 1 = encabezados
+    for i, fila in zip(df.index + 2, df.itertuples(index=False), strict=True):  # fila 1 = encabezados
         motivo = None
         if not fila.codigo or not fila.nombre:
             motivo = "Falta el código o el nombre."
@@ -121,7 +128,7 @@ def analizar(df, desactivar_faltantes=False):
         elif getattr(fila, "tipo", "") and fila.tipo not in Material.Tipo.values:
             motivo = f"Tipo desconocido: {fila.tipo} (MATERIAL, HERRAMIENTA o EQUIPO)."
         if motivo:
-            errores.append({"fila": i, "codigo": fila.codigo, "motivo": motivo})
+            errores.append({"fila": int(i), "codigo": fila.codigo, "motivo": motivo})
             continue
         filas_ok.append(fila)
         grupo = ALIAS_GRUPOS.get(fila.grupo, fila.grupo)
@@ -157,10 +164,19 @@ def analizar(df, desactivar_faltantes=False):
 
 
 @transaction.atomic
-def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False):
+def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False, confirmar_archivar=NO_EXIGIR):
     """Con vista_previa solo analiza. Sin ella aplica, pero solo si el archivo no tiene errores: o entra todo bien
-    o no entra nada (así no queda un catálogo a medias)."""
+    o no entra nada (así no queda un catálogo a medias).
+
+    AUD-03: un archivo sin registros se rechaza siempre (si no, "archivar los que faltan" archivaría todo). Para
+    archivar, quien aplica confirma el número que mostró la vista previa; si la base cambió entretanto, no coincide
+    y se pide revisar de nuevo. No hay un umbral inventado: cualquier archivado se confirma."""
     df = leer_archivo(origen, nombre)
+    if df.empty:
+        raise ErrorImportacion(
+            "El archivo no trae ningún elemento (solo encabezados o filas en blanco). No se cambió nada.",
+            codigo="archivo_vacio",
+        )
     analisis = analizar(df, desactivar_faltantes)
     filas = analisis.pop("_filas")
     if vista_previa:
@@ -169,6 +185,18 @@ def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False
         raise ErrorImportacion(
             f"El archivo tiene {analisis['resumen']['errores']} fila(s) con error. Revisa la vista previa y corrígelas."
         )
+    a_archivar = analisis["resumen"]["a_archivar"]
+    if desactivar_faltantes and a_archivar and confirmar_archivar is not NO_EXIGIR:
+        try:
+            confirmado = int(confirmar_archivar)
+        except (TypeError, ValueError):
+            confirmado = None
+        if confirmado != a_archivar:
+            raise ErrorImportacion(
+                f"Se archivarían {a_archivar} elemento(s) que no están en el archivo. Revisa la vista previa y "
+                "confirma ese número para aplicar.",
+                codigo="confirmar_archivado",
+            )
     existentes = {m.codigo: m for m in Material.objects.all()}
     grupos = {g.nombre: g for g in Grupo.objects.all()}
     for fila in filas:

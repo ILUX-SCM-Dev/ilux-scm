@@ -17,6 +17,7 @@ from configuracion.models import Empresa, Unidad
 from cuentas.permisos import PERFILES
 from proyectos.models import Cliente, Proyecto
 from remisiones.models import ItemRemision, Remision
+from reportes.excel_seguro import agregar_fila
 
 
 def _f(valor):
@@ -28,12 +29,12 @@ def _f(valor):
 
 def _hoja(wb, titulo, encabezados, filas):
     ws = wb.create_sheet(titulo)
-    ws.append(encabezados)
+    agregar_fila(ws, encabezados)
     for c in ws[1]:
         c.font = Font(bold=True)
     ws.freeze_panes = "A2"
     for fila in filas:
-        ws.append([_f(v) for v in fila])
+        agregar_fila(ws, [_f(v) for v in fila])
     for i, enc in enumerate(encabezados, start=1):
         ws.column_dimensions[ws.cell(1, i).column_letter].width = max(12, min(45, len(enc) + 4))
 
