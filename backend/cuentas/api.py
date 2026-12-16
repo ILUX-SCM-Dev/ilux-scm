@@ -21,6 +21,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from auditoria.models import Registro
+from auditoria.servicios import registrar
+
 from .seguridad import ControlIntentos
 from .usuarios import datos_usuario
 
@@ -57,12 +60,17 @@ class LoginView(APIView):
             )
         user = authenticate(request, username=usuario, password=request.data.get("password") or "")
         if user is None:  # clave mala, usuario inexistente o desactivado: el mismo mensaje
-            ControlIntentos.registrar_fallo(usuario)
+            bloqueado = ControlIntentos.registrar_fallo(usuario)
+            # La bitácora guarda lo que se escribió: sirve para ver ataques a un usuario aunque no exista
+            registrar(Registro.Accion.INICIO_FALLIDO, usuario_texto=usuario, request=request)
+            if bloqueado:
+                registrar(Registro.Accion.BLOQUEO, usuario_texto=usuario, request=request)
             raise ValidationError("Usuario o contraseña incorrectos.")
         ControlIntentos.limpiar(usuario)
         login(request, user)  # crea la sesión nueva y cambia el token CSRF
         # Vence a las SESION_HORAS de iniciada, se use o no (con una fecha fija no se alarga con cada petición)
         request.session.set_expiry(timezone.now() + timedelta(hours=settings.SESION_HORAS))
+        registrar(Registro.Accion.INICIAR_SESION, usuario=user, request=request)
         return Response({"user": datos_usuario(user)})
 
 
@@ -71,6 +79,8 @@ class LogoutView(APIView):
     permission_classes = [AllowAny]
 
     def post(self, request):
+        if request.user.is_authenticated:
+            registrar(Registro.Accion.CERRAR_SESION, usuario=request.user, request=request)
         logout(request)
         return Response(status=status.HTTP_204_NO_CONTENT)
 

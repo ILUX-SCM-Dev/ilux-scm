@@ -9,10 +9,13 @@ import Panel from './paginas/Panel.jsx'
 import Gestion from './paginas/Gestion.jsx'
 import Pendientes from './paginas/Pendientes.jsx'
 import Verificar from './paginas/Verificar.jsx'
+import Componentes from './paginas/Componentes.jsx'
+import Inicio from './paginas/Inicio.jsx'
 import { useApp } from './contexto.jsx'
 
 export default function App() {
-  const { user } = useApp()
+  const { user, puede } = useApp()
+  const gestiona = puede('catalogo.gestionar') || puede('proyectos.gestionar') || puede('usuarios.gestionar')
   return (
     <Routes>
       <Route path="/verificar/:id" element={<Verificar />} />
@@ -20,13 +23,20 @@ export default function App() {
         <Route path="*" element={<Login />} />
       ) : (
         <Route element={<Layout />}>
-          <Route path="/" element={<NuevaRemision />} />
-          <Route path="/remisiones" element={<Historial />} />
-          <Route path="/remisiones/:id" element={<Detalle />} />
-          <Route path="/herramientas" element={<Herramientas />} />
-          <Route path="/panel" element={<Panel />} />
-          <Route path="/gestion" element={<Gestion />} />
+          {/* Cada perfil solo tiene las rutas que puede usar (#19); el resto lleva a su inicio */}
+          <Route path="/" element={puede('remision.preparar') ? <NuevaRemision /> : <Inicio />} />
+          {puede('remision.ver_todas') && (
+            <>
+              <Route path="/remisiones" element={<Historial />} />
+              <Route path="/remisiones/:id" element={<Detalle />} />
+              <Route path="/herramientas" element={<Herramientas />} />
+            </>
+          )}
+          {puede('reportes.ver') && <Route path="/panel" element={<Panel />} />}
+          {gestiona && <Route path="/gestion" element={<Gestion />} />}
           <Route path="/pendientes" element={<Pendientes />} />
+          {/* Vitrina de los campos (#24): solo en desarrollo; en el build de producción no existe la ruta */}
+          {import.meta.env.DEV && <Route path="/componentes" element={<Componentes />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       )}

@@ -2,27 +2,14 @@ from django.db.models import Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
-from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from cuentas.permisos import Puede, PuedeEscribir
 
 from .models import Grupo, Material
 from .serializers import GrupoSerializer, MaterialCompactoSerializer, MaterialSerializer
 from .services import ErrorImportacion, importar
-
-
-class EsAdminOLectura(BasePermission):
-    """Lectura para cualquier usuario autenticado; escritura solo para administradores."""
-
-    def has_permission(self, request, view):
-        if not (request.user and request.user.is_authenticated):
-            return False
-        return request.method in SAFE_METHODS or request.user.is_staff
-
-
-class EsAdmin(BasePermission):
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated and request.user.is_staff)
 
 
 class MaterialViewSet(
@@ -33,7 +20,7 @@ class MaterialViewSet(
     viewsets.GenericViewSet,
 ):
     serializer_class = MaterialSerializer
-    permission_classes = [EsAdminOLectura]
+    permission_classes = [PuedeEscribir("catalogo.gestionar")]
 
     def get_queryset(self):
         qs = Material.objects.select_related("grupo")
@@ -76,7 +63,7 @@ class GrupoListView(APIView):
 
 
 class ImportarCatalogoView(APIView):
-    permission_classes = [EsAdmin]
+    permission_classes = [Puede("catalogo.gestionar")]
 
     def post(self, request):
         archivo = request.FILES.get("archivo")

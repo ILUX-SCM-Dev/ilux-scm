@@ -5,7 +5,6 @@ import tempfile
 import uuid
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.test import TestCase, override_settings
@@ -15,6 +14,8 @@ from PIL import Image
 from rest_framework.test import APIClient
 
 from catalogo.models import Grupo, Material
+from cuentas.permisos import ADMIN, ALMACEN
+from cuentas.pruebas import usuario
 
 from .models import Consecutivo, Empleado, ItemRemision, Proyecto, Remision
 
@@ -33,9 +34,8 @@ def png_b64():
 class Base(TestCase):
     @classmethod
     def setUpTestData(cls):
-        U = get_user_model()
-        cls.admin = U.objects.create_user("adm", password="x", is_staff=True, first_name="Ana")
-        cls.op = U.objects.create_user("op", password="x", first_name="Omar")
+        cls.admin = usuario("adm", ADMIN, first_name="Ana")
+        cls.op = usuario("op", ALMACEN, first_name="Omar")  # en el prototipo, almacén crea y firma
         g = Grupo.objects.create(nombre="G")
         cls.cable = Material.objects.create(codigo="100", nombre="CABLE 12", grupo=g, unidad="MT")
         cls.tornillo = Material.objects.create(codigo="200", nombre="TORNILLO", grupo=g, unidad="UNIDAD")
@@ -149,7 +149,7 @@ class ApiRemisionesTests(Base):
             c.post("/api/auth/login/", {"username": "op", "password": "mala"}, format="json").status_code, 400
         )
         r = c.post("/api/auth/login/", {"username": "op", "password": "x"}, format="json").json()
-        self.assertEqual(r["user"]["rol"], "OPERADOR")
+        self.assertEqual(r["user"]["perfil"], "ALMACEN")
         self.assertNotIn("token", r)  # la sesión va en una cookie HttpOnly, no en la respuesta
         self.assertEqual(c.get("/api/auth/yo/").json()["username"], "op")
         self.assertEqual(APIClient().get("/api/auth/yo/").status_code, 401)
@@ -175,6 +175,23 @@ class ApiRemisionesTests(Base):
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r2.json()["numero"], 1)
         self.assertEqual(Remision.objects.count(), 1)
+
+    def test_crear_firmar_y_anular_quedan_en_la_bitacora(self):
+        from auditoria.models import Registro
+
+        p = self.firmar_payload()
+        self.c.post("/api/remisiones/guardar/", p, format="json")
+        self.c.force_authenticate(self.admin)
+        self.c.post(
+            f"/api/remisiones/{p['id']}/anular/", {"motivo": "Se despachó al proyecto equivocado"}, format="json"
+        )
+        regs = list(Registro.objects.filter(modelo="remisiones.Remision", objeto_id=p["id"]).order_by("id"))
+        self.assertEqual(
+            [r.accion for r in regs], [Registro.Accion.CREAR, Registro.Accion.FIRMAR, Registro.Accion.ANULAR]
+        )
+        self.assertEqual(regs[0].usuario, self.op)
+        self.assertEqual(regs[2].detalle, "Se despachó al proyecto equivocado")
+        self.assertEqual(regs[1].objeto_texto, str(Remision.objects.get(pk=p["id"])))  # ya con número
 
     def test_firmada_no_se_edita_por_api(self):
         p = self.firmar_payload()
@@ -208,14 +225,13 @@ class ApiRemisionesTests(Base):
         self.c.post("/api/remisiones/guardar/", p, format="json")
         self.assertEqual(Remision.objects.count(), 0)
 
-    def test_solo_admin_anula(self):
+    def test_anular_segun_perfil(self):
         d = self.c.post("/api/remisiones/guardar/", self.firmar_payload(), format="json").json()
-        self.assertEqual(
-            self.c.post(
-                f"/api/remisiones/{d['id']}/anular/", {"motivo": "Error de digitación"}, format="json"
-            ).status_code,
-            403,
-        )
+        for perfil in ("OPERATIVO", "DIRECTOR"):  # D16 y matriz de docs/diseno/03-permisos.md
+            otro = APIClient()
+            otro.force_authenticate(usuario(f"u-{perfil}", perfil))
+            url = f"/api/remisiones/{d['id']}/anular/"
+            self.assertEqual(otro.post(url, {"motivo": "Error de digitación"}, format="json").status_code, 403)
         self.c.force_authenticate(self.admin)
         self.assertEqual(
             self.c.post(f"/api/remisiones/{d['id']}/anular/", {"motivo": "x"}, format="json").status_code, 400
@@ -232,7 +248,7 @@ class ApiRemisionesTests(Base):
     def test_otro_usuario_no_edita_borrador_ajeno(self):
         p = self.payload()
         self.c.post("/api/remisiones/guardar/", p, format="json")
-        otro = get_user_model().objects.create_user("otro", password="x")
+        otro = usuario("otro", ALMACEN)
         c2 = APIClient()
         c2.force_authenticate(otro)
         self.assertEqual(c2.post("/api/remisiones/guardar/", p, format="json").status_code, 403)

@@ -18,7 +18,7 @@ ORIGEN = (b"origin", b"http://testserver")
 class AvisosTests(TransactionTestCase):
     def setUp(self):
         self.user = get_user_model().objects.create_user("ana", password="Clave-Buena-2026")
-        self.user.groups.add(Group.objects.create(name="ALMACEN"))
+        self.user.groups.add(Group.objects.get_or_create(name="ALMACEN")[0])
         self.app = app_websocket()
 
     def cookie_de_sesion(self):

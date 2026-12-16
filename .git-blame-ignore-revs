@@ -1,0 +1,6 @@
+# Commits que solo cambiaron el formato. `git blame` los salta para mostrar al autor real de cada línea.
+# Uso local (una vez): git config blame.ignoreRevsFile .git-blame-ignore-revs   — GitHub lo aplica solo.
+# Agregar aquí, con el hash completo, cualquier commit futuro que sea solo de formato.
+
+# chore: formato con ruff, Prettier y ESLint en el CI (#64)
+792815cbd6cc8e568658483b0a93a68ab8be4963

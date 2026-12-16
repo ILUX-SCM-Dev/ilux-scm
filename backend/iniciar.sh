@@ -10,5 +10,5 @@ docker compose -f ../docker-compose.yml up -d --wait || { echo "Abre Docker y vu
 [ -f ../frontend/dist/index.html ] || (cd ../frontend && npm ci && npm run build) || { echo "No se pudo compilar el front."; exit 1; }
 python manage.py migrate
 python manage.py cargar_demo
-echo "===== App lista en http://localhost:8000  (usuario: admin  clave: Ilux2026*) ====="
+echo "===== App lista en http://localhost:8000  (usuarios admin, almacen, lider, director, operativo  clave: Ilux2026*) ====="
 python manage.py runserver 0.0.0.0:8000

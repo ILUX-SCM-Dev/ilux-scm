@@ -1,1 +1,1 @@
-"""Bitácora de auditoría (#21). Módulo de D23; se llena en su issue."""
+"""Bitácora de auditoría (§12, D26, #21): `auditoria.servicios.registrar` es la única forma de escribir en ella."""

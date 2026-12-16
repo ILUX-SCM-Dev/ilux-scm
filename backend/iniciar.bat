@@ -25,5 +25,5 @@ if not exist ..\frontend\dist\index.html (
 python manage.py migrate
 python manage.py cargar_demo
 echo.
-echo ===== App lista en http://localhost:8000  (usuario: admin  clave: Ilux2026*) =====
+echo ===== App lista en http://localhost:8000  (usuarios admin, almacen, lider, director, operativo  clave: Ilux2026*) =====
 python manage.py runserver 0.0.0.0:8000

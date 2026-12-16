@@ -39,6 +39,12 @@ export default defineConfig(({ mode }) => ({
     }),
     mode === 'https' ? basicSsl() : null,
   ].filter(Boolean),
+  // Pruebas del front con Vitest (#24): npm test
+  test: {
+    environment: 'jsdom',
+    setupFiles: './src/pruebas/setup.js',
+    include: ['src/**/*.test.{js,jsx}'],
+  },
   server: {
     port: 5173,
     // xfwd: avisa a Django si la conexión original era HTTPS (npm run dev:https desde el celular); sin esto,
