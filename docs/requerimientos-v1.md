@@ -71,4 +71,4 @@ Ver `docs/decisiones.md` (D1–D29, pendientes P1–P12 y T1–T4) y `docs/adr/`
 5. **Reportes y autogestión:** Excel consolidado; historial y bitácora; centro de avisos; búsqueda; panel de catálogo y exportación completa.
 6. **Producción:** despliegue en DigitalOcean; respaldos; prueba de carga y OWASP ZAP; revisión de seguridad; base definitiva; pruebas de aceptación; manuales; entrega con acta. → V1 en producción (hito `v1.0 Producción`).
 
-Plazo propuesto: 40 días calendario desde el arranque (D28); las fechas de los milestones se fijan ese día.
+Plazo (D28): dos meses de implementación, tentativamente enero y febrero de 2027, desde la formalización del contrato y la disponibilidad de la información y los accesos iniciales; objetivo interno del equipo, 40 días. Las fechas de los milestones se fijan el día del arranque.
