@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Q
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -5,7 +6,10 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from auditoria.models import Registro
+from auditoria.servicios import diferencias, instantanea, registrar
 from cuentas.permisos import Puede, PuedeEscribir
+from notificaciones.eventos import publicar
 
 from .models import Grupo, Material
 from .serializers import GrupoSerializer, MaterialCompactoSerializer, MaterialSerializer
@@ -21,6 +25,25 @@ class MaterialViewSet(
 ):
     serializer_class = MaterialSerializer
     permission_classes = [PuedeEscribir("catalogo.gestionar")]
+
+    CAMPOS = ["codigo", "nombre", "grupo", "unidad", "tipo", "activo"]
+
+    @transaction.atomic
+    def perform_create(self, serializer):
+        m = serializer.save()
+        registrar(Registro.Accion.CREAR, objeto=m, cambios=instantanea(m, self.CAMPOS), request=self.request)
+        publicar("catalogo.cambio", "*", todos=True)  # los celulares refrescan su copia (D22)
+
+    @transaction.atomic
+    def perform_update(self, serializer):
+        # Se lee de la base: la validación de DRF ya pudo haber cambiado los atributos de serializer.instance
+        antes = instantanea(Material.objects.select_related("grupo").get(pk=serializer.instance.pk), self.CAMPOS)
+        m = serializer.save()
+        cambios = diferencias(antes, instantanea(m, self.CAMPOS))
+        if cambios:
+            # Archivar es poner activo=False: un elemento con historial nunca se borra (D19)
+            registrar(Registro.Accion.MODIFICAR, objeto=m, cambios=cambios, request=self.request)
+            publicar("catalogo.cambio", "*", todos=True)
 
     def get_queryset(self):
         qs = Material.objects.select_related("grupo")
@@ -62,16 +85,33 @@ class GrupoListView(APIView):
         return Response(GrupoSerializer(Grupo.objects.all(), many=True).data)
 
 
+def _si(valor):
+    return str(valor or "").lower() in ("1", "true", "si", "sí")
+
+
 class ImportarCatalogoView(APIView):
+    """POST con vista_previa=1: analiza y no cambia nada. Sin ella: aplica (solo si no hay filas con error)."""
+
     permission_classes = [Puede("catalogo.gestionar")]
 
     def post(self, request):
         archivo = request.FILES.get("archivo")
         if not archivo:
             raise ValidationError("Adjunta un archivo en el campo 'archivo'.")
-        desactivar = str(request.data.get("desactivar_faltantes", "")).lower() in ("1", "true", "si", "sí")
+        desactivar = _si(request.data.get("desactivar_faltantes"))
+        previa = _si(request.data.get("vista_previa") or request.query_params.get("vista_previa"))
         try:
-            resultado = importar(archivo, archivo.name, desactivar)
+            with transaction.atomic():
+                resultado = importar(archivo, archivo.name, desactivar, vista_previa=previa)
+                if not previa:
+                    registrar(
+                        Registro.Accion.IMPORTAR,
+                        modelo="catalogo.Material",
+                        objeto_texto=archivo.name[:255],
+                        cambios=resultado["resumen"],
+                        request=request,
+                    )
+                    publicar("catalogo.cambio", "*", todos=True)
         except ErrorImportacion as exc:
             raise ValidationError(str(exc)) from exc
         return Response(resultado, status=status.HTTP_200_OK)

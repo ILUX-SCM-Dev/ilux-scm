@@ -3,6 +3,7 @@
 Se usa tanto desde el comando `importar_catalogo` como desde la API (pantalla de administración).
 """
 
+from io import StringIO
 from pathlib import Path
 
 import pandas as pd
@@ -12,12 +13,22 @@ from configuracion.models import unidades
 
 from .models import Grupo, Material
 
+# Encabezados aceptados → campo. Sirven el formato genérico (codigo, nombre, grupo, unidad, tipo) y el que exporta el
+# sistema contable del primer cliente (sc_detalle_articulo, ...). Cualquier otra columna se ignora.
 COLUMNAS = {
+    "codigo": "codigo",
+    "nombre": "nombre",
+    "grupo": "grupo",
+    "unidad": "unidad",
+    "tipo": "tipo",
+    "k_sc_codigo_articulo": "codigo",
     "sc_detalle_articulo": "nombre",
     "sc_detalle_grupo": "grupo",
-    "k_sc_codigo_articulo": "codigo",
     "sc_tipo_unidad": "unidad",
 }
+REQUERIDAS = ("codigo", "nombre", "grupo", "unidad")
+MAX_ERRORES = 200
+MAX_MUESTRA = 50
 
 # Grupos con el mismo significado y distinto nombre en el Excel
 ALIAS_GRUPOS = {"MARCACIONES": "MARCACION"}
@@ -40,6 +51,20 @@ def tipo_por_grupo(grupo):
     return Material.Tipo.MATERIAL
 
 
+def _texto_csv(origen):
+    """CSV como texto: UTF-8 (con o sin BOM, como lo guarda Excel) o, si no, Latin-1."""
+    if hasattr(origen, "read"):
+        crudo = origen.read()
+    else:
+        crudo = Path(origen).read_bytes()
+    if isinstance(crudo, str):
+        return StringIO(crudo)
+    try:
+        return StringIO(crudo.decode("utf-8-sig"))
+    except UnicodeDecodeError:
+        return StringIO(crudo.decode("latin-1"))
+
+
 def leer_archivo(origen, nombre=None):
     """origen: ruta (str/Path) o archivo abierto. nombre: nombre original (para saber la extensión)."""
     ext = Path(nombre or str(origen)).suffix.lower()
@@ -49,54 +74,109 @@ def leer_archivo(origen, nombre=None):
         elif ext in (".xlsx", ".xlsm"):
             df = pd.read_excel(origen, engine="openpyxl", dtype=str)
         elif ext == ".csv":
-            df = pd.read_csv(origen, dtype=str)
+            df = pd.read_csv(_texto_csv(origen), dtype=str, sep=None, engine="python")  # coma o punto y coma
         else:
             raise ErrorImportacion(f"Formato no soportado: {ext or 'desconocido'} (usa .xls, .xlsx o .csv)")
     except ErrorImportacion:
         raise
     except Exception as exc:  # archivo corrupto, hoja vacía, etc.
         raise ErrorImportacion(f"No se pudo leer el archivo: {exc}") from exc
-    faltan = [c for c in COLUMNAS if c not in df.columns]
+    df.columns = [str(c).strip().lower() for c in df.columns]
+    cols = {}
+    for original, campo in COLUMNAS.items():
+        if original in df.columns and campo not in cols.values():
+            cols[original] = campo
+    faltan = [c for c in REQUERIDAS if c not in cols.values()]
     if faltan:
-        raise ErrorImportacion(f"Faltan columnas en el archivo: {faltan}")
-    cols = dict(COLUMNAS)
-    if "tipo" in df.columns:  # opcional: si la base definitiva la trae, se respeta
-        cols["tipo"] = "tipo"
+        raise ErrorImportacion(
+            f"Faltan columnas: {', '.join(faltan)}. "
+            "Usa los encabezados codigo, nombre, grupo, unidad y (opcional) tipo."
+        )
     df = df[list(cols)].rename(columns=cols)
     for c in df.columns:
         df[c] = df[c].fillna("").astype(str).str.strip()
+    df["unidad"] = df["unidad"].str.upper()
+    if "tipo" in df.columns:
+        df["tipo"] = df["tipo"].str.upper()
     return df
 
 
+def analizar(df, desactivar_faltantes=False):
+    """Compara el archivo con el catálogo sin cambiar nada. Devuelve el resumen, los errores por fila (con el número
+    de fila de Excel) y una muestra de los cambios: es la vista previa del importador (#67)."""
+    validas = {c for c, u in unidades().items() if u["activa"]}
+    existentes = {m.codigo: m for m in Material.objects.select_related("grupo")}
+    errores, muestra = [], []
+    cuenta = {"nuevos": 0, "actualizados": 0, "sin_cambios": 0}
+    duplicados = set(df.codigo[df.codigo.duplicated(keep=False) & (df.codigo != "")])
+    filas_ok = []
+    for i, fila in enumerate(df.itertuples(index=False), start=2):  # fila 1 = encabezados
+        motivo = None
+        if not fila.codigo or not fila.nombre:
+            motivo = "Falta el código o el nombre."
+        elif fila.codigo in duplicados:
+            motivo = "Código repetido en el archivo."
+        elif fila.unidad not in validas:
+            motivo = f"Unidad desconocida: {fila.unidad or '(vacía)'}. Créala en Gestión > Unidades."
+        elif getattr(fila, "tipo", "") and fila.tipo not in Material.Tipo.values:
+            motivo = f"Tipo desconocido: {fila.tipo} (MATERIAL, HERRAMIENTA o EQUIPO)."
+        if motivo:
+            errores.append({"fila": i, "codigo": fila.codigo, "motivo": motivo})
+            continue
+        filas_ok.append(fila)
+        grupo = ALIAS_GRUPOS.get(fila.grupo, fila.grupo)
+        m = existentes.get(fila.codigo)
+        if m is None:
+            cuenta["nuevos"] += 1
+            accion, cambios = "nuevo", {}
+        else:
+            cambios = {}
+            for campo, nuevo, actual in (
+                ("nombre", fila.nombre, m.nombre),
+                ("grupo", grupo, m.grupo.nombre),
+                ("unidad", fila.unidad, m.unidad),
+                ("tipo", getattr(fila, "tipo", "") or m.tipo, m.tipo),
+                ("activo", True, m.activo),
+            ):
+                if nuevo != actual:
+                    cambios[campo] = [actual, nuevo]
+            accion = "actualizado" if cambios else "sin_cambios"
+            cuenta["actualizados" if cambios else "sin_cambios"] += 1
+        if accion != "sin_cambios" and len(muestra) < MAX_MUESTRA:
+            muestra.append({"codigo": fila.codigo, "nombre": fila.nombre, "accion": accion, "cambios": cambios})
+    a_archivar = 0
+    if desactivar_faltantes:
+        en_archivo = set(df.codigo)
+        a_archivar = sum(1 for c, m in existentes.items() if m.activo and c not in en_archivo)
+    return {
+        "resumen": {**cuenta, "a_archivar": a_archivar, "errores": len(errores), "filas": len(df)},
+        "errores": errores[:MAX_ERRORES],
+        "muestra": muestra,
+        "_filas": filas_ok,
+    }
+
+
 @transaction.atomic
-def importar(origen, nombre=None, desactivar_faltantes=False):
+def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False):
+    """Con vista_previa solo analiza. Sin ella aplica, pero solo si el archivo no tiene errores: o entra todo bien
+    o no entra nada (así no queda un catálogo a medias)."""
     df = leer_archivo(origen, nombre)
-
-    vacios = df[(df.codigo == "") | (df.nombre == "")]
-    if len(vacios):
-        raise ErrorImportacion(f"Hay {len(vacios)} filas sin código o sin nombre.")
-    dups = df[df.codigo.duplicated(keep=False)]
-    if len(dups):
-        raise ErrorImportacion(f"Códigos duplicados: {sorted(dups.codigo.unique())[:10]}")
-    invalidas = set(df.unidad) - {c for c, u in unidades().items() if u["activa"]}
-    if invalidas:
-        raise ErrorImportacion(f"Unidades desconocidas: {sorted(invalidas)}")
-    if "tipo" in df.columns:
-        malos = set(df.tipo.str.upper()) - set(Material.Tipo.values) - {""}
-        if malos:
-            raise ErrorImportacion(f"Tipos desconocidos: {sorted(malos)}")
-
+    analisis = analizar(df, desactivar_faltantes)
+    filas = analisis.pop("_filas")
+    if vista_previa:
+        return analisis
+    if analisis["resumen"]["errores"]:
+        raise ErrorImportacion(
+            f"El archivo tiene {analisis['resumen']['errores']} fila(s) con error. Revisa la vista previa y corrígelas."
+        )
     existentes = {m.codigo: m for m in Material.objects.all()}
     grupos = {g.nombre: g for g in Grupo.objects.all()}
-    creados = actualizados = 0
-
-    for fila in df.itertuples(index=False):
+    for fila in filas:
         nombre_grupo = ALIAS_GRUPOS.get(fila.grupo, fila.grupo)
         if nombre_grupo not in grupos:
             grupos[nombre_grupo] = Grupo.objects.create(nombre=nombre_grupo)
         grupo = grupos[nombre_grupo]
-        tipo_archivo = getattr(fila, "tipo", "").upper()
-
+        tipo_archivo = getattr(fila, "tipo", "")
         m = existentes.get(fila.codigo)
         if m is None:
             Material.objects.create(
@@ -106,15 +186,13 @@ def importar(origen, nombre=None, desactivar_faltantes=False):
                 unidad=fila.unidad,
                 tipo=tipo_archivo or tipo_por_grupo(nombre_grupo),
             )
-            creados += 1
         else:
             m.nombre, m.grupo, m.unidad, m.activo = fila.nombre, grupo, fila.unidad, True
             if tipo_archivo:  # si no viene en el archivo se respeta el tipo ya guardado
                 m.tipo = tipo_archivo
             m.save()
-            actualizados += 1
-
-    desactivados = 0
+    archivados = 0
     if desactivar_faltantes:
-        desactivados = Material.objects.filter(activo=True).exclude(codigo__in=set(df.codigo)).update(activo=False)
-    return {"creados": creados, "actualizados": actualizados, "desactivados": desactivados}
+        archivados = Material.objects.filter(activo=True).exclude(codigo__in=set(df.codigo)).update(activo=False)
+    r = analisis["resumen"]
+    return {"creados": r["nuevos"], "actualizados": r["actualizados"], "desactivados": archivados, "resumen": r}
