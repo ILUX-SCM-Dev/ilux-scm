@@ -25,6 +25,9 @@ export default function Layout() {
             <span className={'pill ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
               {user.perfil_nombre || 'Sin perfil'}
             </span>
+            <Link to="/mi-clave" className="btn-salir" aria-label="Cambiar mi contraseña" title="Cambiar mi contraseña">
+              <Icono n="llave" size={18} />
+            </Link>
             <button className="btn-salir" onClick={salir}>
               <Icono n="salir" size={18} /> Salir
             </button>

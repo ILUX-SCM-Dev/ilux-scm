@@ -1,0 +1,86 @@
+"""Panel de usuarios (#20). Las reglas están en gestion.py; aquí solo entrada y salida."""
+
+from django.contrib.auth import get_user_model
+from django.shortcuts import get_object_or_404
+from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from . import gestion
+from .permisos import PERFILES, Puede, perfil_de
+
+User = get_user_model()
+
+
+def datos(u):
+    perfil = perfil_de(u) if u.is_active else _perfil_aunque_inactivo(u)
+    return {
+        "id": u.id,
+        "username": u.username,
+        "first_name": u.first_name,
+        "last_name": u.last_name,
+        "perfil": perfil,
+        "perfil_nombre": PERFILES.get(perfil, "Sin perfil"),
+        "activo": u.is_active,
+        "ultimo_ingreso": u.last_login,
+    }
+
+
+def _perfil_aunque_inactivo(u):
+    nombres = {g.name for g in u.groups.all()}
+    return next((p for p in PERFILES if p in nombres), None)
+
+
+class UsuariosView(APIView):
+    permission_classes = [Puede("usuarios.gestionar")]
+
+    def get(self, request):
+        qs = User.objects.filter(is_superuser=False).prefetch_related("groups").order_by("-is_active", "first_name")
+        return Response([datos(u) for u in qs])
+
+    def post(self, request):
+        d = request.data
+        u, clave = gestion.crear(
+            request.user,
+            username=d.get("username"),
+            first_name=d.get("first_name"),
+            last_name=d.get("last_name", ""),
+            perfil=d.get("perfil"),
+            request=request,
+        )
+        return Response({**datos(u), "clave_temporal": clave}, status=status.HTTP_201_CREATED)
+
+
+class UsuarioView(APIView):
+    permission_classes = [Puede("usuarios.gestionar")]
+
+    def patch(self, request, pk):
+        u = get_object_or_404(User, pk=pk, is_superuser=False)
+        d = request.data
+        gestion.editar(
+            request.user,
+            u,
+            first_name=d.get("first_name"),
+            last_name=d.get("last_name"),
+            perfil=d.get("perfil"),
+            request=request,
+        )
+        return Response(datos(u))
+
+
+class EstadoView(APIView):
+    permission_classes = [Puede("usuarios.gestionar")]
+    activo = True
+
+    def post(self, request, pk):
+        u = get_object_or_404(User, pk=pk, is_superuser=False)
+        gestion.cambiar_estado(request.user, u, self.activo, request)
+        return Response(datos(u))
+
+
+class RestablecerView(APIView):
+    permission_classes = [Puede("usuarios.gestionar")]
+
+    def post(self, request, pk):
+        u = get_object_or_404(User, pk=pk, is_superuser=False)
+        return Response({"clave_temporal": gestion.restablecer_clave(request.user, u, request)})

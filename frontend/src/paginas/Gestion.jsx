@@ -3,6 +3,7 @@ import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import { TIPOS } from '../util.js'
 import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
+import Usuarios from './Usuarios.jsx'
 import Icono from '../componentes/Icono.jsx'
 
 export default function Gestion() {
@@ -10,7 +11,9 @@ export default function Gestion() {
   const pestanas = [
     ['catalogo', 'Catálogo', 'catalogo.gestionar'],
     ['proyectos', 'Proyectos', 'proyectos.gestionar'],
-    ['empleados', 'Empleados', 'usuarios.gestionar'],
+    ['usuarios', 'Usuarios', 'usuarios.gestionar'],
+    // Receptores del prototipo de remisiones: desaparecen con #46, cuando recibe quien escanea (D16)
+    ['empleados', 'Receptores (prototipo)', 'usuarios.gestionar'],
     ['empresa', 'Empresa', 'configuracion.gestionar'],
     ['unidades', 'Unidades', 'configuracion.gestionar'],
   ].filter(([, , accion]) => puede(accion))
@@ -42,6 +45,7 @@ export default function Gestion() {
         ))}
       </div>
       {tab === 'catalogo' && <Catalogo />}
+      {tab === 'usuarios' && <Usuarios />}
       {tab === 'empresa' && <ConfigEmpresa />}
       {tab === 'unidades' && <Unidades />}
       {tab === 'proyectos' && <Simple ruta="/proyectos/" campos={[['nombre', 'Nombre del proyecto']]} />}

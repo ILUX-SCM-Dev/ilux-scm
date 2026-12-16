@@ -1,0 +1,181 @@
+"""Gestión de usuarios desde la app (#20, §5, D19): la líder y el administrador, sin el /admin de Django.
+
+Reglas además de la matriz de permisos:
+- La líder no crea, edita ni desactiva usuarios Líder o Administrador, ni le da esos perfiles a nadie.
+- Nadie se desactiva ni se cambia el perfil a sí mismo, y no se puede quedar la empresa sin administrador activo.
+- Los usuarios no se borran (su historial se conserva, D26): se desactivan. Al desactivar se cierran su sesión y
+  sus conexiones en vivo.
+- La V1 no envía correos: la clave temporal se muestra una vez a quien la creó y la persona la cambia al entrar.
+"""
+
+import re
+import secrets
+
+from django.contrib.auth import get_user_model, password_validation
+from django.contrib.auth.models import Group
+from django.contrib.sessions.models import Session
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from auditoria.models import Registro
+from auditoria.servicios import diferencias, instantanea, registrar
+from notificaciones.eventos import cerrar_conexiones
+
+from .models import ficha_de
+from .permisos import ADMIN, LIDER, PERFILES, exigir, perfil_de
+
+User = get_user_model()
+PERFILES_RESERVADOS = {LIDER, ADMIN}  # solo el administrador los asigna o gestiona
+CAMPOS = ["username", "first_name", "last_name", "is_active"]
+USUARIO_VALIDO = re.compile(r"^[a-z0-9._-]{3,30}$")
+ALFABETO = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sin 0/O ni 1/l/I: se dicta sin errores
+
+
+def clave_temporal():
+    """Clave legible de 14 caracteres, por ejemplo 'k7Hq-3mPz-xR9t'. Cumple las reglas de contraseña."""
+    bloque = lambda: "".join(secrets.choice(ALFABETO) for _ in range(4))  # noqa: E731
+    return f"{bloque()}-{bloque()}-{bloque()}"
+
+
+def _foto(u):
+    datos = instantanea(u, CAMPOS)
+    datos["perfil"] = perfil_de(u)
+    return datos
+
+
+def _puede_gestionar(actor, objetivo=None, perfil_nuevo=None):
+    exigir(actor, "usuarios.gestionar")
+    if perfil_de(actor) == ADMIN:
+        return
+    if objetivo is not None and perfil_de(objetivo) in PERFILES_RESERVADOS:
+        raise PermissionDenied("Solo el administrador gestiona usuarios Líder o Administrador.")
+    if perfil_nuevo in PERFILES_RESERVADOS:
+        raise PermissionDenied("Solo el administrador asigna los perfiles Líder o Administrador.")
+
+
+def _quedaria_sin_admin(objetivo):
+    """True si `objetivo` es el último administrador activo."""
+    if perfil_de(objetivo) != ADMIN:
+        return False
+    otros = User.objects.filter(is_active=True, groups__name=ADMIN).exclude(pk=objetivo.pk)
+    otros_su = User.objects.filter(is_active=True, is_superuser=True).exclude(pk=objetivo.pk)
+    return not (otros.exists() or otros_su.exists())
+
+
+def _poner_perfil(u, perfil):
+    if perfil not in PERFILES:
+        raise ValidationError({"perfil": "Perfil desconocido."})
+    u.groups.remove(*Group.objects.filter(name__in=PERFILES))
+    u.groups.add(Group.objects.get_or_create(name=perfil)[0])
+    u.__dict__.pop("_perfiles_cache", None)  # perfil_de() vuelve a leer los grupos
+
+
+def cerrar_sesiones(u):
+    """Borra las sesiones abiertas del usuario y cierra sus WebSocket (después del commit)."""
+    for s in Session.objects.filter(expire_date__gt=timezone.now()):
+        if s.get_decoded().get("_auth_user_id") == str(u.pk):
+            s.delete()
+    transaction.on_commit(lambda: cerrar_conexiones(u.pk))
+
+
+@transaction.atomic
+def crear(actor, *, username, first_name, last_name="", perfil, request=None):
+    """Crea el usuario y devuelve (usuario, clave_temporal)."""
+    _puede_gestionar(actor, perfil_nuevo=perfil)
+    username = (username or "").strip().lower()
+    if not USUARIO_VALIDO.match(username):
+        raise ValidationError({"username": "De 3 a 30 caracteres: minúsculas, números, punto, guion o guion bajo."})
+    if User.objects.filter(username__iexact=username).exists():
+        raise ValidationError({"username": "Ese usuario ya existe (puede estar desactivado: actívalo)."})
+    if not (first_name or "").strip():
+        raise ValidationError({"first_name": "Escribe el nombre."})
+    clave = clave_temporal()
+    u = User(username=username, first_name=first_name.strip()[:150], last_name=(last_name or "").strip()[:150])
+    u.set_password(clave)
+    u.save()
+    _poner_perfil(u, perfil)
+    f = ficha_de(u)
+    f.debe_cambiar_clave = True
+    f.save()
+    registrar(Registro.Accion.CREAR, usuario=actor, objeto=u, cambios=_foto(u), request=request)
+    return u, clave
+
+
+@transaction.atomic
+def editar(actor, u, *, first_name=None, last_name=None, perfil=None, request=None):
+    _puede_gestionar(actor, objetivo=u, perfil_nuevo=perfil)
+    antes = _foto(u)
+    if first_name is not None:
+        if not first_name.strip():
+            raise ValidationError({"first_name": "Escribe el nombre."})
+        u.first_name = first_name.strip()[:150]
+    if last_name is not None:
+        u.last_name = last_name.strip()[:150]
+    if perfil is not None and perfil != antes["perfil"]:
+        if u.pk == actor.pk:
+            raise ValidationError({"perfil": "No puedes cambiar tu propio perfil."})
+        if antes["perfil"] == ADMIN and _quedaria_sin_admin(u):
+            raise ValidationError({"perfil": "Es el único administrador activo: crea otro antes."})
+        _poner_perfil(u, perfil)
+    u.save()
+    cambios = diferencias(antes, _foto(u))
+    if cambios:
+        registrar(Registro.Accion.MODIFICAR, usuario=actor, objeto=u, cambios=cambios, request=request)
+        if "perfil" in cambios:
+            cerrar_sesiones(u)  # entra de nuevo con los permisos nuevos (menú, grupos del WebSocket)
+    return u
+
+
+@transaction.atomic
+def cambiar_estado(actor, u, activo, request=None):
+    _puede_gestionar(actor, objetivo=u)
+    if u.is_active == activo:
+        return u
+    if not activo:
+        if u.pk == actor.pk:
+            raise ValidationError({"is_active": "No puedes desactivarte a ti mismo."})
+        if _quedaria_sin_admin(u):
+            raise ValidationError({"is_active": "Es el único administrador activo: crea otro antes."})
+    u.is_active = activo
+    u.save(update_fields=["is_active"])
+    registrar(
+        Registro.Accion.MODIFICAR, usuario=actor, objeto=u, cambios={"is_active": [not activo, activo]}, request=request
+    )
+    if not activo:
+        cerrar_sesiones(u)
+    return u
+
+
+@transaction.atomic
+def restablecer_clave(actor, u, request=None):
+    """Pone una clave temporal nueva, cierra las sesiones del usuario y la devuelve (se muestra una sola vez)."""
+    _puede_gestionar(actor, objetivo=u)
+    if u.pk == actor.pk:
+        raise ValidationError({"detail": "Para tu propia clave usa 'Cambiar mi contraseña'."})
+    clave = clave_temporal()
+    u.set_password(clave)
+    u.save(update_fields=["password"])
+    f = ficha_de(u)
+    f.debe_cambiar_clave = True
+    f.save()
+    cerrar_sesiones(u)
+    registrar(Registro.Accion.MODIFICAR, usuario=actor, objeto=u, detalle="Restableció la contraseña", request=request)
+    return clave
+
+
+@transaction.atomic
+def cambiar_mi_clave(u, actual, nueva, request=None):
+    if not u.check_password(actual or ""):
+        raise ValidationError({"actual": "La contraseña actual no es correcta."})
+    if (actual or "") == (nueva or ""):
+        raise ValidationError({"nueva": "La nueva contraseña debe ser distinta."})
+    password_validation.validate_password(nueva, user=u)
+    u.set_password(nueva)
+    u.save(update_fields=["password"])
+    f = ficha_de(u)
+    f.debe_cambiar_clave = False
+    f.clave_cambiada_en = timezone.now()
+    f.save()
+    registrar(Registro.Accion.MODIFICAR, usuario=u, objeto=u, detalle="Cambió su contraseña", request=request)
+    return u

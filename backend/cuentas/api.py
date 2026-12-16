@@ -7,7 +7,7 @@ la empresa desde que se inicia (no se alarga con el uso ni se cierra por inactiv
 
 from datetime import timedelta
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -24,6 +24,7 @@ from auditoria.models import Registro
 from auditoria.servicios import registrar
 from configuracion.models import Empresa
 
+from . import gestion
 from .seguridad import ControlIntentos
 from .usuarios import datos_usuario
 
@@ -89,6 +90,15 @@ class LogoutView(APIView):
 class YoView(APIView):
     def get(self, request):
         return Response(datos_usuario(request.user))
+
+
+class CambiarClaveView(APIView):
+    """La persona cambia su propia contraseña (obligatorio si tiene una temporal, #20)."""
+
+    def post(self, request):
+        gestion.cambiar_mi_clave(request.user, request.data.get("actual"), request.data.get("nueva"), request)
+        update_session_auth_hash(request, request.user)  # la sesión sigue abierta con la clave nueva
+        return Response({"user": datos_usuario(request.user)})
 
 
 def csrf_fallido(request, reason=""):

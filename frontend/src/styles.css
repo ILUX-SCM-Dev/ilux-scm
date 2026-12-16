@@ -746,6 +746,19 @@ fieldset:disabled .sino-opcion {
   height: auto;
   font-size: 1.75rem;
 }
+.aviso-clave {
+  border: 2px solid var(--tinta);
+}
+.clave-temporal {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  user-select: all;
+}
+.fila-inactiva td {
+  color: var(--tinta-3);
+}
 .fila-izq {
   display: flex;
   align-items: center;
