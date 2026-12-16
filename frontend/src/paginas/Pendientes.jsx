@@ -4,7 +4,7 @@ import Icono from '../componentes/Icono.jsx'
 
 // Lo hecho sin señal que todavía no llega al servidor (#25). Se envía solo, en orden, al volver la conexión.
 export default function Pendientes() {
-  const { cola, enviarCola, descartarCola, online, avisar } = useApp()
+  const { cola, colaAjena, enviarCola, descartarCola, online, avisar } = useApp()
   const hayPendientes = cola.some((c) => c.estado === 'pendiente')
   return (
     <div className="stack">
@@ -18,6 +18,12 @@ export default function Pendientes() {
           <strong>No hay nada pendiente</strong>
           <span>Todo lo que hiciste ya está en el servidor.</span>
         </div>
+      )}
+      {colaAjena > 0 && (
+        <p className="ayuda">
+          En este celular hay {colaAjena === 1 ? '1 acción de otra cuenta' : `${colaAjena} acciones de otra cuenta`}{' '}
+          esperando a que esa persona vuelva a entrar. No se ven ni se envían desde tu sesión.
+        </p>
       )}
       {cola.length > 0 && (
         <div className="lista">

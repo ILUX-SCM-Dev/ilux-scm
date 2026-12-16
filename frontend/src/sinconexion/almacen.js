@@ -1,6 +1,7 @@
 // Copia local en IndexedDB para trabajar sin señal (#25, D11, docs/diseno/05-sin-conexion.md).
 // Dos almacenes: "datos" (clave → valor: paquete del servidor, sesión) y "cola" (acciones por enviar, en orden).
-// Se borra entero al cerrar sesión (D25).
+// Al cerrar sesión se borra la copia de datos y las acciones de esa cuenta (D25). Las acciones de otra cuenta cuya
+// sesión venció se conservan hasta que esa persona vuelva a entrar (05-sin-conexion.md, AUD-02).
 import { openDB } from 'idb'
 
 const NOMBRE = 'scm'
@@ -40,6 +41,22 @@ export async function colaGuardar(accion) {
 
 export async function colaQuitar(id) {
   await (await db()).delete('cola', id)
+}
+
+// Cierre voluntario de `usuarioId`: borra los datos y SUS acciones; las de otras cuentas quedan
+export async function borrarAlSalir(usuarioId) {
+  const base = await db()
+  const tx = base.transaction(['datos', 'cola'], 'readwrite')
+  const cola = tx.objectStore('cola')
+  const ajenas = (await cola.getAll()).filter((a) => a.usuarioId !== usuarioId).length
+  let cursor = await cola.openCursor()
+  while (cursor) {
+    if (cursor.value.usuarioId === usuarioId) await cursor.delete()
+    cursor = await cursor.continue()
+  }
+  await tx.objectStore('datos').clear()
+  await tx.done
+  return ajenas
 }
 
 export async function borrarTodo() {

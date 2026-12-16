@@ -1,0 +1,138 @@
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppProvider, useApp } from './contexto.jsx'
+import Pendientes from './paginas/Pendientes.jsx'
+import { borrarTodo, colaGuardar, colaListar, guardarDato, leerDato } from './sinconexion/almacen.js'
+import { accionRemision } from './sinconexion/cola.js'
+
+// AUD-02: en un celular compartido cada cuenta ve, cuenta y descarta solo SUS acciones pendientes.
+const A = { id: 1, username: 'ana', permisos: [] }
+const B = { id: 2, username: 'beto', permisos: [] }
+const accion = (u, n) => accionRemision({ id: `rem-${u.id}-${n}`, items: [{}] }, u.id, `2027-01-0${n}T10:00:00Z`)
+
+let ctx
+function Espia() {
+  ctx = useApp()
+  return null
+}
+function montar(user) {
+  localStorage.setItem('ilux_user', JSON.stringify(user))
+  return render(
+    <MemoryRouter>
+      <AppProvider>
+        <Espia />
+        <Pendientes />
+      </AppProvider>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(async () => {
+  localStorage.clear()
+  await borrarTodo()
+  // Sin servidor: toda petición falla como si no hubiera red
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))),
+  )
+})
+afterEach(() => vi.unstubAllGlobals())
+
+describe('cola por usuario (AUD-02)', () => {
+  it('B no ve, no cuenta ni descarta lo que A dejó pendiente al vencer su sesión', async () => {
+    await colaGuardar(accion(A, 1))
+    montar(B)
+    expect(await screen.findByText('No hay nada pendiente')).toBeInTheDocument()
+    await waitFor(() => expect(ctx.pendientes).toBe(0))
+    expect(ctx.cola).toEqual([])
+    expect(await screen.findByText(/1 acción de otra cuenta/)).toBeInTheDocument() // la cola se lee después
+    await act(() => ctx.descartarCola(accion(A, 1).id))
+    const todas = await colaListar()
+    expect(todas.map((a) => a.usuarioId)).toEqual([A.id]) // sigue ahí: no era de B
+  })
+
+  it('cuando A vuelve a entrar ve sus pendientes', async () => {
+    const a = accion(A, 1)
+    await colaGuardar(a)
+    await colaGuardar(accion(B, 2))
+    montar(A)
+    await waitFor(() => expect(ctx.cola.map((x) => x.id)).toEqual([a.id]))
+    expect(screen.getByText(/Remisión firmada/)).toBeInTheDocument()
+  })
+
+  it('el cierre voluntario de B borra su copia y sus acciones, no las de A', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await colaGuardar(accion(A, 1))
+    await colaGuardar(accion(B, 2))
+    await guardarDato('paquete', { catalogo: [{ codigo: 'X' }] })
+    montar(B)
+    await waitFor(() => expect(ctx.pendientes).toBe(1))
+    await act(() => ctx.salir())
+    expect((await colaListar()).map((a) => a.usuarioId)).toEqual([A.id])
+    expect(await leerDato('paquete')).toBeNull()
+    expect(ctx.user).toBeNull()
+  })
+
+  it('una respuesta vieja del servidor no vuelve a llenar datos después de salir', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let soltar
+    const lenta = new Promise((r) => (soltar = r))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/sincronizacion/paquete/'))
+          return lenta.then(
+            () =>
+              new Response(JSON.stringify({ catalogo: [{ codigo: 'VIEJO' }], proyectos: [], unidades: [] }), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              }),
+          )
+        return Promise.reject(new TypeError('Failed to fetch'))
+      }),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    await act(() => ctx.salir())
+    await act(async () => soltar())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(ctx.maestros.catalogo).toEqual([])
+    expect(await leerDato('paquete')).toBeNull()
+  })
+
+  it('si otra pestaña cambia de cuenta, esta pestaña también', async () => {
+    await colaGuardar(accion(A, 1))
+    montar(B)
+    await waitFor(() => expect(ctx.user.id).toBe(B.id))
+    localStorage.setItem('ilux_user', JSON.stringify(A))
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'ilux_user' })))
+    await waitFor(() => expect(ctx.cola).toHaveLength(1))
+    expect(ctx.user.id).toBe(A.id)
+    localStorage.removeItem('ilux_user')
+    await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'ilux_user' })))
+    expect(ctx.user).toBeNull()
+    expect(ctx.cola).toEqual([])
+  })
+
+  it('al salir, el aviso cuenta solo las pendientes propias', async () => {
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    await colaGuardar(accion(A, 1))
+    montar(B)
+    await waitFor(() => expect(ctx.user?.id).toBe(B.id))
+    await act(() => ctx.salir())
+    expect(confirmar).not.toHaveBeenCalled() // B no tiene nada pendiente: sale sin preguntar
+    expect((await colaListar()).length).toBe(1)
+  })
+})
+
+describe('Pendientes', () => {
+  it('descartar pide confirmación y quita solo la propia', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await colaGuardar(accion(B, 2))
+    montar(B)
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar' }))
+    await waitFor(() => expect(ctx.cola).toEqual([]))
+  })
+})
