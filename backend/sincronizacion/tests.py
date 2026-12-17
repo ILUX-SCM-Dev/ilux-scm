@@ -1,5 +1,6 @@
 """Cola del celular: reenvíos sin duplicar y paquete para trabajar sin señal (#25)."""
 
+import io
 import uuid
 
 from django.test import override_settings
@@ -69,7 +70,7 @@ class IdempotenciaTests(ConRemisiones):
 
         self.c.post("/api/remisiones/guardar/", self.payload(), format="json", HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
         AccionSincronizada.objects.update(recibida_en=timezone.now() - timedelta(days=31))
-        call_command("limpiar_sincronizacion", stdout=open("/dev/null", "w"))  # noqa: SIM115
+        call_command("limpiar_sincronizacion", stdout=io.StringIO())
         self.assertFalse(AccionSincronizada.objects.exists())
 
 
