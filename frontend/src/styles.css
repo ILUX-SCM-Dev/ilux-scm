@@ -2232,6 +2232,22 @@ fieldset.grupo-solicitud {
   display: grid;
   gap: 0.35rem;
 }
+.historial .cambios {
+  margin: 0.25rem 0 0.4rem;
+  padding-left: 1.1rem;
+  color: var(--tinta-3);
+}
+
+/* Firma de autorización (#35): solo la ven la líder, el director y el administrador (D1) */
+.firma-img {
+  display: block;
+  max-width: 260px;
+  height: auto;
+  margin-top: 0.35rem;
+  background: #fff;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+}
 
 /* Panel de solicitudes (#33): la fila completa abre el detalle; las que llegaron en vivo se marcan */
 .tabla .fila-nueva td {

@@ -1,0 +1,283 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api.js'
+import { borrarTodo, leerDato } from '../sinconexion/almacen.js'
+import { valorTexto } from './revisionDatos.js'
+
+// El recuadro de firma necesita un canvas real: aquí se simula con un trazo o sin él
+const firma = vi.hoisted(() => ({ vacia: false }))
+vi.mock('signature_pad', () => ({
+  default: class {
+    addEventListener() {}
+    off() {}
+    clear() {}
+    isEmpty() {
+      return firma.vacia
+    }
+    toData() {
+      return []
+    }
+    fromData() {}
+    toDataURL() {
+      return 'data:image/png;base64,FIRMA'
+    }
+  },
+}))
+
+// jsdom no dibuja: el recuadro de firma pide un contexto 2D que aquí no existe
+HTMLCanvasElement.prototype.getContext = () => null
+
+const permisos = new Set(['solicitud.ver_todas', 'bitacora.ver'])
+const app = {
+  user: { id: 9, nombre: 'Laura' },
+  online: true,
+  maestros: { catalogo: [{ id: 1, codigo: '100', nombre: 'Cable', unidad: 'MT', admite_decimales: true }] },
+  avisar: vi.fn(),
+  puede: (p) => permisos.has(p),
+}
+vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
+const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }))
+vi.mock('../api.js', async (orig) => ({
+  ...(await orig()),
+  api,
+  blobUrl: vi.fn(async () => 'blob:firma'),
+}))
+const { default: DetalleSolicitud } = await import('../paginas/DetalleSolicitud.jsx')
+
+const sol = (extra = {}) => ({
+  id: 'u1',
+  numero: 'SOL-2030-0001',
+  numero_mostrado: 'SOL-2030-0001',
+  estado: 'EN_REVISION',
+  estado_nombre: 'En revisión',
+  solicitante: 5,
+  solicitante_nombre: 'Oscar',
+  proyecto: 7,
+  proyecto_nombre: 'Obra norte',
+  creada_en: '2030-01-01T10:00:00Z',
+  fecha_requerida: '2030-01-10',
+  tipo_material: true,
+  tipo_cotizacion: false,
+  elementos: [{ id: 1, material: 1, codigo: '100', nombre: 'Cable', unidad: 'MT', cantidad: '3.00' }],
+  actividades: ['Tender cable'],
+  observaciones: '',
+  tecnicos: 1,
+  devoluciones: [],
+  autorizaciones: [],
+  aprobacion_cliente: null,
+  acciones: ['editar', 'devolver', 'aprobar_revision', 'cancelar'],
+  version: 3,
+  ...extra,
+})
+
+function rutas(det, historial = []) {
+  api.get.mockImplementation(async (p) => (p.endsWith('/historial/') ? historial : det))
+}
+const montar = () =>
+  render(
+    <MemoryRouter initialEntries={['/solicitudes/u1']}>
+      <Routes>
+        <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+describe('Revisión de la líder (#34)', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.online = true
+    firma.vacia = false
+  })
+
+  it('devuelve con motivo obligatorio y la versión que estaba viendo', async () => {
+    rutas(sol())
+    api.post.mockResolvedValue(
+      sol({ estado: 'DEVUELTA', estado_nombre: 'Devuelta para corrección', acciones: [], version: 4 }),
+    )
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Devolver para corrección' }))
+    const d = screen.getByRole('dialog')
+    await userEvent.click(within(d).getByRole('button', { name: 'Devolver' }))
+    expect(within(d).getByRole('alert')).toHaveTextContent('Escribe el motivo')
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.type(within(d).getByLabelText('Motivo'), 'Falta el tablero')
+    await userEvent.click(within(d).getByRole('button', { name: 'Devolver' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/devolver/', { comentario: 'Falta el tablero', version: 3 })
+    expect(await screen.findByText('Devuelta para corrección')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // La copia sin señal queda al día
+    expect(await leerDato('solicitud_9_u1')).toMatchObject({ estado: 'DEVUELTA', version: 4 })
+  })
+
+  it('modifica solo los campos de la revisión, con la versión', async () => {
+    rutas(sol())
+    api.patch.mockResolvedValue(sol({ tecnicos: 2, version: 4 }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    const tecnicos = screen.getByLabelText('Número de técnicos')
+    await userEvent.clear(tecnicos)
+    await userEvent.type(tecnicos, '2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    const [ruta, cuerpo] = api.patch.mock.calls[0]
+    expect(ruta).toBe('/solicitudes/u1/')
+    expect(cuerpo).toMatchObject({ version: 3, tecnicos: 2, actividades: ['Tender cable'] })
+    expect(cuerpo.elementos).toEqual([{ material: 1, cantidad: '3', observacion: '' }])
+    expect(cuerpo).not.toHaveProperty('proyecto')
+    expect(cuerpo).not.toHaveProperty('numero_servicio')
+    expect(cuerpo).not.toHaveProperty('tipo_cotizacion')
+    expect(await screen.findByRole('button', { name: 'Modificar' })).toBeInTheDocument()
+  })
+
+  it('si alguien la cambió antes (409 versión) lo dice y recarga', async () => {
+    rutas(sol())
+    api.post.mockRejectedValue(new ApiError('Versión vieja', 409, 'version'))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Devolver para corrección' }))
+    await userEvent.type(screen.getByLabelText('Motivo'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'Devolver' }))
+    expect(await screen.findByText(/Alguien más cambió esta solicitud/)).toBeInTheDocument()
+    await waitFor(() => expect(api.get.mock.calls.filter(([p]) => p === '/solicitudes/u1/').length).toBe(2))
+  })
+
+  it('sin señal los botones de revisión quedan deshabilitados (D11)', async () => {
+    app.online = false
+    rutas(sol())
+    montar()
+    expect(await screen.findByText(/necesitan señal/)).toBeInTheDocument()
+    for (const n of ['Modificar', 'Devolver para corrección', 'Aprobar'])
+      expect(screen.getByRole('button', { name: n })).toBeDisabled()
+  })
+
+  it('muestra los cambios de la bitácora con el valor anterior y el nuevo', async () => {
+    rutas(sol(), [
+      {
+        fecha: '2030-01-02T10:00:00Z',
+        usuario_nombre: 'Laura',
+        accion: 'MODIFICAR',
+        accion_nombre: 'Modificó',
+        cambios: { elementos: [['100 × 3'], ['100 × 5']], tecnicos: [1, 2] },
+        detalle: '',
+      },
+    ])
+    montar()
+    expect(await screen.findByText('Cambios registrados')).toBeInTheDocument()
+    expect(screen.getByText(/100 × 3 → 100 × 5/)).toBeInTheDocument()
+    expect(screen.getByText(/1 → 2/)).toBeInTheDocument()
+  })
+
+  it('sin permiso de bitácora no pide el historial', async () => {
+    permisos.delete('bitacora.ver')
+    rutas(sol({ acciones: [] }))
+    montar()
+    await screen.findByRole('heading', { name: 'Solicitud SOL-2030-0001' })
+    expect(api.get).not.toHaveBeenCalledWith('/solicitudes/u1/historial/')
+    expect(screen.queryByRole('button', { name: 'Devolver para corrección' })).not.toBeInTheDocument()
+    permisos.add('bitacora.ver')
+  })
+
+  it('valorTexto', () => {
+    expect([null, true, false, [], ['a', 'b'], 3].map(valorTexto)).toEqual(['—', 'Sí', 'No', '—', 'a, b', '3'])
+  })
+})
+
+describe('Aprobación y firma (#35)', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.online = true
+    firma.vacia = false
+  })
+
+  it('aprobar y firmar manda la firma; aprobar sin firmar no', async () => {
+    rutas(sol())
+    api.post.mockResolvedValue(sol({ estado: 'AUTORIZADA', estado_nombre: 'Autorizada para almacén', acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).getByText(/a nombre de Laura/)).toBeInTheDocument()
+    await userEvent.click(within(d).getByRole('button', { name: 'Aprobar y firmar' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/aprobar-revision/', {
+      version: 3,
+      firma: 'data:image/png;base64,FIRMA',
+    })
+    expect(await screen.findByText('Autorizada para almacén')).toBeInTheDocument()
+  })
+
+  it('sin trazo no deja aprobar y firmar; sí aprobar sin firmar', async () => {
+    firma.vacia = true
+    rutas(sol())
+    api.post.mockResolvedValue(sol({ estado: 'PENDIENTE_AUTORIZACION', estado_nombre: 'Pendiente', acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Aprobar y firmar' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Firma en el recuadro')
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Aprobar sin firmar' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/aprobar-revision/', { version: 3 })
+  })
+
+  it('con Cotización avisa que falta la aprobación del cliente y la marca con nota', async () => {
+    rutas(sol({ tipo_cotizacion: true }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
+    expect(screen.getByText(/falta marcar la aprobación del cliente/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+
+    rutas(
+      sol({
+        tipo_cotizacion: true,
+        estado: 'PENDIENTE_APROBACION_CLIENTE',
+        acciones: ['aprobacion_cliente'],
+        autorizaciones: [
+          { tipo: 'LIDER', tipo_nombre: 'Líder', usuario_nombre: 'Laura', fecha: '2030-01-02T10:00:00Z' },
+        ],
+      }),
+    )
+    api.post.mockResolvedValue(sol({ estado: 'AUTORIZADA', estado_nombre: 'Autorizada para almacén', acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Marcar aprobación del cliente' }))
+    expect(screen.getByText(/Ya tiene firma: queda autorizada/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Nota (opcional)'), 'Correo del 3 de enero')
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar aprobada' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/aprobacion-cliente/', {
+      nota: 'Correo del 3 de enero',
+      version: 3,
+    })
+  })
+
+  it('el director firma una pendiente de autorización', async () => {
+    rutas(sol({ estado: 'PENDIENTE_AUTORIZACION', acciones: ['firmar'] }))
+    api.post.mockResolvedValue(sol({ estado: 'AUTORIZADA', estado_nombre: 'Autorizada para almacén', acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Firmar autorización' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Firmar y autorizar' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/firmar/', {
+      version: 3,
+      firma: 'data:image/png;base64,FIRMA',
+    })
+  })
+
+  it('la imagen de la firma solo se pide cuando la API manda firma_url (D1)', async () => {
+    const { blobUrl } = await import('../api.js')
+    const aut = { tipo: 'DIRECTOR', tipo_nombre: 'Director', usuario_nombre: 'Diana', fecha: '2030-01-02T10:00:00Z' }
+    rutas(sol({ estado: 'AUTORIZADA', acciones: [], autorizaciones: [aut] }))
+    const { unmount } = montar()
+    expect(await screen.findByText(/Firmada por Diana/)).toBeInTheDocument()
+    expect(blobUrl).not.toHaveBeenCalled()
+    unmount()
+    rutas(
+      sol({
+        estado: 'AUTORIZADA',
+        acciones: [],
+        autorizaciones: [{ ...aut, firma_url: '/api/solicitudes/u1/firmas/4/' }],
+      }),
+    )
+    montar()
+    expect(await screen.findByAltText('Firma de Diana')).toHaveAttribute('src', 'blob:firma')
+    expect(blobUrl).toHaveBeenCalledWith('/solicitudes/u1/firmas/4/')
+  })
+})
