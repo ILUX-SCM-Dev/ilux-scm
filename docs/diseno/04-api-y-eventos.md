@@ -7,6 +7,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 - Base `/api/`, JSON, sesión con cookie y CSRF en todo lo que no sea `GET` (#62). Sin versión en la URL mientras haya un solo cliente (la PWA se publica junto con el servidor).
 - Nombres en español y en plural: `/api/solicitudes/`, `/api/remisiones/`.
 - Las transiciones de estado son acciones `POST` aparte, nunca un `PATCH` al campo `estado`: `POST /api/solicitudes/{id}/enviar/`.
+- Las remisiones nuevas viven en `/api/despachos/` mientras `/api/remisiones/` sea del prototipo (y de la cola de los celulares); se unifican en #46.
 - Listas paginadas de 50 (ya configurado) con `?page=`; filtros por parámetros (`?estado=`, `?numero=`, `?proyecto=`, `?q=`).
 - **Errores** (formato que ya usa el prototipo):
   ```json
@@ -33,8 +34,8 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/solicitudes/{id}/` | GET PATCH | Detalle y edición | #27 #34 |
 | `/api/solicitudes/{id}/enviar/` · `devolver/` · `aprobar-revision/` · `aprobacion-cliente/` · `firmar/` · `cancelar/` | POST | Transiciones (ver [02](02-estados.md)) | #31 #34 #35 #36 |
 | `/api/solicitudes/{id}/pdf/` · `excel/` · `historial/` | GET | Documentos e historial | #37 #54 |
-| `/api/remisiones/?estado=&solicitud=&numero=` | GET POST | Remisiones; crear en preparación | #40 |
-| `/api/remisiones/{id}/` | GET PATCH | Detalle; editar en preparación | #40 |
+| `/api/despachos/?solicitud=&estado=` | GET POST | Remisiones nuevas. POST `{solicitud}` abre la preparación (201) o devuelve la que ya estaba abierta (200) | #40 |
+| `/api/despachos/{id}/` · `descartar/` | GET PATCH · POST | Detalle con lo pedido y lo que falta; editar la copia de trabajo (`version` + `elementos`); descartar | #40 |
 | `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
 | `/api/remisiones/{id}/pdf/?version=` | GET | PDF oficial guardado | #45 |
 | `/api/remisiones/qr/{token}/` | GET | Resuelve el QR firmado a la remisión (exige sesión) | #48 |

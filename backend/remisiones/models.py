@@ -24,7 +24,7 @@ class Empleado(models.Model):
         return f"{self.nombre} ({self.cedula})"
 
 
-class Remision(models.Model):
+class RemisionPrototipo(models.Model):
     class Estado(models.TextChoices):
         BORRADOR = "BORRADOR", "Borrador"
         FIRMADA = "FIRMADA", "Firmada"
@@ -34,11 +34,11 @@ class Remision(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     # El número oficial se asigna al firmar
     numero = models.PositiveIntegerField(unique=True, null=True, blank=True, editable=False)
-    proyecto = models.ForeignKey("proyectos.Proyecto", on_delete=models.PROTECT, related_name="remisiones")
+    proyecto = models.ForeignKey("proyectos.Proyecto", on_delete=models.PROTECT, related_name="remisiones_prototipo")
     entregada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_entregadas"
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_prototipo_entregadas"
     )
-    recibida_por = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="remisiones_recibidas")
+    recibida_por = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="remisiones_prototipo_recibidas")
     estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.BORRADOR)
     observaciones = models.TextField(blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
@@ -52,7 +52,7 @@ class Remision(models.Model):
         null=True,
         blank=True,
         on_delete=models.PROTECT,
-        related_name="remisiones_anuladas",
+        related_name="remisiones_prototipo_anuladas",
     )
 
     class Meta:
@@ -63,7 +63,7 @@ class Remision(models.Model):
 
     def save(self, *args, **kwargs):
         if not self._state.adding:
-            anterior = Remision.objects.filter(pk=self.pk).values_list("estado", flat=True).first()
+            anterior = RemisionPrototipo.objects.filter(pk=self.pk).values_list("estado", flat=True).first()
             if anterior == self.Estado.ANULADA:
                 raise ValidationError("Una remisión anulada no se puede modificar.")
             if anterior == self.Estado.FIRMADA and self.estado != self.Estado.ANULADA:
@@ -102,8 +102,8 @@ class Remision(models.Model):
         self.save()
 
 
-class ItemRemision(models.Model):
-    remision = models.ForeignKey(Remision, on_delete=models.CASCADE, related_name="items")
+class ItemRemisionPrototipo(models.Model):
+    remision = models.ForeignKey(RemisionPrototipo, on_delete=models.CASCADE, related_name="items")
     material = models.ForeignKey(Material, on_delete=models.PROTECT)
     cantidad = models.DecimalField(max_digits=12, decimal_places=2)
     observacion = models.CharField(max_length=255, blank=True)
@@ -128,7 +128,7 @@ class ItemRemision(models.Model):
         return super().delete(*args, **kwargs)
 
     def _validar_borrador(self):
-        if self.remision.estado != Remision.Estado.BORRADOR:
+        if self.remision.estado != RemisionPrototipo.Estado.BORRADOR:
             raise ValidationError("Solo se pueden modificar ítems de una remisión en borrador.")
 
     def clean(self):
@@ -143,7 +143,7 @@ class ItemRemision(models.Model):
 
 
 class Firma(models.Model):
-    remision = models.OneToOneField(Remision, on_delete=models.PROTECT, related_name="firma")
+    remision = models.OneToOneField(RemisionPrototipo, on_delete=models.PROTECT, related_name="firma")
     imagen = models.FileField(upload_to="firmas/%Y/%m/")
     nombre = models.CharField(max_length=150)
     cedula = models.CharField(max_length=20)
@@ -157,7 +157,7 @@ class Firma(models.Model):
 class Devolucion(models.Model):
     """Registro de que una herramienta o equipo entregado fue devuelto."""
 
-    item = models.OneToOneField(ItemRemision, on_delete=models.PROTECT, related_name="devolucion")
+    item = models.OneToOneField(ItemRemisionPrototipo, on_delete=models.PROTECT, related_name="devolucion")
     devuelta_en = models.DateTimeField(default=timezone.now)
     recibida_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="devoluciones_recibidas"
@@ -169,3 +169,82 @@ class Devolucion(models.Model):
 
     def __str__(self):
         return f"Devolución de {self.item}"
+
+
+# ---------------------------------------------------------------- remisión nueva (Fase 3, #40 en adelante)
+# Ver docs/diseno/01-modelo-de-datos.md y 02-estados.md. Convive con el prototipo de arriba hasta #46.
+
+
+class Remision(models.Model):
+    """Despacho de almacén ligado siempre a una solicitud (D14). En preparación es una copia de trabajo: la
+    solicitud original no se toca (§7.2). Al generarla (#41) recibe número; desde ahí cada cambio es una versión
+    nueva (D7)."""
+
+    class Estado(models.TextChoices):
+        EN_PREPARACION = "EN_PREPARACION", "En preparación"
+        GENERADA = "GENERADA", "Generada"
+        DESPACHADA = "DESPACHADA", "Despachada"
+        PENDIENTE_ENTREGA = "PENDIENTE_ENTREGA", "Pendiente de entrega"
+        RECIBIDA = "RECIBIDA", "Recibida"
+        RECIBIDA_NOVEDADES = "RECIBIDA_NOVEDADES", "Recibida con novedades"
+        ANULADA = "ANULADA", "Anulada"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    numero = models.PositiveIntegerField(unique=True, null=True, blank=True, editable=False)  # al generar (#41, D9)
+    solicitud = models.ForeignKey("solicitudes.Solicitud", on_delete=models.PROTECT, related_name="remisiones")
+    proyecto = models.ForeignKey("proyectos.Proyecto", on_delete=models.PROTECT, related_name="remisiones")
+    cliente = models.ForeignKey(
+        "proyectos.Cliente", on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones"
+    )
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.EN_PREPARACION)
+    es_ultima = models.BooleanField(default=False)  # cierra la solicitud al generar (D5)
+    creada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_creadas"
+    )
+    creada_en = models.DateTimeField(auto_now_add=True)
+    actualizada_en = models.DateTimeField(auto_now=True)
+    version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)
+
+    class Meta:
+        ordering = ["-creada_en"]
+        indexes = [models.Index(fields=["estado"]), models.Index(fields=["solicitud", "estado"])]
+
+    def __str__(self):
+        return f"Remisión {self.numero or 'en preparación'} de {self.solicitud}"
+
+    @property
+    def vigente(self):
+        """La versión que vale. En preparación es siempre la 1."""
+        return self.versiones.order_by("-numero").first()
+
+
+class VersionRemision(models.Model):
+    """Lo que lleva la remisión. La 1 se edita libre en preparación (D5); desde la 2, con motivo (D7, #44)."""
+
+    remision = models.ForeignKey(Remision, on_delete=models.CASCADE, related_name="versiones")
+    numero = models.PositiveSmallIntegerField(default=1)
+    motivo = models.TextField(blank=True)
+    creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    creada_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["remision", "numero"]
+        constraints = [models.UniqueConstraint(fields=["remision", "numero"], name="version_remision_unica")]
+
+    def __str__(self):
+        return f"Versión {self.numero} de {self.remision_id}"
+
+
+class ElementoRemision(models.Model):
+    version = models.ForeignKey(VersionRemision, on_delete=models.CASCADE, related_name="elementos")
+    material = models.ForeignKey(Material, on_delete=models.PROTECT, related_name="+")
+    cantidad = models.DecimalField(max_digits=12, decimal_places=2)  # enviado (columna E)
+    pendiente = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)  # columna P, al generar
+    observacion = models.CharField(max_length=255, blank=True)
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "id"]
+
+    def __str__(self):
+        return f"{self.material_id} × {self.cantidad}"

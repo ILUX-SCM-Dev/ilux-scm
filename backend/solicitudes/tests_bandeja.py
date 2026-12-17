@@ -107,3 +107,12 @@ class BandejaAlmacenTests(APITestCase):
         self.assertNotIn("total_elementos", d)
         self.assertEqual(d["autorizaciones"][0]["usuario_nombre"], "Laura Gómez")
         self.assertNotIn("firma_url", d["autorizaciones"][0])  # almacén no ve la imagen (D1)
+
+    def test_las_listas_paginan_con_orden_explicito(self):
+        import warnings
+
+        self.autorizada()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")  # UnorderedObjectListWarning sería un error
+            for ruta in (BANDEJA, "/api/solicitudes/", "/api/despachos/"):
+                self.assertEqual(self.como(self.alm).get(ruta).status_code, 200, ruta)

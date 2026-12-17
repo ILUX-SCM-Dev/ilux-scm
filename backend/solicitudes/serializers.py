@@ -99,6 +99,7 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
     # Bandeja de almacén (#39). Solo en el listado (la vista los prepara sin una consulta por fila)
     total_elementos = serializers.SerializerMethodField()
     firmas = serializers.SerializerMethodField()
+    preparacion = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitud
@@ -121,6 +122,7 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
             "version",
             "total_elementos",
             "firmas",
+            "preparacion",
         ]
 
     def get_numero_mostrado(self, o):
@@ -141,6 +143,13 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
     def get_total_elementos(self, o):
         return getattr(o, "total_elementos", None)
 
+    def get_preparacion(self, o):
+        # Despacho en preparación (#40): quién lo abrió, para que otra persona de almacén no empiece otro
+        p = getattr(o, "preparaciones", None)
+        if not p:
+            return None
+        return {"id": str(p[0].pk), "por": _nombre(p[0].creada_por), "desde": p[0].creada_en}
+
     def get_firmas(self, o):
         # Quién firmó la autorización y cuándo; nunca la imagen (D1)
         return [
@@ -152,6 +161,7 @@ class SolicitudSerializer(SolicitudListaSerializer):
     # El detalle ya trae los elementos y las autorizaciones completos: los resúmenes del listado sobran
     total_elementos = None
     firmas = None
+    preparacion = None
     elementos = serializers.SerializerMethodField()
     actividades = serializers.SerializerMethodField()
     devoluciones = serializers.SerializerMethodField()
@@ -160,7 +170,9 @@ class SolicitudSerializer(SolicitudListaSerializer):
     acciones = serializers.SerializerMethodField()
 
     class Meta(SolicitudListaSerializer.Meta):
-        fields = [f for f in SolicitudListaSerializer.Meta.fields if f not in ("total_elementos", "firmas")] + [
+        fields = [
+            f for f in SolicitudListaSerializer.Meta.fields if f not in ("total_elementos", "firmas", "preparacion")
+        ] + [
             "numero_cotizacion_interna",
             "tipo_material",
             "tipo_herramientas",

@@ -7,7 +7,7 @@ from rest_framework import serializers
 
 from proyectos.models import Proyecto
 
-from .models import Empleado, ItemRemision, Remision
+from .models import Empleado, ItemRemisionPrototipo, RemisionPrototipo
 
 MAX_FIRMA_BYTES = 600 * 1024
 PNG = b"\x89PNG\r\n\x1a\n"
@@ -29,7 +29,7 @@ class ItemSerializer(serializers.ModelSerializer):
     devuelto_en = serializers.SerializerMethodField()
 
     class Meta:
-        model = ItemRemision
+        model = ItemRemisionPrototipo
         fields = [
             "id",
             "material",
@@ -64,7 +64,7 @@ class RemisionListSerializer(serializers.ModelSerializer):
     total_items = serializers.SerializerMethodField()
 
     class Meta:
-        model = Remision
+        model = RemisionPrototipo
         fields = [
             "id",
             "numero",

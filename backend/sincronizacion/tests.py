@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
-from remisiones.models import Remision
+from remisiones.models import RemisionPrototipo
 from remisiones.tests import TMP_MEDIA, ApiRemisionesTests, Base
 
 from .models import AccionSincronizada
@@ -36,7 +36,7 @@ class IdempotenciaTests(ConRemisiones):
         r2 = self.c.post("/api/remisiones/guardar/", p, format="json", HTTP_IDEMPOTENCY_KEY=clave)
         self.assertEqual((r2.status_code, r2["Idempotent-Replayed"]), (201, "true"))
         self.assertEqual(r2.json()["numero"], r1.json()["numero"])
-        self.assertEqual(Remision.objects.count(), 1)
+        self.assertEqual(RemisionPrototipo.objects.count(), 1)
         self.assertEqual(AccionSincronizada.objects.get().estado_http, 201)
 
     def test_un_rechazo_tambien_se_guarda_y_se_repite_igual(self):

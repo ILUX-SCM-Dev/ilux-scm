@@ -123,12 +123,12 @@ class LogoTests(Base):
 
     def test_el_pdf_usa_nombre_y_logo_de_la_empresa(self):
         from proyectos.pruebas import proyecto
-        from remisiones.models import Empleado, Remision
+        from remisiones.models import Empleado, RemisionPrototipo
         from remisiones.services.pdf import generar_pdf
 
         self.admin.patch("/api/configuracion/", {"nombre": "Empresa Demo", "version": 0}, format="json")
         self.admin.put("/api/configuracion/logo/", {"logo": imagen()}, format="multipart")
-        r = Remision.objects.create(
+        r = RemisionPrototipo.objects.create(
             proyecto=proyecto("P"),
             entregada_por=usuario("al", ALMACEN),
             recibida_por=Empleado.objects.create(nombre="E", cedula="1"),

@@ -19,7 +19,7 @@ from cuentas.permisos import ADMIN, ALMACEN
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 
-from .models import Empleado, ItemRemision, Remision
+from .models import Empleado, ItemRemisionPrototipo, RemisionPrototipo
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -48,7 +48,7 @@ class Base(TestCase):
         cls.emp = Empleado.objects.create(nombre="Carlos Pérez", cedula="123")
 
     def nueva(self, **kw):
-        return Remision.objects.create(proyecto=self.proy, entregada_por=self.op, recibida_por=self.emp, **kw)
+        return RemisionPrototipo.objects.create(proyecto=self.proy, entregada_por=self.op, recibida_por=self.emp, **kw)
 
 
 @override_settings(MEDIA_ROOT=TMP_MEDIA)
@@ -60,7 +60,7 @@ class ReglasDeNegocioTests(Base):
 
     def firmada(self):
         r = self.nueva()
-        ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=5)
+        ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad=5)
         r.firmar(ContentFile(b"x", name="f.png"), "Carlos", "123")
         return r
 
@@ -74,7 +74,7 @@ class ReglasDeNegocioTests(Base):
         r = self.nueva()
         with self.assertRaises(ValidationError):
             r.firmar(ContentFile(b"x", name="f.png"), "Carlos", "123")
-        ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=1)
+        ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad=1)
         with self.assertRaises(ValidationError):
             r.firmar(ContentFile(b"x", name="f.png"), "", "")
         # Ningún número gastado: la firma fallida no consume la serie (#22)
@@ -86,7 +86,7 @@ class ReglasDeNegocioTests(Base):
         with self.assertRaises(ValidationError):
             r.save()
         with self.assertRaises(ValidationError):
-            ItemRemision.objects.create(remision=r, material=self.cable, cantidad=1)
+            ItemRemisionPrototipo.objects.create(remision=r, material=self.cable, cantidad=1)
         with self.assertRaises(ValidationError):
             r.items.first().delete()
 
@@ -107,19 +107,19 @@ class ReglasDeNegocioTests(Base):
 
     def test_decimales_solo_en_metros_y_kilos(self):
         r = self.nueva()
-        ItemRemision.objects.create(remision=r, material=self.cable, cantidad="12.5")
+        ItemRemisionPrototipo.objects.create(remision=r, material=self.cable, cantidad="12.5")
         with self.assertRaises(ValidationError):
-            ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad="1.5")
+            ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad="1.5")
 
     def test_cantidad_positiva_y_material_unico(self):
         r = self.nueva()
         with self.assertRaises(ValidationError):
-            ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=0)
-        ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=1)
+            ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad=0)
+        ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad=1)
         from django.db import IntegrityError, transaction
 
         with self.assertRaises(IntegrityError), transaction.atomic():
-            ItemRemision.objects.create(remision=r, material=self.tornillo, cantidad=2)
+            ItemRemisionPrototipo.objects.create(remision=r, material=self.tornillo, cantidad=2)
 
 
 @override_settings(MEDIA_ROOT=TMP_MEDIA)
@@ -165,7 +165,7 @@ class ApiRemisionesTests(Base):
         p["items"] = [{"material": self.tornillo.id, "cantidad": "9"}]
         r = self.c.post("/api/remisiones/guardar/", p, format="json").json()
         self.assertEqual(len(r["items"]), 1)
-        self.assertEqual(Remision.objects.count(), 1)
+        self.assertEqual(RemisionPrototipo.objects.count(), 1)
 
     def test_guardar_y_firmar_en_un_paso_e_idempotente(self):
         p = self.firmar_payload()
@@ -177,7 +177,7 @@ class ApiRemisionesTests(Base):
         r2 = self.c.post("/api/remisiones/guardar/", p, format="json")  # reenvío desde el celular
         self.assertEqual(r2.status_code, 200)
         self.assertEqual(r2.json()["numero"], 1)
-        self.assertEqual(Remision.objects.count(), 1)
+        self.assertEqual(RemisionPrototipo.objects.count(), 1)
 
     def test_crear_firmar_y_anular_quedan_en_la_bitacora(self):
         from auditoria.models import Registro
@@ -188,13 +188,13 @@ class ApiRemisionesTests(Base):
         self.c.post(
             f"/api/remisiones/{p['id']}/anular/", {"motivo": "Se despachó al proyecto equivocado"}, format="json"
         )
-        regs = list(Registro.objects.filter(modelo="remisiones.Remision", objeto_id=p["id"]).order_by("id"))
+        regs = list(Registro.objects.filter(modelo="remisiones.RemisionPrototipo", objeto_id=p["id"]).order_by("id"))
         self.assertEqual(
             [r.accion for r in regs], [Registro.Accion.CREAR, Registro.Accion.FIRMAR, Registro.Accion.ANULAR]
         )
         self.assertEqual(regs[0].usuario, self.op)
         self.assertEqual(regs[2].detalle, "Se despachó al proyecto equivocado")
-        self.assertEqual(regs[1].objeto_texto, str(Remision.objects.get(pk=p["id"])))  # ya con número
+        self.assertEqual(regs[1].objeto_texto, str(RemisionPrototipo.objects.get(pk=p["id"])))  # ya con número
 
     def test_firmada_no_se_edita_por_api(self):
         p = self.firmar_payload()
@@ -219,14 +219,14 @@ class ApiRemisionesTests(Base):
         self.assertEqual(self.c.post("/api/remisiones/guardar/", sin_firma, format="json").status_code, 400)
         firma_mala = self.payload(firmar=True, firma={"imagen": "data:image/png;base64,AAAA"})
         self.assertEqual(self.c.post("/api/remisiones/guardar/", firma_mala, format="json").status_code, 400)
-        self.assertEqual(Remision.objects.count(), 0)  # todo o nada
+        self.assertEqual(RemisionPrototipo.objects.count(), 0)  # todo o nada
 
     def test_fallo_a_mitad_no_deja_basura(self):
         p = self.payload(
             items=[{"material": self.cable.id, "cantidad": "1"}, {"material": self.tornillo.id, "cantidad": "1.5"}]
         )
         self.c.post("/api/remisiones/guardar/", p, format="json")
-        self.assertEqual(Remision.objects.count(), 0)
+        self.assertEqual(RemisionPrototipo.objects.count(), 0)
 
     def test_anular_segun_perfil(self):
         d = self.c.post("/api/remisiones/guardar/", self.firmar_payload(), format="json").json()
