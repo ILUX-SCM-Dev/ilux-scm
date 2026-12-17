@@ -6,7 +6,9 @@ import Marca from './Marca.jsx'
 
 export default function Layout() {
   const { user, salir, online, cola, pendientes, puede, toast, empresa, enVivo } = useApp()
-  const rechazadas = cola.length - pendientes
+  // AUD-44: las detenidas por depender de una rechazada no las rechazó el servidor; se cuentan aparte
+  const rechazadas = cola.filter((c) => c.estado === 'rechazada').length
+  const detenidas = cola.length - pendientes - rechazadas
   const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
     puede,
   )
@@ -117,6 +119,7 @@ export default function Layout() {
             <span>
               {pendientes > 0 && `${pendientes} pendiente(s) de enviar. `}
               {rechazadas > 0 && `${rechazadas} rechazada(s) por el servidor. `}
+              {detenidas > 0 && `${detenidas} detenida(s) por depender de una rechazada. `}
               <Link to="/pendientes">Ver</Link>
             </span>
           </div>

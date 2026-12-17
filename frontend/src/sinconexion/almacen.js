@@ -77,6 +77,25 @@ export async function guardarSiVigente(clave, valor, { marca, siMasNueva = false
   return true
 }
 
+/**
+ * Leer, unir y escribir en UNA transacción (AUD-34): dos actualizaciones al mismo tiempo no se pisan, porque
+ * IndexedDB pone en fila las transacciones `readwrite` sobre el mismo almacén. `unir(previo)` debe ser síncrona
+ * (una promesa ajena a IndexedDB cerraría la transacción). Respeta la marca de sesión igual que `guardarSiVigente`.
+ * Devuelve lo escrito, o null si no se escribió.
+ */
+export async function actualizarSiVigente(clave, unir, { marca } = {}) {
+  const base = await db()
+  const tx = base.transaction('datos', 'readwrite')
+  if (marca !== undefined && (await tx.store.get(SESION)) !== marca) {
+    await tx.done
+    return null
+  }
+  const nuevo = unir(await tx.store.get(clave))
+  await tx.store.put(nuevo, clave)
+  await tx.done
+  return nuevo
+}
+
 // Acciones en el orden en que se hicieron
 export async function colaListar() {
   return (await db()).getAllFromIndex('cola', 'creada')

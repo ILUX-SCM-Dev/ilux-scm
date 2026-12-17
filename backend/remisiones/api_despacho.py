@@ -6,7 +6,7 @@ Vive aparte de `/api/remisiones/`, que sigue siendo del prototipo (y de la cola 
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -107,6 +107,8 @@ class RemisionDetalle(RemisionLista):
     elementos = serializers.SerializerMethodField()
     pedido = serializers.SerializerMethodField()
     acciones = serializers.SerializerMethodField()
+    origen = serializers.SerializerMethodField()
+    contenido_sha256 = serializers.SerializerMethodField()
 
     class Meta(RemisionLista.Meta):
         fields = [f for f in RemisionLista.Meta.fields if f != "total_elementos"] + [
@@ -114,24 +116,49 @@ class RemisionDetalle(RemisionLista):
             "elementos",
             "pedido",
             "acciones",
+            "origen",
+            "contenido_sha256",
         ]
+
+    def _vigente(self, o):
+        # Una sola consulta por remisión para la versión vigente (la usan elementos, origen y los nombres)
+        if not hasattr(o, "_vigente_cache"):
+            o._vigente_cache = o.vigente
+        return o._vigente_cache
+
+    def get_origen(self, o):
+        """AUD-36: de dónde salen los datos que se muestran. «preparacion»: copia de trabajo, con el catálogo de
+        hoy. «generada»: la foto guardada al emitirla (no cambia). «actual»: generada antes de que existiera la foto;
+        se muestra con los datos de hoy y se dice."""
+        if o.estado == Remision.Estado.EN_PREPARACION:
+            return "preparacion"
+        return "generada" if self._vigente(o).contenido else "actual"
 
     def get_solicitud_datos(self, o):
         s = o.solicitud
+        foto = self._vigente(o).contenido or {}
         return {
             "id": str(s.pk),
             "numero": s.numero,
             "estado": s.estado,
             "estado_nombre": s.get_estado_display(),
-            "proyecto_nombre": s.proyecto.nombre if s.proyecto_id else "",
-            "cliente_nombre": s.cliente.nombre if s.cliente_id else "",
+            # Generada: proyecto y cliente tal como se emitieron (D21, AUD-36); en preparación, los de la solicitud
+            "proyecto_nombre": (foto.get("proyecto") or {}).get("nombre")
+            if foto
+            else (s.proyecto.nombre if s.proyecto_id else ""),
+            "cliente_nombre": (foto.get("cliente") or {}).get("nombre", "")
+            if foto
+            else (s.cliente.nombre if s.cliente_id else ""),
             "solicitante_nombre": _nombre(s.solicitante),
             "fecha_requerida": s.fecha_requerida,
             "observaciones": s.observaciones,
         }
 
     def get_elementos(self, o):
-        v = o.versiones.order_by("-numero").first()
+        v = self._vigente(o)
+        if v.contenido:
+            # AUD-36: lo emitido, tal cual. `admite_decimales` y `activo` no aplican: ya no se edita
+            return [{**e, "id": None, "admite_decimales": None, "activo": None} for e in v.contenido["elementos"]]
         return [
             {
                 "id": e.pk,
@@ -147,6 +174,9 @@ class RemisionDetalle(RemisionLista):
             }
             for e in v.elementos.select_related("material")
         ]
+
+    def get_contenido_sha256(self, o):
+        return self._vigente(o).contenido_sha256 or None
 
     def get_pedido(self, o):
         # Lo que pidió la solicitud (intacta, §7.2) y lo que falta por enviar
@@ -195,7 +225,9 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
         if self.action == "list":
             # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
-            qs = qs.annotate(total_elementos=Count("versiones__elementos")).order_by("-creada_en", "id")
+            qs = qs.annotate(
+                total_elementos=Count("versiones__elementos", filter=Q(versiones__vigente=True))  # AUD-41
+            ).order_by("-creada_en", "id")
         return qs
 
     def _rem(self, pk):

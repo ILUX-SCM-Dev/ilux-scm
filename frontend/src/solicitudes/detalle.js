@@ -27,9 +27,13 @@ export async function obtenerDetalle(usuarioId, id) {
 
 // Descarga en segundo plano el detalle de las que se pueden corregir, para tenerlas sin señal. Nunca lanza.
 // Se salta las que ya tienen copia con esa misma versión (la lista trae la versión): no se descarga de más.
-export async function guardarParaSinSenal(usuarioId, resumenes) {
-  const marca = await marcaSesion()
+//
+// AUD-33: `marca` es la de la sesión en que se pidió la lista. Si se omite se toma ahora, pero quien descargó la lista
+// debe pasar la suya: si se cerró sesión entre la lista y esta descarga, no se adopta la marca de la sesión nueva.
+export async function guardarParaSinSenal(usuarioId, resumenes, marca) {
+  if (marca === undefined) marca = await marcaSesion()
   for (const r of resumenes) {
+    if ((await marcaSesion()) !== marca) return // se cerró sesión: no se sigue descargando
     try {
       const previa = await leerDato(clave(usuarioId, r.id))
       if (previa && r.version != null && previa.version >= r.version) continue

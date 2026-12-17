@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
+import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal } from '../formato.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
+import { useAviso } from '../vivo/useAviso.js'
+import { useBase } from '../vivo/useBase.js'
 
 const CON_DESPACHO = ['AUTORIZADA', 'EN_PROCESO_DESPACHO', 'REMISIONADA']
 const CON_SALDO = ['EN_PROCESO_DESPACHO', 'REMISIONADA']
@@ -24,23 +27,32 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
   const veLista = puede('remision.ver_todas') && CON_DESPACHO.includes(s.estado)
   const veSaldo = CON_SALDO.includes(s.estado)
 
-  useEffect(() => {
+  const consulta = useConsultaVigente()
+  const ids = useRef(new Set())
+
+  // AUD-38: lista y saldo se piden juntos y solo vale la última consulta (una respuesta vieja no pisa una nueva)
+  const cargar = useCallback(async () => {
     if (!online || (!veLista && !veSaldo)) return
-    let vivo = true
-    if (veLista)
-      api
-        .get(`/despachos/?solicitud=${s.id}`)
-        .then((r) => vivo && setLista(r.results ?? r))
-        .catch(() => vivo && setLista(null))
-    if (veSaldo)
-      api
-        .get(`/despachos/saldo/?solicitud=${s.id}`)
-        .then((r) => vivo && setSaldo(r))
-        .catch(() => vivo && setSaldo(null))
-    return () => {
-      vivo = false
-    }
-  }, [veLista, veSaldo, online, s.id, s.version])
+    const turno = consulta.nueva()
+    const [l, sd] = await Promise.all([
+      veLista ? api.get(`/despachos/?solicitud=${s.id}`).catch(() => null) : null,
+      veSaldo ? api.get(`/despachos/saldo/?solicitud=${s.id}`).catch(() => null) : null,
+    ])
+    if (!consulta.vigente(turno)) return
+    const filas = l ? (l.results ?? l) : null
+    ids.current = new Set((filas || []).map((r) => String(r.id)))
+    setLista(filas)
+    setSaldo(sd)
+  }, [veLista, veSaldo, online, s.id, consulta])
+
+  // Se vuelve a pedir cuando cambia la versión de la solicitud (otra remisión, preparar, descartar, cerrar)…
+  useEffect(() => {
+    cargar()
+  }, [cargar, s.version])
+  // …y cuando cambia una de sus remisiones (despachar) o llegan avisos de esta solicitud, también al reconectar
+  useAviso(['remision.', 'solicitud.'], (m) => {
+    if (m.tipo === 'reconexion' || String(m.id) === String(s.id) || ids.current.has(String(m.id))) cargar()
+  })
 
   if (!veLista && !veSaldo) return null
   const abierta = lista?.find((r) => r.estado === 'EN_PREPARACION')
@@ -96,6 +108,10 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
         <DialogoCerrar
           s={s}
           saldo={saldo}
+          onVerActual={() => {
+            setCerrando(false)
+            onCambio?.()
+          }}
           onCerrar={() => setCerrando(false)}
           onHecho={() => {
             setCerrando(false)
@@ -151,16 +167,22 @@ function Saldo({ saldo }) {
   )
 }
 
-function DialogoCerrar({ s, saldo, onCerrar, onHecho }) {
-  const falta = saldo.elementos.filter((f) => Number(f.pendiente) > 0)
+// AUD-35 / AUD-38: se cierra sobre el saldo que se vio al abrir, con esa versión de la solicitud. Si mientras tanto
+// se generó otra remisión, se abrió una preparación o se cerró desde otro lado, la versión cambia: se avisa y no se
+// confirma (el servidor también lo rechaza con 409)
+function DialogoCerrar({ s, saldo, onCerrar, onHecho, onVerActual }) {
+  const { base, cambio } = useBase(s)
+  const saldoVisto = useRef(saldo).current
+  const falta = saldoVisto.elementos.filter((f) => Number(f.pendiente) > 0)
   const [motivo, setMotivo] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const bloqueado = cambio && !enviando
   async function confirmar() {
     if (falta.length && !motivo.trim()) return setError('Todavía falta enviar algo: escribe por qué se cierra.')
     setEnviando(true)
     try {
-      await api.post('/despachos/cerrar/', { solicitud: s.id, version: s.version, motivo: motivo.trim() })
+      await api.post('/despachos/cerrar/', { solicitud: base.id, version: base.version, motivo: motivo.trim() })
       onHecho()
     } catch (e) {
       setError(e.message)
@@ -171,6 +193,18 @@ function DialogoCerrar({ s, saldo, onCerrar, onHecho }) {
     <Dialogo titulo="Cerrar el despacho" onCerrar={() => !enviando && onCerrar()}>
       <div className="stack">
         <h2>Cerrar el despacho</h2>
+        {bloqueado && (
+          <div className="msg-error stack-sm" role="alert">
+            <p>
+              <Icono n="alerta" size={18} />
+              El despacho de la solicitud cambió mientras tenías esto abierto (versión {base.version} → {s.version}). El
+              saldo que ves puede no ser el actual.
+            </p>
+            <button type="button" className="btn btn-sec" onClick={onVerActual}>
+              Cerrar y ver el saldo actual
+            </button>
+          </div>
+        )}
         <p>
           La solicitud {s.numero_mostrado} queda «Remisionada completamente» sin generar otra remisión. No se puede
           deshacer.
@@ -199,7 +233,7 @@ function DialogoCerrar({ s, saldo, onCerrar, onHecho }) {
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
             Volver
           </button>
-          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando}>
+          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando || bloqueado}>
             {enviando ? 'Cerrando…' : 'Cerrar despacho'}
           </button>
         </div>

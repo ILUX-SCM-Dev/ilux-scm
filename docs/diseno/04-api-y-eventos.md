@@ -35,7 +35,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/solicitudes/{id}/enviar/` · `devolver/` · `aprobar-revision/` · `aprobacion-cliente/` · `firmar/` · `cancelar/` | POST | Transiciones (ver [02](02-estados.md)) | #31 #34 #35 #36 |
 | `/api/solicitudes/{id}/pdf/` · `excel/` · `historial/` | GET | Documentos e historial | #37 #54 |
 | `/api/despachos/?solicitud=&estado=` | GET POST | Remisiones nuevas. POST `{solicitud}` abre la preparación (201) o devuelve la que ya estaba abierta (200) | #40 |
-| `/api/despachos/{id}/` · `descartar/` · `generar/` | GET PATCH · POST | Detalle con lo pedido y lo que falta; editar la copia de trabajo (`version` + `elementos`); descartar; generar (`version` + `es_ultima`) | #40 #41 |
+| `/api/despachos/{id}/` · `descartar/` · `generar/` | GET PATCH · POST | Detalle con lo pedido y lo que falta; editar la copia de trabajo (`version` + `elementos`); descartar; generar (`version` + `es_ultima`). El detalle dice `origen`: `preparacion` (catálogo de hoy), `generada` (foto guardada al emitirla, con `contenido_sha256`) o `actual` (generada antes de la foto, con datos de hoy) (AUD-36) | #40 #41 |
 | `/api/despachos/saldo/?solicitud=` · `/api/despachos/cerrar/` | GET · POST | Saldo de la solicitud entre sus remisiones (pedido, enviado, falta; lo ve quien ve la solicitud). Cerrar el despacho sin otra remisión (`solicitud`, `version` de la solicitud, `motivo` si falta algo) | #42 |
 | `/api/despachos/{id}/despachar/` · `/api/despachos/conductores/?q=` | POST · GET | Despachar una remisión generada (`version` + `conductor`, texto libre). Nombres de conductores ya usados, sin repetir, para sugerir (solo almacén) | #43 |
 | `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
@@ -87,7 +87,7 @@ Por el canal solo viaja `{"tipo": "...", "id": "..."}` (ya implementado en `noti
 | `solicitud.cancelada` | `usuario_<solicitante>`, `perfil_LIDER` (+ `perfil_ALMACEN` si estaba autorizada) | UUID | Saca de las bandejas |
 | `solicitud.cambio` | `usuario_<solicitante>`, `perfil_LIDER`, `perfil_DIRECTOR`, `perfil_ADMIN` (+ `perfil_ALMACEN` si está o estaba en Autorizada, En proceso de despacho o Remisionada) | UUID | Solo refresca: sale en **todo** cambio de estado, también los que no notifican a nadie (por ejemplo, Pendiente de aprobación del cliente). Los destinatarios son quienes pueden ver la solicitud según la API, no una regla nueva (AUD-08) |
 | `remision.en_preparacion` | `perfil_ALMACEN` | id de la remisión | Muestra "la está preparando X" |
-| `remision.generada` | `usuario_<solicitante>` | id | Actualiza el estado |
+| `remision.generada` | `usuario_<solicitante>` | id de la solicitud | Campana: lleva a la solicitud. Preparar, descartar, generar y despachar también publican `solicitud.cambio` (AUD-38) |
 | `remision.despachada` | `usuario_<solicitante>` | id de la solicitud | Campana: la remisión salió para la obra |
 | `remision.despachada` | `usuario_<solicitante>`, `perfil_OPERATIVO` (cualquiera puede recibirla, P2) | id | Actualiza; el celular la agrega a su paquete sin conexión |
 | `remision.recibida` | `perfil_ALMACEN`, `perfil_LIDER`, `usuario_<solicitante>` | id | Actualiza; el resto de celulares la borra de su paquete |

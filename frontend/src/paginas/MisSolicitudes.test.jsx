@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api.js'
+import { guardarParaSinSenal } from '../solicitudes/detalle.js'
+import { guardarEnLista } from '../solicitudes/lista.js'
 import { borrarAlSalir, borrarTodo, guardarSiVigente, leerDato, marcaSesion } from '../sinconexion/almacen.js'
 
 const app = { user: { id: 5 }, online: true, maestros: { catalogo: [] }, cola: [], avisar: vi.fn(), version: 0 }
@@ -170,5 +172,37 @@ describe('Mis solicitudes (#32)', () => {
       false,
     )
     expect((await leerDato('solicitud_5_u1')).version).toBe(5)
+  })
+
+  it('AUD-33: la descarga del detalle usa la marca de cuando se pidió la lista, no la de una sesión posterior', async () => {
+    const marca = await marcaSesion() // se pidió la lista
+    await borrarAlSalir(5) // cerró sesión y entró de nuevo antes de bajar el detalle
+    await marcaSesion()
+    api.get.mockResolvedValue({ id: 'u1', version: 1, estado: 'DEVUELTA' })
+    await guardarParaSinSenal(5, [fila(1)], marca)
+    expect(api.get).not.toHaveBeenCalled()
+    expect(await leerDato('solicitud_5_u1')).toBeNull()
+  })
+
+  it('AUD-33: si cierra sesión a mitad de las descargas, no sigue bajando ni escribe', async () => {
+    const marca = await marcaSesion()
+    api.get.mockImplementation(async (ruta) => {
+      if (ruta.includes('u1')) await borrarAlSalir(5) // el cierre llega mientras baja la primera
+      return { id: ruta.split('/')[2], version: 1 }
+    })
+    await guardarParaSinSenal(5, [fila(1), fila(2)], marca)
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(await leerDato('solicitud_5_u1')).toBeNull()
+    expect(await leerDato('solicitud_5_u2')).toBeNull()
+  })
+
+  it('AUD-34: dos uniones a la vez no pierden filas (leer, unir y escribir en una transacción)', async () => {
+    const marca = await marcaSesion()
+    await Promise.all([
+      guardarEnLista(5, [fila(1)], marca),
+      guardarEnLista(5, [fila(2)], marca),
+      guardarEnLista(5, [fila(3)], marca),
+    ])
+    expect((await leerDato('mis_solicitudes_5')).map((s) => s.id).sort()).toEqual(['u1', 'u2', 'u3'])
   })
 })

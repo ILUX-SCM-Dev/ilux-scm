@@ -149,4 +149,82 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     })
     await waitFor(() => expect(onCambio).toHaveBeenCalled())
   })
+
+  it('AUD-38: se actualiza solo con la versión nueva de la solicitud y con avisos de sus remisiones', async () => {
+    const r1 = { id: 'r1', numero_texto: '5121', estado: 'GENERADA', estado_nombre: 'Generada', total_elementos: 1 }
+    const saldo = (falta) => ({
+      elementos: [
+        { material: 1, codigo: '100', nombre: 'Cable', unidad: 'UND', pedido: '100', enviado: '0', pendiente: falta },
+      ],
+      remisiones: 1,
+      puede_cerrar: true,
+    })
+    rutas([r1], saldo('60'))
+    const { rerender } = montar(sol('EN_PROCESO_DESPACHO'))
+    expect(await screen.findByText('60')).toBeInTheDocument()
+    // Otra remisión parcial de 30 en otro dispositivo: la solicitud sube de versión
+    rutas([r1], saldo('30'))
+    rerender(
+      <MemoryRouter initialEntries={['/solicitudes/s1']}>
+        <Routes>
+          <Route
+            path="/solicitudes/:id"
+            element={<DespachosDeSolicitud s={{ ...sol('EN_PROCESO_DESPACHO'), version: 5 }} />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('30')).toBeInTheDocument()
+    // Despachar no sube la versión, pero llega el aviso de esa remisión
+    rutas([{ ...r1, estado: 'DESPACHADA', estado_nombre: 'Despachada', conductor: 'Ana' }], saldo('30'))
+    window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id: 'r1' } }))
+    expect(await screen.findByText(/Despachada · lleva Ana/)).toBeInTheDocument()
+  })
+
+  it('AUD-38: una respuesta vieja que llega tarde no pisa el saldo nuevo', async () => {
+    const pendientes = []
+    api.get.mockImplementation((r) => new Promise((ok) => pendientes.push({ r, ok })))
+    montar(sol('EN_PROCESO_DESPACHO'))
+    await waitFor(() => expect(pendientes).toHaveLength(2))
+    window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'reconexion' } }))
+    await waitFor(() => expect(pendientes).toHaveLength(4))
+    const fila = (falta) => ({
+      elementos: [
+        { material: 1, codigo: '100', nombre: 'Cable', unidad: 'UND', pedido: '100', enviado: '0', pendiente: falta },
+      ],
+      remisiones: 1,
+      puede_cerrar: false,
+    })
+    // Responde primero la nueva y después la vieja
+    pendientes[2].ok({ results: [] })
+    pendientes[3].ok(fila('30'))
+    expect(await screen.findByText('30')).toBeInTheDocument()
+    pendientes[0].ok({ results: [] })
+    pendientes[1].ok(fila('60'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByText('60')).toBeNull()
+  })
+
+  it('AUD-35: cerrar con el saldo que se vio; si la solicitud cambió, no deja confirmar', async () => {
+    rutas([], { elementos: [], remisiones: 1, puede_cerrar: true })
+    const vista = (v) => (
+      <MemoryRouter initialEntries={['/solicitudes/s1']}>
+        <Routes>
+          <Route
+            path="/solicitudes/:id"
+            element={<DespachosDeSolicitud s={{ ...sol('EN_PROCESO_DESPACHO'), version: v }} />}
+          />
+        </Routes>
+      </MemoryRouter>
+    )
+    const { rerender } = render(vista(4))
+    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar despacho' }))
+    rerender(vista(5))
+    const dialogo = screen.getByRole('dialog')
+    expect(
+      await within(dialogo).findByText(/cambió mientras tenías esto abierto \(versión 4 → 5\)/),
+    ).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Cerrar despacho' })).toBeDisabled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
 })

@@ -3,7 +3,7 @@
 // más nueva gana, se ordena como la lista del servidor (más recientes primero) y se guarda hasta un tope razonable.
 // Se borra al cerrar sesión con el resto de la copia (D25) y no se escribe si se cerró sesión mientras se
 // descargaba (AUD-19).
-import { guardarSiVigente, leerDato } from '../sinconexion/almacen.js'
+import { actualizarSiVigente, leerDato } from '../sinconexion/almacen.js'
 
 export const TOPE_LISTA = 300 // ~150 KB; el operativo rara vez tiene más solicitudes abiertas que esto
 const clave = (usuarioId) => `mis_solicitudes_${usuarioId}`
@@ -21,8 +21,8 @@ export function unir(previa, nuevas) {
   return [...porId.values()].sort((a, b) => String(b.creada_en).localeCompare(String(a.creada_en))).slice(0, TOPE_LISTA)
 }
 
-// Suma lo descargado a la copia. Devuelve la colección resultante (o null si no se escribió)
+// Suma lo descargado a la copia. Devuelve la colección resultante (o null si no se escribió). Lee, une y escribe
+// en una sola transacción (AUD-34): "Ver más" y una búsqueda que terminan a la vez no se pierden filas.
 export async function guardarEnLista(usuarioId, nuevas, marca) {
-  const lista = unir(await leerLista(usuarioId), nuevas)
-  return (await guardarSiVigente(clave(usuarioId), lista, { marca })) ? lista : null
+  return actualizarSiVigente(clave(usuarioId), (previa) => unir(previa || [], nuevas), { marca })
 }

@@ -9,6 +9,7 @@ import Elementos from './Elementos.jsx'
 import { aPayload, desdeApi } from './formulario.js'
 import InfoOperativa from './InfoOperativa.jsx'
 import { CAMPOS_REVISION, camposCambiados, mensajeError, NOMBRES_CAMPO, valorTexto } from './revisionDatos.js'
+import { useBase } from '../vivo/useBase.js'
 
 // Revisión de la líder (#34) y autorización con firma (#35). Todo requiere conexión (D11): no entra a la cola.
 // La API vuelve a revisar perfil, estado y versión; la pantalla solo muestra los botones que le manda (`acciones`).
@@ -21,13 +22,6 @@ import { CAMPOS_REVISION, camposCambiados, mensajeError, NOMBRES_CAMPO, valorTex
 const esConflicto = (e) => e?.codigo === 'version' || e?.codigo === 'estado'
 
 // Lo que la persona vio al abrir (inmutable mientras el diálogo o el formulario sigan abiertos)
-function useBase(s) {
-  const base = useRef(s)
-  const actual = s
-  const cambio = actual.id === base.current.id && actual.version !== base.current.version
-  return { base: base.current, cambio }
-}
-
 function useEnviar(onHecho) {
   const { avisar } = useApp()
   const [enviando, setEnviando] = useState(false)
@@ -436,7 +430,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   const [base, setBase] = useState(s)
   const [form, setForm] = useState(() => desdeApi(s, catalogo))
   const [actividades, setActividades] = useState(() => (s.actividades || []).join('\n'))
-  const [choque, setChoque] = useState(null) // { actual, mios, otros, ambos }
+  const [choque, setChoque] = useState(null) // { actual, otros }
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
   const vivo = useRef(true)
@@ -482,15 +476,16 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
     } catch (e) {
       return setError(mensajeError(e))
     }
-    const antes = datosApi(base)
-    const mios = camposCambiados(antes, datosDe(form, actividades))
-    const otros = camposCambiados(antes, datosApi(actual))
-    setChoque({ actual, mios, otros, ambos: mios.filter((c) => otros.includes(c)) })
+    // Solo se guarda la versión actual y lo que cambió la otra persona. Lo mío se calcula siempre con el formulario
+    // de ese momento (AUD-32): la persona puede seguir editando después de ver el aviso
+    setChoque({ actual, otros: camposCambiados(datosApi(base), datosApi(actual)) })
   }
+  const mios = choque ? camposCambiados(datosApi(base), datosDe(form, actividades)) : []
+  const ambos = choque ? mios.filter((c) => choque.otros.includes(c)) : []
 
   // Sobre la versión actual pone solo lo que esta persona cambió; luego ella revisa y guarda (no es automático)
   function llevarMisCambios() {
-    const { actual, mios } = choque
+    const { actual } = choque
     const nuevo = desdeApi(actual, catalogo)
     for (const c of mios) if (c !== 'actividades') nuevo[c] = form[c]
     setForm(nuevo)
@@ -515,14 +510,14 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
             Versión que tenías: {base.version}. Versión actual: {choque.actual.version} ({choque.actual.estado_nombre}).
           </p>
           <p>
-            <strong>Tú cambiaste:</strong> {choque.mios.map((c) => NOMBRES_CAMPO[c] || c).join(', ') || 'nada'}.{' '}
+            <strong>Tú cambiaste:</strong> {mios.map((c) => NOMBRES_CAMPO[c] || c).join(', ') || 'nada'}.{' '}
             <strong>La otra persona cambió:</strong>{' '}
             {choque.otros.map((c) => NOMBRES_CAMPO[c] || c).join(', ') || 'otros datos o el estado'}.
           </p>
-          {choque.ambos.length > 0 && (
+          {ambos.length > 0 && (
             <p className="msg-error">
-              Los dos cambiaron: {choque.ambos.map((c) => NOMBRES_CAMPO[c] || c).join(', ')}. Si llevas tus cambios, tu
-              valor reemplaza el de la otra persona en esos campos.
+              Los dos cambiaron: {ambos.map((c) => NOMBRES_CAMPO[c] || c).join(', ')}. Si llevas tus cambios, tu valor
+              reemplaza el de la otra persona en esos campos.
             </p>
           )}
           <div className="fila-botones">

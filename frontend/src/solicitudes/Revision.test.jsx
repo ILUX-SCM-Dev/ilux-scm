@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -397,6 +397,30 @@ describe('AUD-15 / AUD-20: cambios en vivo y conflictos', () => {
     expect(cuerpo.version).toBe(4)
     expect(cuerpo.tecnicos).toBe(2) // lo mío
     expect(cuerpo.elementos).toEqual([{ material: 1, cantidad: '9', observacion: '' }]) // lo de la otra persona
+  })
+
+  it('AUD-32: lo que edito después de ver el conflicto también se lleva (no una lista vieja de campos)', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    const tecnicos = screen.getByLabelText('Número de técnicos')
+    await userEvent.clear(tecnicos)
+    await userEvent.type(tecnicos, '2')
+    rutas(sol({ version: 4, observaciones: 'otra persona' }))
+    api.patch.mockRejectedValueOnce(new ApiError('Versión vieja', 409, 'version'))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    const choque = await screen.findByRole('alert', { name: /otra persona cambió la solicitud antes/ })
+    expect(choque).toHaveTextContent('Tú cambiaste: Técnicos.')
+    // Con el aviso a la vista sigue editando: cambia la fecha
+    fireEvent.change(screen.getByLabelText('Fecha requerida'), { target: { value: '2030-02-20' } })
+    expect(choque).toHaveTextContent(/Tú cambiaste: .*Fecha/)
+    await userEvent.click(within(choque).getByRole('button', { name: 'Llevar mis cambios a la versión actual' }))
+    expect(screen.getByLabelText('Fecha requerida')).toHaveValue('2030-02-20')
+    api.patch.mockResolvedValueOnce(sol({ version: 5 }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
+    const cuerpo = api.patch.mock.calls[1][1]
+    expect([cuerpo.version, cuerpo.tecnicos, cuerpo.fecha_requerida]).toEqual([4, 2, '2030-02-20'])
   })
 
   it('conflicto: descartar mis cambios muestra la versión actual', async () => {
