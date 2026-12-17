@@ -1,0 +1,219 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import Icono from '../componentes/Icono.jsx'
+import { useApp } from '../contexto.jsx'
+import { formatearDecimal, formatearEntero } from '../formato.js'
+import { obtenerDetalle } from '../solicitudes/detalle.js'
+import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
+import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
+import { useAviso } from '../vivo/useAviso.js'
+
+function Dato({ t, destacado, children }) {
+  return (
+    <div>
+      <dt>{t}</dt>
+      <dd className={destacado ? 'campo-destacado' : undefined}>{children}</dd>
+    </div>
+  )
+}
+
+const siNo = (v) => (v === true ? 'Sí' : v === false ? 'No' : '—')
+const HORARIO = { DIURNO: 'Diurno', NOCTURNO: 'Nocturno' }
+
+// Detalle de solicitud, solo lectura (#32 para el operativo, #33 para la líder, el director y el administrador).
+// Las acciones de revisión y firma llegan con #34 y #35. La API decide qué se ve: sin la firma (D1) para quien no
+// debe verla. Sin señal se muestra la última copia guardada en el celular.
+export default function DetalleSolicitud() {
+  const { id } = useParams()
+  const { user, maestros, avisar } = useApp()
+  const nav = useNavigate()
+  const [s, setS] = useState(null)
+  const [deCopia, setDeCopia] = useState(false)
+  const [error, setError] = useState('')
+
+  const cargar = useCallback(async () => {
+    try {
+      const r = await obtenerDetalle(user.id, id)
+      setS(r.datos)
+      setDeCopia(r.deCopia)
+      setError('')
+    } catch (e) {
+      setError(e.sinConexion ? 'Sin señal y sin una copia de esta solicitud en el celular.' : e.message)
+    }
+  }, [user.id, id])
+
+  useEffect(() => {
+    cargar()
+  }, [cargar])
+  // Cambió de estado en otro lado (la líder la devolvió, se autorizó…): se vuelve a pedir (#66)
+  useAviso(['solicitud.'], (m) => (m.tipo === 'reconexion' || m.id === id) && cargar())
+
+  async function corregir() {
+    const actual = await leerEnCurso(user.id)
+    if (actual && actual.id !== s.id && actual.sinGuardar && !actual.enviada) {
+      if (!window.confirm('Tienes otra solicitud con cambios sin guardar. ¿Reemplazarla por esta?')) return
+    }
+    try {
+      if (!(actual && actual.id === s.id && !actual.enviada)) {
+        await guardarEnCurso(user.id, desdeApi(s, maestros.catalogo || []))
+      }
+      nav('/solicitudes/nueva')
+    } catch (e) {
+      avisar(e.message, 'error')
+    }
+  }
+
+  if (error)
+    return (
+      <div className="stack">
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {error}
+        </p>
+        <Link to={-1}>Volver</Link>
+      </div>
+    )
+  if (!s) return <p className="muted">Cargando…</p>
+
+  const editable = s.acciones?.includes('editar') && s.solicitante === user.id
+  const devolucion = s.devoluciones?.at(-1)
+  const tipos = TIPOS_SOLICITUD.filter(([k]) => s[k]).map(([, t]) => t)
+  return (
+    <div className="stack">
+      <div className="cab-pagina fila-entre">
+        <div>
+          <h1>Solicitud {s.numero_mostrado}</h1>
+          <p className="muted">
+            <span className={`pill ${s.estado === 'DEVUELTA' ? 'pill-bad' : 'pill-gray'}`}>{s.estado_nombre}</span>{' '}
+            {s.tipo_cotizacion && <span className="pill pill-amber">Cotización</span>} Creada {fmtFecha(s.creada_en)}
+            {s.enviada_en ? ` · enviada ${fmtFecha(s.enviada_en)}` : ''}
+          </p>
+        </div>
+        {editable && (
+          <button type="button" className="btn btn-pri" onClick={corregir}>
+            {s.estado === 'DEVUELTA' ? 'Corregir y reenviar' : 'Continuar'}
+          </button>
+        )}
+      </div>
+      {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
+      {s.estado === 'DEVUELTA' && devolucion && (
+        <p className="msg-error" role="status">
+          <Icono n="alerta" size={18} />
+          {devolucion.por_nombre} la devolvió el {fmtFecha(devolucion.fecha)}: «{devolucion.comentario}»
+        </p>
+      )}
+      {s.estado === 'CANCELADA' && s.motivo_cancelacion && (
+        <p className="msg-error" role="status">
+          Cancelada: «{s.motivo_cancelacion}»
+        </p>
+      )}
+
+      <section className="card">
+        <dl className="datos">
+          <Dato t="Proyecto">{s.proyecto_nombre || '—'}</Dato>
+          <Dato t="Cliente">{s.cliente_nombre || '—'}</Dato>
+          <Dato t="Solicitante">{s.solicitante_nombre}</Dato>
+          <Dato t="Fecha requerida">{s.fecha_requerida ? fmtDia(s.fecha_requerida) : '—'}</Dato>
+          <Dato t="Número de servicio" destacado>
+            {s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}
+          </Dato>
+          <Dato t="Cotización interna">{s.numero_cotizacion_interna || '—'}</Dato>
+          <Dato t="Tipo">{tipos.join(', ') || '—'}</Dato>
+        </dl>
+      </section>
+
+      <section className="card stack-sm" aria-labelledby="det-elementos">
+        <h2 id="det-elementos">Elementos</h2>
+        <div className="tabla-scroll" role="region" aria-label="Elementos" tabIndex={0}>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Código</th>
+                <th>Elemento</th>
+                <th>Unidad</th>
+                <th className="num">Cantidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.elementos.map((e, i) => (
+                <tr key={e.id ?? i}>
+                  <td>{i + 1}</td>
+                  <td>{e.codigo}</td>
+                  <td>{e.nombre}</td>
+                  <td>{etiquetaUnidad(e.unidad)}</td>
+                  <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
+                </tr>
+              ))}
+              {!s.elementos.length && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Sin elementos.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {(s.actividades.length > 0 || s.observaciones) && (
+        <section className="card stack-sm">
+          {s.actividades.length > 0 && (
+            <>
+              <h2>Actividades</h2>
+              <ol>
+                {s.actividades.map((a, i) => (
+                  <li key={i}>{a}</li>
+                ))}
+              </ol>
+            </>
+          )}
+          {s.observaciones && (
+            <>
+              <h2>Observaciones</h2>
+              <p className="texto-libre">{s.observaciones}</p>
+            </>
+          )}
+        </section>
+      )}
+
+      <section className="card">
+        <h2>Información operativa</h2>
+        <dl className="datos">
+          <Dato t="Técnicos">{s.tecnicos ?? '—'}</Dato>
+          <Dato t="Auxiliares">{s.auxiliares ?? '—'}</Dato>
+          <Dato t="Horas">{s.horas != null ? formatearDecimal(Number(s.horas)) : '—'}</Dato>
+          <Dato t="Días">{s.dias ?? '—'}</Dato>
+          <Dato t="Horario">{HORARIO[s.horario] || '—'}</Dato>
+          <Dato t="Vehículo de la empresa">{siNo(s.vehiculo_empresa)}</Dato>
+          <Dato t="Viáticos">{siNo(s.viaticos)}</Dato>
+        </dl>
+      </section>
+
+      {(s.autorizaciones?.length > 0 || s.aprobacion_cliente || s.devoluciones?.length > 0) && (
+        <section className="card stack-sm">
+          <h2>Historial</h2>
+          <ul className="historial">
+            {s.devoluciones.map((d, i) => (
+              <li key={`d${i}`}>
+                {fmtFecha(d.fecha)} · Devuelta por {d.por_nombre}: «{d.comentario}»
+              </li>
+            ))}
+            {s.aprobacion_cliente && (
+              <li>
+                {fmtFecha(s.aprobacion_cliente.fecha)} · Aprobación del cliente marcada por{' '}
+                {s.aprobacion_cliente.marcada_por_nombre}
+              </li>
+            )}
+            {s.autorizaciones.map((a, i) => (
+              <li key={`a${i}`}>
+                {fmtFecha(a.fecha)} · Autorizada por {a.usuario_nombre} ({a.tipo_nombre})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
+  )
+}
