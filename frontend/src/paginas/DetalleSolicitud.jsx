@@ -154,7 +154,7 @@ export default function DetalleSolicitud() {
         editando={modificando}
         onModificar={() => setModificando(true)}
       />
-      <DespachosDeSolicitud s={s} />
+      <DespachosDeSolicitud s={s} onCambio={cargar} />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (

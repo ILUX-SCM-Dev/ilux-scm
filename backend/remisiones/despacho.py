@@ -36,6 +36,7 @@ S = Solicitud.Estado
 PREPARABLES = {S.AUTORIZADA, S.EN_PROCESO_DESPACHO}
 ENVIADAS = {R.GENERADA, R.DESPACHADA, R.PENDIENTE_ENTREGA, R.RECIBIDA, R.RECIBIDA_NOVEDADES}
 MAX_ELEMENTOS = 300
+CERO = Decimal("0.00")
 
 
 class EstadoRemision(APIException):
@@ -111,7 +112,7 @@ def pendientes(sol):
         pedido = e.cantidad + (ya[1] if ya else 0)
         resultado[e.material_id] = (e.material, pedido, None)
     for mid, (m, pedido, _) in resultado.items():
-        resultado[mid] = (m, pedido, max(pedido - enviado.get(mid, Decimal(0)), Decimal(0)))
+        resultado[mid] = (m, pedido, max(pedido - enviado.get(mid, CERO), CERO))
     return resultado
 
 
@@ -276,7 +277,7 @@ def generar(usuario, rem, es_ultima=False, version=None, request=None):
     # Columna P: lo que sigue faltando de cada elemento después de esta remisión (foto: no cambia después)
     faltan = {mid: pendiente for mid, (_, _, pendiente) in pendientes(sol).items()}
     for e in elementos:
-        e.pendiente = faltan.get(e.material_id, Decimal(0))
+        e.pendiente = faltan.get(e.material_id, CERO)
     ElementoRemision.objects.bulk_update(elementos, ["pendiente"])
     registrar(
         Registro.Accion.GENERAR,
@@ -297,3 +298,83 @@ def generar(usuario, rem, es_ultima=False, version=None, request=None):
     publicar("remision.generada", sol.pk, usuarios=[sol.solicitante_id])
     _avisar(rem)
     return rem
+
+
+def saldo(sol):
+    """Saldo de la solicitud entre todas sus remisiones generadas (#42, columna P): por material, lo pedido, lo
+    enviado y lo que falta. Lo que almacén agregó y no estaba en la solicitud sale con pedido 0 (P3)."""
+    enviado = OrderedDict(
+        (mid, (m_codigo, total))
+        for mid, m_codigo, total in ElementoRemision.objects.filter(
+            version__remision__solicitud=sol, version__remision__estado__in=ENVIADAS, version__numero=1
+        )
+        .values_list("material_id", "material__codigo")
+        .annotate(total=Sum("cantidad"))
+        .order_by("material__codigo")
+    )
+    filas = []
+    for mid, (m, pedido, pendiente) in pendientes(sol).items():
+        filas.append(_fila(m, pedido, enviado.pop(mid, (None, CERO))[1], pendiente))
+    if enviado:
+        from catalogo.models import Material
+
+        for m in Material.objects.filter(pk__in=enviado.keys()).order_by("codigo"):
+            filas.append(_fila(m, CERO, enviado[m.pk][1], CERO))
+    return filas
+
+
+def _fila(m, pedido, enviado, pendiente):
+    return {
+        "material": m.pk,
+        "codigo": m.codigo,
+        "nombre": m.nombre,
+        "unidad": m.unidad,
+        "pedido": pedido,
+        "enviado": enviado,
+        "pendiente": pendiente,
+    }
+
+
+def puede_cerrar(usuario, sol):
+    """Cerrar el despacho sin otra remisión: con al menos una generada y ninguna preparación abierta (#42)."""
+    return (
+        puede(usuario, "remision.preparar")
+        and sol.estado == S.EN_PROCESO_DESPACHO
+        and sol.remisiones.filter(estado__in=ENVIADAS).exists()
+        and not sol.remisiones.filter(estado=R.EN_PREPARACION).exists()
+    )
+
+
+@transaction.atomic
+def cerrar(usuario, sol, motivo="", version=None, request=None):
+    """En proceso de despacho → Remisionada completamente sin generar otra remisión (#42): cuando a la última no se
+    le marcó «última», o cuando el cliente ya no necesita lo que falta. Con algo pendiente, el motivo es
+    obligatorio y queda en la bitácora con el saldo."""
+    _exigir(usuario)
+    sol = sol_servicios._bloquear(sol)
+    sol_servicios._version(sol, version)
+    if sol.estado != S.EN_PROCESO_DESPACHO:
+        raise sol_servicios.EstadoInvalido(sol, "cerrar el despacho")
+    if not sol.remisiones.filter(estado__in=ENVIADAS).exists():
+        raise ValidationError({"detail": "La solicitud todavía no tiene ninguna remisión generada."})
+    if sol.remisiones.filter(estado=R.EN_PREPARACION).exists():
+        raise ValidationError({"detail": "Hay una preparación abierta: genérala o descártala antes de cerrar."})
+    faltante = [f for f in saldo(sol) if f["pendiente"] > 0]
+    motivo = (motivo or "").strip()
+    if faltante and not motivo:
+        raise ValidationError({"motivo": ["Todavía falta enviar algo: escribe por qué se cierra el despacho."]})
+    registrar(
+        Registro.Accion.MODIFICAR,
+        usuario=usuario,
+        objeto=sol,
+        cambios={"quedo_pendiente": [_texto_saldo(f) for f in faltante] or None},
+        detalle=f"Cerró el despacho{': ' + motivo if motivo else ''}",
+        request=request,
+    )
+    sol_servicios.marcar_remisionada(sol, usuario, detalle="Despacho cerrado sin otra remisión")
+    sol.refresh_from_db()
+    return sol
+
+
+def _texto_saldo(f):
+    return f"{f['codigo']} × {f['pendiente'].normalize():f}"

@@ -578,11 +578,12 @@ def volver_a_autorizada(sol, usuario=None, detalle=""):
 
 
 @transaction.atomic
-def marcar_remisionada(sol, usuario=None):
-    """En proceso de despacho → Remisionada completamente, al generar la remisión marcada como última (D5)."""
+def marcar_remisionada(sol, usuario=None, detalle="Última remisión generada"):
+    """En proceso de despacho → Remisionada completamente: al generar la remisión marcada como última (D5) o al
+    cerrar el despacho sin otra remisión (#42)."""
     sol = _bloquear(sol)
     if sol.estado != E.EN_PROCESO_DESPACHO:
         raise EstadoInvalido(sol, "cerrar")
-    _cambiar(sol, E.REMISIONADA, usuario, None, detalle="Última remisión generada")
+    _cambiar(sol, E.REMISIONADA, usuario, None, detalle=detalle)
     publicar("solicitud.remisionada", sol.pk, usuarios=[sol.solicitante_id], perfiles=[LIDER])
     return sol
