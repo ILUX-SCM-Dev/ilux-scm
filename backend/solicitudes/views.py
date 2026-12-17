@@ -109,9 +109,12 @@ class SolicitudViewSet(
                     to_attr="preparaciones",
                 ),
             )
-            # La bandeja ordena por lo que hay que despachar primero: fecha requerida más cercana (#39)
+            # Con Count(), Django no aplica el orden de Meta (GROUP BY): sin un orden explícito las páginas podrían
+            # repetir o saltarse solicitudes. La bandeja ordena por la fecha requerida más cercana (#39)
             if p.get("orden") == "requerida":
-                qs = qs.order_by("fecha_requerida", "numero")
+                qs = qs.order_by("fecha_requerida", "numero", "id")
+            else:
+                qs = qs.order_by("-creada_en", "id")
         return qs
 
     def _responder(self, sol, codigo=status.HTTP_200_OK):

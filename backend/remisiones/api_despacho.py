@@ -154,7 +154,8 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         if p.get("estado"):
             qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
         if self.action == "list":
-            qs = qs.annotate(total_elementos=Count("versiones__elementos"))
+            # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
+            qs = qs.annotate(total_elementos=Count("versiones__elementos")).order_by("-creada_en", "id")
         return qs
 
     def _rem(self, pk):
