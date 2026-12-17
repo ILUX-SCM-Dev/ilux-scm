@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, formatearEntero } from '../formato.js'
-import { obtenerDetalle } from '../solicitudes/detalle.js'
+import { guardarDetalle, obtenerDetalle } from '../solicitudes/detalle.js'
 import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
+import { AccionesRevision, EditarRevision, HistorialCambios, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 
@@ -20,16 +21,18 @@ function Dato({ t, destacado, children }) {
 const siNo = (v) => (v === true ? 'Sí' : v === false ? 'No' : '—')
 const HORARIO = { DIURNO: 'Diurno', NOCTURNO: 'Nocturno' }
 
-// Detalle de solicitud, solo lectura (#32 para el operativo, #33 para la líder, el director y el administrador).
-// Las acciones de revisión y firma llegan con #34 y #35. La API decide qué se ve: sin la firma (D1) para quien no
-// debe verla. Sin señal se muestra la última copia guardada en el celular.
+// Detalle de solicitud (#32 para el operativo, #33 para la líder, el director y el administrador). La líder la
+// revisa aquí: modifica, devuelve o aprueba (#34), y la líder o el director firman la autorización (#35). La API
+// decide qué se ve y qué botones hay: sin la firma (D1) para quien no debe verla. Sin señal se muestra la última
+// copia guardada en el celular y las acciones de revisión quedan deshabilitadas (D11).
 export default function DetalleSolicitud() {
   const { id } = useParams()
-  const { user, maestros, avisar } = useApp()
+  const { user, maestros, avisar, puede } = useApp()
   const nav = useNavigate()
   const [s, setS] = useState(null)
   const [deCopia, setDeCopia] = useState(false)
   const [error, setError] = useState('')
+  const [modificando, setModificando] = useState(false)
 
   const cargar = useCallback(async () => {
     try {
@@ -47,6 +50,15 @@ export default function DetalleSolicitud() {
   }, [cargar])
   // Cambió de estado en otro lado (la líder la devolvió, se autorizó…): se vuelve a pedir (#66)
   useAviso(['solicitud.'], (m) => (m.tipo === 'reconexion' || m.id === id) && cargar())
+
+  // Respuesta de una acción de revisión: la solicitud nueva, o null si hay que volver a pedirla (versión vieja)
+  function hecho(r) {
+    setModificando(false)
+    if (r) {
+      setS(r)
+      guardarDetalle(user.id, r).catch(() => {})
+    } else cargar()
+  }
 
   async function corregir() {
     const actual = await leerEnCurso(user.id)
@@ -95,6 +107,8 @@ export default function DetalleSolicitud() {
           </button>
         )}
       </div>
+      <AccionesRevision s={s} onHecho={hecho} onModificar={() => setModificando(true)} />
+      {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (
         <p className="msg-error" role="status">
@@ -108,88 +122,92 @@ export default function DetalleSolicitud() {
         </p>
       )}
 
-      <section className="card">
-        <dl className="datos">
-          <Dato t="Proyecto">{s.proyecto_nombre || '—'}</Dato>
-          <Dato t="Cliente">{s.cliente_nombre || '—'}</Dato>
-          <Dato t="Solicitante">{s.solicitante_nombre}</Dato>
-          <Dato t="Fecha requerida">{s.fecha_requerida ? fmtDia(s.fecha_requerida) : '—'}</Dato>
-          <Dato t="Número de servicio" destacado>
-            {s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}
-          </Dato>
-          <Dato t="Cotización interna">{s.numero_cotizacion_interna || '—'}</Dato>
-          <Dato t="Tipo">{tipos.join(', ') || '—'}</Dato>
-        </dl>
-      </section>
+      {!modificando && (
+        <>
+          <section className="card">
+            <dl className="datos">
+              <Dato t="Proyecto">{s.proyecto_nombre || '—'}</Dato>
+              <Dato t="Cliente">{s.cliente_nombre || '—'}</Dato>
+              <Dato t="Solicitante">{s.solicitante_nombre}</Dato>
+              <Dato t="Fecha requerida">{s.fecha_requerida ? fmtDia(s.fecha_requerida) : '—'}</Dato>
+              <Dato t="Número de servicio" destacado>
+                {s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}
+              </Dato>
+              <Dato t="Cotización interna">{s.numero_cotizacion_interna || '—'}</Dato>
+              <Dato t="Tipo">{tipos.join(', ') || '—'}</Dato>
+            </dl>
+          </section>
 
-      <section className="card stack-sm" aria-labelledby="det-elementos">
-        <h2 id="det-elementos">Elementos</h2>
-        <div className="tabla-scroll" role="region" aria-label="Elementos" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Código</th>
-                <th>Elemento</th>
-                <th>Unidad</th>
-                <th className="num">Cantidad</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.elementos.map((e, i) => (
-                <tr key={e.id ?? i}>
-                  <td>{i + 1}</td>
-                  <td>{e.codigo}</td>
-                  <td>{e.nombre}</td>
-                  <td>{etiquetaUnidad(e.unidad)}</td>
-                  <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
-                </tr>
-              ))}
-              {!s.elementos.length && (
-                <tr>
-                  <td colSpan={5} className="muted">
-                    Sin elementos.
-                  </td>
-                </tr>
+          <section className="card stack-sm" aria-labelledby="det-elementos">
+            <h2 id="det-elementos">Elementos</h2>
+            <div className="tabla-scroll" role="region" aria-label="Elementos" tabIndex={0}>
+              <table className="tabla">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Código</th>
+                    <th>Elemento</th>
+                    <th>Unidad</th>
+                    <th className="num">Cantidad</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.elementos.map((e, i) => (
+                    <tr key={e.id ?? i}>
+                      <td>{i + 1}</td>
+                      <td>{e.codigo}</td>
+                      <td>{e.nombre}</td>
+                      <td>{etiquetaUnidad(e.unidad)}</td>
+                      <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
+                    </tr>
+                  ))}
+                  {!s.elementos.length && (
+                    <tr>
+                      <td colSpan={5} className="muted">
+                        Sin elementos.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          {(s.actividades.length > 0 || s.observaciones) && (
+            <section className="card stack-sm">
+              {s.actividades.length > 0 && (
+                <>
+                  <h2>Actividades</h2>
+                  <ol>
+                    {s.actividades.map((a, i) => (
+                      <li key={i}>{a}</li>
+                    ))}
+                  </ol>
+                </>
               )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              {s.observaciones && (
+                <>
+                  <h2>Observaciones</h2>
+                  <p className="texto-libre">{s.observaciones}</p>
+                </>
+              )}
+            </section>
+          )}
 
-      {(s.actividades.length > 0 || s.observaciones) && (
-        <section className="card stack-sm">
-          {s.actividades.length > 0 && (
-            <>
-              <h2>Actividades</h2>
-              <ol>
-                {s.actividades.map((a, i) => (
-                  <li key={i}>{a}</li>
-                ))}
-              </ol>
-            </>
-          )}
-          {s.observaciones && (
-            <>
-              <h2>Observaciones</h2>
-              <p className="texto-libre">{s.observaciones}</p>
-            </>
-          )}
-        </section>
+          <section className="card">
+            <h2>Información operativa</h2>
+            <dl className="datos">
+              <Dato t="Técnicos">{s.tecnicos ?? '—'}</Dato>
+              <Dato t="Auxiliares">{s.auxiliares ?? '—'}</Dato>
+              <Dato t="Horas">{s.horas != null ? formatearDecimal(Number(s.horas)) : '—'}</Dato>
+              <Dato t="Días">{s.dias ?? '—'}</Dato>
+              <Dato t="Horario">{HORARIO[s.horario] || '—'}</Dato>
+              <Dato t="Vehículo de la empresa">{siNo(s.vehiculo_empresa)}</Dato>
+              <Dato t="Viáticos">{siNo(s.viaticos)}</Dato>
+            </dl>
+          </section>
+        </>
       )}
-
-      <section className="card">
-        <h2>Información operativa</h2>
-        <dl className="datos">
-          <Dato t="Técnicos">{s.tecnicos ?? '—'}</Dato>
-          <Dato t="Auxiliares">{s.auxiliares ?? '—'}</Dato>
-          <Dato t="Horas">{s.horas != null ? formatearDecimal(Number(s.horas)) : '—'}</Dato>
-          <Dato t="Días">{s.dias ?? '—'}</Dato>
-          <Dato t="Horario">{HORARIO[s.horario] || '—'}</Dato>
-          <Dato t="Vehículo de la empresa">{siNo(s.vehiculo_empresa)}</Dato>
-          <Dato t="Viáticos">{siNo(s.viaticos)}</Dato>
-        </dl>
-      </section>
 
       {(s.autorizaciones?.length > 0 || s.aprobacion_cliente || s.devoluciones?.length > 0) && (
         <section className="card stack-sm">
@@ -202,18 +220,21 @@ export default function DetalleSolicitud() {
             ))}
             {s.aprobacion_cliente && (
               <li>
-                {fmtFecha(s.aprobacion_cliente.fecha)} · Aprobación del cliente marcada por{' '}
+                {fmtFecha(s.aprobacion_cliente.fecha)} · Cotización aprobada por el cliente, marcada por{' '}
                 {s.aprobacion_cliente.marcada_por_nombre}
+                {s.aprobacion_cliente.nota ? `: «${s.aprobacion_cliente.nota}»` : ''}
               </li>
             )}
             {s.autorizaciones.map((a, i) => (
               <li key={`a${i}`}>
-                {fmtFecha(a.fecha)} · Autorizada por {a.usuario_nombre} ({a.tipo_nombre})
+                {fmtFecha(a.fecha)} · Firmada por {a.usuario_nombre} ({a.tipo_nombre})
+                {a.firma_url && <ImagenFirma url={a.firma_url} nombre={a.usuario_nombre} />}
               </li>
             ))}
           </ul>
         </section>
       )}
+      {puede('bitacora.ver') && <HistorialCambios id={s.id} version={s.version} />}
     </div>
   )
 }

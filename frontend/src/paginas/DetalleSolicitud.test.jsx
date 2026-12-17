@@ -6,7 +6,7 @@ import { ApiError } from '../api.js'
 import { borrarTodo, guardarDato } from '../sinconexion/almacen.js'
 import { leerEnCurso } from '../solicitudes/formulario.js'
 
-const app = { user: { id: 5 }, maestros: { catalogo: [] }, avisar: vi.fn() }
+const app = { user: { id: 5 }, online: true, maestros: { catalogo: [] }, avisar: vi.fn(), puede: () => false }
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))

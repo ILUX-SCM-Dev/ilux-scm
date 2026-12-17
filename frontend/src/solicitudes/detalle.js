@@ -29,3 +29,8 @@ export async function guardarParaSinSenal(usuarioId, ids) {
     }
   }
 }
+
+// Copia nueva después de una acción de revisión (#34, #35): así la copia sin señal no queda atrás
+export async function guardarDetalle(usuarioId, datos) {
+  await guardarDato(clave(usuarioId, datos.id), datos)
+}

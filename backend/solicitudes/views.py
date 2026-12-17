@@ -8,6 +8,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from auditoria.models import Registro
 from cuentas.permisos import puede
 from sincronizacion.idempotencia import idempotente
 
@@ -186,6 +187,32 @@ class SolicitudViewSet(
             lambda sol, d: servicios.cancelar(
                 request.user, sol, d["motivo"], d["version"], request, fecha_dispositivo(request)
             ),
+        )
+
+    @action(detail=True, methods=["get"])
+    def historial(self, request, pk=None):
+        """Bitácora de la solicitud (#34): quién cambió qué, con el valor anterior y el nuevo. Solo para quienes ven
+        la bitácora (líder, director, administrador). Sin IP ni dispositivo: eso queda en el panel de bitácora."""
+        if not puede(request.user, "bitacora.ver"):
+            raise NotFound()
+        sol = self._sol(pk)
+        registros = (
+            Registro.objects.filter(modelo="solicitudes.Solicitud", objeto_id=str(sol.pk))
+            .select_related("usuario")
+            .order_by("fecha", "id")
+        )
+        return Response(
+            [
+                {
+                    "fecha": r.fecha,
+                    "usuario_nombre": (r.usuario.get_full_name() or r.usuario.username) if r.usuario else "Sistema",
+                    "accion": r.accion,
+                    "accion_nombre": r.get_accion_display(),
+                    "cambios": r.cambios,
+                    "detalle": r.detalle,
+                }
+                for r in registros
+            ]
         )
 
     @action(detail=True, methods=["get"], url_path=r"firmas/(?P<autorizacion>\d+)")

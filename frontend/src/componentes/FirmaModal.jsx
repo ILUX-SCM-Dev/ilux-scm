@@ -1,42 +1,19 @@
-import { useEffect, useRef, useState } from 'react'
-import SignaturePad from 'signature_pad'
+import { useState } from 'react'
 import Dialogo from './Dialogo.jsx'
 import Icono from './Icono.jsx'
+import { usePadFirma } from './usePadFirma.js'
 
 export default function FirmaModal({ receptor, resumen, enviando, error, onCancelar, onConfirmar }) {
-  const canvas = useRef(null)
-  const pad = useRef(null)
+  const { canvas, vacia, estaVacia, limpiar, imagen } = usePadFirma()
   const [nombre, setNombre] = useState(receptor?.nombre || '')
   const [cedula, setCedula] = useState(receptor?.cedula || '')
-  const [vacia, setVacia] = useState(true)
   const [aviso, setAviso] = useState('')
 
-  useEffect(() => {
-    const c = canvas.current
-    const ajustar = () => {
-      const ratio = Math.max(window.devicePixelRatio || 1, 1)
-      const datos = pad.current && !pad.current.isEmpty() ? pad.current.toData() : null
-      c.width = c.offsetWidth * ratio
-      c.height = c.offsetHeight * ratio
-      c.getContext('2d').scale(ratio, ratio)
-      pad.current?.clear()
-      if (datos) pad.current.fromData(datos)
-    }
-    pad.current = new SignaturePad(c, { penColor: '#000000', minWidth: 1, maxWidth: 2.8 })
-    pad.current.addEventListener('endStroke', () => setVacia(pad.current.isEmpty()))
-    ajustar()
-    window.addEventListener('resize', ajustar)
-    return () => {
-      window.removeEventListener('resize', ajustar)
-      pad.current.off()
-    }
-  }, [])
-
   function confirmar() {
-    if (pad.current.isEmpty()) return setAviso('Quien recibe debe firmar en el recuadro.')
+    if (estaVacia()) return setAviso('Quien recibe debe firmar en el recuadro.')
     if (!nombre.trim() || !cedula.trim()) return setAviso('Escribe el nombre y la cédula de quien recibe.')
     setAviso('')
-    onConfirmar({ imagen: pad.current.toDataURL('image/png'), nombre: nombre.trim(), cedula: cedula.trim() })
+    onConfirmar({ imagen: imagen(), nombre: nombre.trim(), cedula: cedula.trim() })
   }
 
   return (
@@ -73,14 +50,7 @@ export default function FirmaModal({ receptor, resumen, enviando, error, onCance
         </p>
       )}
       <div className="fila-botones">
-        <button
-          className="btn btn-sec"
-          onClick={() => {
-            pad.current.clear()
-            setVacia(true)
-          }}
-          disabled={enviando}
-        >
+        <button className="btn btn-sec" onClick={limpiar} disabled={enviando}>
           Limpiar
         </button>
         <button className="btn btn-sec" onClick={onCancelar} disabled={enviando}>
