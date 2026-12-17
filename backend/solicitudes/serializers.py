@@ -111,6 +111,7 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
             "solicitante",
             "solicitante_nombre",
             "fecha_requerida",
+            "numero_servicio",  # el panel de la líder lo muestra en cada registro (#33)
             "tipo_cotizacion",
             "creada_en",
             "enviada_en",
@@ -143,7 +144,6 @@ class SolicitudSerializer(SolicitudListaSerializer):
 
     class Meta(SolicitudListaSerializer.Meta):
         fields = SolicitudListaSerializer.Meta.fields + [
-            "numero_servicio",
             "numero_cotizacion_interna",
             "tipo_material",
             "tipo_herramientas",

@@ -49,6 +49,10 @@ describe('menú por perfil', () => {
     ])
   })
 
+  it('líder, director y administrador: el panel de solicitudes (#33)', () => {
+    expect(menu(['solicitud.ver_todas'])).toEqual(['Solicitudes'])
+  })
+
   it('operativo: sus solicitudes (#31), nada del prototipo', () => {
     expect(menu(['solicitud.crear', 'remision.recibir'])).toEqual(['Mis solicitudes'])
   })

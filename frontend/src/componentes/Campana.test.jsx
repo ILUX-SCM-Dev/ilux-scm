@@ -10,6 +10,7 @@ const app = {
       {
         id: 3,
         tipo: 'solicitud.devuelta',
+        objeto_id: 'u1',
         texto: 'Te devolvieron una solicitud para corregir',
         numero: 'SOL-2030-0001',
         creada: '2030-01-01T10:00:00Z',
@@ -32,12 +33,12 @@ vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { default: Campana } = await import('./Campana.jsx')
 
 describe('Campana de notificaciones (#66)', () => {
-  it('muestra cuántas faltan, la lista, marca leída al abrir y lleva a Mis solicitudes', async () => {
+  it('muestra cuántas faltan, la lista, marca leída al abrir y lleva al detalle de la solicitud', async () => {
     render(
       <MemoryRouter>
         <Routes>
           <Route path="/" element={<Campana />} />
-          <Route path="/solicitudes" element={<p>MIS SOLICITUDES</p>} />
+          <Route path="/solicitudes/u1" element={<p>MIS SOLICITUDES</p>} />
         </Routes>
       </MemoryRouter>,
     )

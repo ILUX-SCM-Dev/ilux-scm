@@ -10,7 +10,9 @@ export default function Layout() {
   const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
     puede,
   )
-  const hayMenu = gestiona || ['solicitud.crear', 'remision.preparar', 'remision.ver_todas', 'reportes.ver'].some(puede)
+  const hayMenu =
+    gestiona ||
+    ['solicitud.crear', 'solicitud.ver_todas', 'remision.preparar', 'remision.ver_todas', 'reportes.ver'].some(puede)
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -51,6 +53,12 @@ export default function Layout() {
                 <span>
                   <span className="solo-escritorio">Mis </span>solicitudes
                 </span>
+              </NavLink>
+            )}
+            {puede('solicitud.ver_todas') && (
+              <NavLink to="/panel-solicitudes">
+                <Icono n="lista" />
+                <span>Solicitudes</span>
               </NavLink>
             )}
             {puede('remision.preparar') && (
