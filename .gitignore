@@ -17,3 +17,6 @@ htmlcov/
 
 # Volcados de Redis/Valkey locales (se colaron en #100)
 *.rdb
+
+# Configuración del IDE (JetBrains)
+.idea/

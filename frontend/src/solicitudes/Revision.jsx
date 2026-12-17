@@ -198,6 +198,45 @@ function DialogoCliente({ s, onCerrar, onHecho }) {
   )
 }
 
+// ---------------------------------------------------------------- cancelar (#36, D7)
+
+function DialogoCancelar({ s, onCerrar, onHecho }) {
+  const [motivo, setMotivo] = useState('')
+  const { enviar, enviando, error, setError } = useEnviar(onHecho)
+  async function confirmar() {
+    if (!motivo.trim()) return setError('Escribe el motivo de la cancelación.')
+    const ok = await enviar(
+      () => api.post(`/solicitudes/${s.id}/cancelar/`, { motivo: motivo.trim(), version: s.version }),
+      `Solicitud ${s.numero_mostrado} cancelada`,
+    )
+    if (ok) onCerrar()
+  }
+  return (
+    <Dialogo titulo="Cancelar la solicitud" onCerrar={() => !enviando && onCerrar()}>
+      <div className="stack">
+        <h2>Cancelar la solicitud {s.numero_mostrado}</h2>
+        <label>
+          Motivo
+          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={2000} />
+        </label>
+        <p className="ayuda">
+          No se puede deshacer. Sigue visible en el historial con el motivo y su número no se vuelve a usar.
+          {s.estado === 'AUTORIZADA' ? ' Se avisa a almacén.' : ''}
+        </p>
+        <Fallo texto={error} />
+        <div className="fila-botones">
+          <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
+            Volver
+          </button>
+          <button type="button" className="btn btn-bad" onClick={confirmar} disabled={enviando}>
+            {enviando ? 'Cancelando…' : 'Cancelar la solicitud'}
+          </button>
+        </div>
+      </div>
+    </Dialogo>
+  )
+}
+
 // ---------------------------------------------------------------- botones
 
 export function AccionesRevision({ s, onHecho, onModificar }) {
@@ -205,15 +244,17 @@ export function AccionesRevision({ s, onHecho, onModificar }) {
   const [abierto, setAbierto] = useState(null)
   const a = s.acciones || []
   const revisar = s.estado === 'EN_REVISION' && a.includes('devolver')
-  const hay = revisar || a.includes('aprobacion_cliente') || a.includes('firmar')
-  if (!hay) return null
+  const autorizar = a.includes('aprobacion_cliente') || a.includes('firmar')
+  // El solicitante cancela su borrador desde el formulario; aquí, lo que ya está en el servidor (#36)
+  const cancelar = a.includes('cancelar')
+  if (!revisar && !autorizar && !cancelar) return null
   const cerrar = () => setAbierto(null)
   return (
     <section className="card stack-sm" aria-labelledby="rev-titulo">
-      <h2 id="rev-titulo">{revisar ? 'Revisión' : 'Autorización'}</h2>
+      <h2 id="rev-titulo">{revisar ? 'Revisión' : autorizar ? 'Autorización' : 'Acciones'}</h2>
       {!online && (
         <p className="ayuda" role="status">
-          Sin conexión: revisar, devolver y firmar necesitan señal.
+          Sin conexión: revisar, devolver, firmar y cancelar necesitan señal.
         </p>
       )}
       <div className="fila-botones">
@@ -240,11 +281,22 @@ export function AccionesRevision({ s, onHecho, onModificar }) {
             Firmar autorización
           </button>
         )}
+        {cancelar && (
+          <button
+            type="button"
+            className="btn btn-sec txt-bad"
+            onClick={() => setAbierto('cancelar')}
+            disabled={!online}
+          >
+            Cancelar solicitud
+          </button>
+        )}
       </div>
       {abierto === 'devolver' && <DialogoDevolver s={s} onCerrar={cerrar} onHecho={onHecho} />}
       {abierto === 'aprobar' && <DialogoFirma s={s} modo="aprobar" onCerrar={cerrar} onHecho={onHecho} />}
       {abierto === 'firmar' && <DialogoFirma s={s} modo="firmar" onCerrar={cerrar} onHecho={onHecho} />}
       {abierto === 'cliente' && <DialogoCliente s={s} onCerrar={cerrar} onHecho={onHecho} />}
+      {abierto === 'cancelar' && <DialogoCancelar s={s} onCerrar={cerrar} onHecho={onHecho} />}
     </section>
   )
 }

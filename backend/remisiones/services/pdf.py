@@ -106,15 +106,21 @@ def _escape(t):
     return t
 
 
-def _formato(empresa):
-    """Línea del formato oficial (D10): "Código OP-I-F-01 · Versión 03 · Vigencia 23/09/2023", solo lo que exista."""
+def _formato(empresa, documento="remision"):
+    """Línea del formato oficial (D10): "Código OP-I-F-01 · Versión 03 · Vigencia 23/09/2023", solo lo que exista.
+
+    `documento`: "remision" o "solicitud" (#37); cada uno tiene su código, versión y vigencia en la configuración.
+    """
+    codigo = getattr(empresa, f"formato_{documento}_codigo")
+    version = getattr(empresa, f"formato_{documento}_version")
+    vigencia = getattr(empresa, f"formato_{documento}_vigencia")
     partes = []
-    if empresa.formato_remision_codigo:
-        partes.append(f"Código {empresa.formato_remision_codigo}")
-    if empresa.formato_remision_version:
-        partes.append(f"Versión {empresa.formato_remision_version}")
-    if empresa.formato_remision_vigencia:
-        partes.append(f"Vigencia {empresa.formato_remision_vigencia:%d/%m/%Y}")
+    if codigo:
+        partes.append(f"Código {codigo}")
+    if version:
+        partes.append(f"Versión {version}")
+    if vigencia:
+        partes.append(f"Vigencia {vigencia:%d/%m/%Y}")
     return " · ".join(partes)
 
 
@@ -128,11 +134,19 @@ def _logo(empresa):
         return None
 
 
-def _decorar(estado, empresa):
-    """Encabezado (logo y banda del color de la empresa), pie y marca de agua."""
+# Marca de agua por estado de la remisión
+MARCAS = {"ANULADA": "ANULADA", "BORRADOR": "BORRADOR"}
+
+
+def _decorar(estado, empresa, titulo="Remisión de materiales", documento="remision", marca=None):
+    """Encabezado (logo y banda del color de la empresa), pie y marca de agua.
+
+    La solicitud (#37) usa el mismo encabezado con su título, su formato y su marca ("CANCELADA").
+    """
     principal = colors.HexColor(empresa.color_principal)
     logo = _logo(empresa)
-    formato = _formato(empresa)
+    formato = _formato(empresa, documento)
+    marca = marca if marca is not None else MARCAS.get(estado)
     pie = " · ".join(x for x in (empresa.nombre, empresa.nit and f"NIT {empresa.nit}", empresa.telefono) if x)
 
     def dibujar(canvas, doc):
@@ -156,7 +170,7 @@ def _decorar(estado, empresa):
             canvas.drawString(18 * mm, alto - 17 * mm, empresa.nombre[:40])
         canvas.setFillColor(TINTA)
         canvas.setFont(F["tit"], 14)
-        canvas.drawRightString(ancho - 18 * mm, alto - 13.5 * mm, "Remisión de materiales")
+        canvas.drawRightString(ancho - 18 * mm, alto - 13.5 * mm, titulo)
         canvas.setFillColor(TINTA_3)
         canvas.setFont(F["txt"], 8.5)
         canvas.drawRightString(ancho - 18 * mm, alto - 18.5 * mm, formato or "Sistema de Control de Materiales (SCM)")
@@ -171,16 +185,16 @@ def _decorar(estado, empresa):
         canvas.drawString(18 * mm, 9.5 * mm, f"{pie} · Generado el {_fecha(timezone.now())}")
         canvas.drawRightString(ancho - 18 * mm, 9.5 * mm, f"Página {doc.page}")
         # Marca de agua
-        if estado in ("ANULADA", "BORRADOR"):
+        if marca:
             canvas.translate(ancho / 2, alto / 2)
             canvas.rotate(35)
             canvas.setFillColor(
-                colors.Color(0.63, 0.11, 0.07, alpha=0.12)
-                if estado == "ANULADA"
-                else colors.Color(0.4, 0.39, 0.37, alpha=0.13)
+                colors.Color(0.4, 0.39, 0.37, alpha=0.13)
+                if marca == "BORRADOR"
+                else colors.Color(0.63, 0.11, 0.07, alpha=0.12)
             )
-            canvas.setFont(F["neg"], 96)
-            canvas.drawCentredString(0, 0, "ANULADA" if estado == "ANULADA" else "BORRADOR")
+            canvas.setFont(F["neg"], 96 if len(marca) <= 8 else 80)
+            canvas.drawCentredString(0, 0, marca)
         canvas.restoreState()
 
     return dibujar

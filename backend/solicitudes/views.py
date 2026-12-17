@@ -1,10 +1,10 @@
 from django.db import transaction
 from django.db.models import Q
-from django.http import FileResponse
+from django.http import FileResponse, HttpResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -12,7 +12,7 @@ from auditoria.models import Registro
 from cuentas.permisos import puede
 from sincronizacion.idempotencia import idempotente
 
-from . import servicios
+from . import documentos, servicios
 from .models import Solicitud
 from .serializers import (
     ComentarioSerializer,
@@ -46,6 +46,22 @@ def visibles(user):
     if puede(user, "solicitud.ver_autorizadas"):
         return qs.filter(propias | Q(estado__in=PARA_ALMACEN))
     return qs.filter(propias)
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+class SinNumero(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "sin_numero"
+
+    def __init__(self):
+        super().__init__(
+            {
+                "detail": "Esta solicitud aún no tiene número oficial: se le asigna al enviarla a revisión.",
+                "codigo": "sin_numero",
+            }
+        )
 
 
 class SolicitudViewSet(
@@ -188,6 +204,30 @@ class SolicitudViewSet(
                 request.user, sol, d["motivo"], d["version"], request, fecha_dispositivo(request)
             ),
         )
+
+    def _con_numero(self, pk):
+        """El PDF y el Excel salen con el número oficial (#37): un borrador que nunca se envió no tiene."""
+        sol = self._sol(pk)
+        if not sol.numero:
+            raise SinNumero()
+        return sol
+
+    @action(detail=True, methods=["get"])
+    def pdf(self, request, pk=None):
+        """Se genera cuando se pide y no se guarda (D25). La imagen de las firmas solo para quien la ve (D1)."""
+        sol = self._con_numero(pk)
+        resp = HttpResponse(
+            documentos.generar_pdf(sol, puede(request.user, "solicitud.ver_firmas")), content_type="application/pdf"
+        )
+        resp["Content-Disposition"] = f'attachment; filename="{documentos.nombre_archivo(sol, "pdf")}"'
+        return resp
+
+    @action(detail=True, methods=["get"])
+    def excel(self, request, pk=None):
+        sol = self._con_numero(pk)
+        resp = HttpResponse(documentos.generar_excel(sol), content_type=XLSX)
+        resp["Content-Disposition"] = f'attachment; filename="{documentos.nombre_archivo(sol, "xlsx")}"'
+        return resp
 
     @action(detail=True, methods=["get"])
     def historial(self, request, pk=None):

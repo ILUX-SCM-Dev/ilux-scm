@@ -43,6 +43,7 @@ vi.mock('../api.js', async (orig) => ({
   ...(await orig()),
   api,
   blobUrl: vi.fn(async () => 'blob:firma'),
+  descargar: vi.fn(async () => {}),
 }))
 const { default: DetalleSolicitud } = await import('../paginas/DetalleSolicitud.jsx')
 
@@ -279,5 +280,59 @@ describe('Aprobación y firma (#35)', () => {
     montar()
     expect(await screen.findByAltText('Firma de Diana')).toHaveAttribute('src', 'blob:firma')
     expect(blobUrl).toHaveBeenCalledWith('/solicitudes/u1/firmas/4/')
+  })
+})
+
+describe('Cancelar (#36) y documentos (#37)', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.online = true
+  })
+
+  it('cancela con motivo obligatorio y queda visible como Cancelada', async () => {
+    rutas(sol({ estado: 'AUTORIZADA', acciones: ['cancelar'] }))
+    api.post.mockResolvedValue(
+      sol({
+        estado: 'CANCELADA',
+        estado_nombre: 'Cancelada',
+        motivo_cancelacion: 'El cliente suspendió',
+        acciones: [],
+      }),
+    )
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar solicitud' }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).getByText(/Se avisa a almacén/)).toBeInTheDocument()
+    await userEvent.click(within(d).getByRole('button', { name: 'Cancelar la solicitud' }))
+    expect(within(d).getByRole('alert')).toHaveTextContent('Escribe el motivo')
+    await userEvent.type(within(d).getByLabelText('Motivo'), 'El cliente suspendió')
+    await userEvent.click(within(d).getByRole('button', { name: 'Cancelar la solicitud' }))
+    expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/cancelar/', { motivo: 'El cliente suspendió', version: 3 })
+    expect(await screen.findByText('Cancelada: «El cliente suspendió»')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cancelar solicitud' })).not.toBeInTheDocument()
+  })
+
+  it('descarga el PDF y el Excel con el número oficial', async () => {
+    const { descargar } = await import('../api.js')
+    rutas(sol({ acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'PDF' }))
+    expect(descargar).toHaveBeenCalledWith('/solicitudes/u1/pdf/', 'Solicitud_SOL-2030-0001.pdf')
+    await userEvent.click(screen.getByRole('button', { name: 'Excel' }))
+    expect(descargar).toHaveBeenCalledWith('/solicitudes/u1/excel/', 'Solicitud_SOL-2030-0001.xlsx')
+  })
+
+  it('sin número oficial no hay documento; sin señal los botones se deshabilitan', async () => {
+    rutas(sol({ numero: null, numero_mostrado: 'Provisional u1', acciones: [] }))
+    const { unmount } = montar()
+    await screen.findByRole('heading', { name: 'Solicitud Provisional u1' })
+    expect(screen.queryByRole('button', { name: 'PDF' })).not.toBeInTheDocument()
+    unmount()
+    app.online = false
+    rutas(sol({ acciones: [] }))
+    montar()
+    expect(await screen.findByRole('button', { name: 'PDF' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Excel' })).toBeDisabled()
   })
 })
