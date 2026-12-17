@@ -36,6 +36,7 @@ export default function MisSolicitudes() {
       guardarParaSinSenal(
         user.id,
         resultados.filter((s) => EDITABLES.includes(s.estado)),
+        marca, // AUD-33: la misma marca de cuando se pidió la lista
       )
     },
     [user.id],

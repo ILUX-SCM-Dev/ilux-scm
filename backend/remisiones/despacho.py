@@ -17,7 +17,7 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
@@ -77,7 +77,11 @@ def _version(rem, version):
 
 
 def _bloquear(rem):
-    return Remision.objects.select_for_update().get(pk=rem.pk)
+    # AUD-43: si otra persona la descartó mientras esta petición esperaba el bloqueo, es un 404 claro (no un 500)
+    bloqueada = Remision.objects.select_for_update().filter(pk=rem.pk).first()
+    if bloqueada is None:
+        raise NotFound("Esta preparación ya no existe: otra persona de almacén la descartó.")
+    return bloqueada
 
 
 def _texto(material, cantidad, observacion=""):
@@ -94,6 +98,51 @@ def _avisar(rem):
     publicar("remision.cambio", rem.pk, perfiles=[ALMACEN])
 
 
+def _tocar_solicitud(sol):
+    """AUD-38: preparar, descartar y generar cambian lo que se ve del despacho de la solicitud (sus remisiones, el
+    saldo y si se puede cerrar). Se sube su versión y se avisa a quienes la ven: el detalle abierto en otro
+    dispositivo se actualiza solo y un cierre confirmado sobre un saldo viejo choca (409)."""
+    sol.version += 1
+    sol.save(update_fields=["version", "actualizada_en"])
+    sol_servicios.avisar_cambio(sol)
+
+
+def contenido_remision(rem, version, sol):
+    """AUD-36: foto comercial de una versión generada. Lo que dice la remisión al emitirse: número, solicitud,
+    proyecto y cliente heredados (D21), y cada elemento con el código, el nombre y la unidad del catálogo de ese
+    momento, lo enviado (columna E) y lo que seguía faltando (columna P). No incluye el despacho (conductor) ni la
+    recepción: son hechos posteriores que se guardan aparte."""
+    return {
+        "numero": rem.numero,
+        "numero_texto": rem.numero_texto,
+        "version": version.numero,
+        "solicitud": {"id": str(sol.pk), "numero": sol.numero},
+        "solicitante": sol.solicitante.get_full_name() or sol.solicitante.username,
+        "proyecto": {
+            "id": rem.proyecto_id,
+            "codigo": getattr(rem.proyecto, "codigo", ""),
+            "nombre": rem.proyecto.nombre,
+        },
+        "cliente": {"id": rem.cliente_id, "nombre": rem.cliente.nombre} if rem.cliente_id else None,
+        "es_ultima": rem.es_ultima,
+        "generada_en": rem.generada_en.isoformat() if rem.generada_en else None,
+        "generada_por": rem.generada_por.get_full_name() or rem.generada_por.username,
+        "elementos": [
+            {
+                "material": e.material_id,
+                "codigo": e.material.codigo,
+                "nombre": e.material.nombre,
+                "unidad": e.material.unidad,
+                "unidad_nombre": e.material.unidad_nombre,
+                "cantidad": str(e.cantidad),
+                "pendiente": None if e.pendiente is None else str(e.pendiente),
+                "observacion": e.observacion,
+            }
+            for e in version.elementos.select_related("material").order_by("orden", "id")
+        ],
+    }
+
+
 def pendientes(sol):
     """Lo que falta por enviar de cada material: lo pedido menos lo enviado en remisiones ya generadas (no anuladas).
     Devuelve {material_id: (material, pedido, pendiente)} en el orden de la solicitud."""
@@ -101,7 +150,7 @@ def pendientes(sol):
         ElementoRemision.objects.filter(
             version__remision__solicitud=sol,
             version__remision__estado__in=ENVIADAS,
-            version__numero=1,  # la vigente cuando haya versiones (#44) se resuelve allí
+            version__vigente=True,  # AUD-41: cada remisión cuenta una sola vez, con su versión vigente
         )
         .values_list("material_id")
         .annotate(total=Sum("cantidad"))
@@ -154,6 +203,7 @@ def preparar(usuario, sol, request=None):
         request=request,
     )
     _avisar(rem)
+    _tocar_solicitud(sol)
     return rem, True
 
 
@@ -178,6 +228,19 @@ def _validar(elementos, antes):
         raise ValidationError({"elementos": {str(k): [v] for k, v in errores.items()}})
 
 
+def _revalidar(elementos):
+    """AUD-42: al generar se vuelve a mirar el catálogo. Si un material dejó de admitir decimales después de
+    prepararlo, no se emite una cantidad que la unidad ya no acepta: hay que revisar la preparación. Un material
+    archivado que ya estaba en la copia de trabajo sigue valiendo (misma regla que al editar)."""
+    errores = {
+        str(i): [f"{e.material.codigo}: la unidad {e.material.unidad} ya no admite decimales. Revisa la cantidad."]
+        for i, e in enumerate(elementos)
+        if not e.material.admite_decimales and e.cantidad != e.cantidad.to_integral_value()
+    }
+    if errores:
+        raise ValidationError({"elementos": errores})
+
+
 @transaction.atomic
 def editar(usuario, rem, elementos, version=None, request=None):
     """Reemplaza lo que va en la preparación (D5: sin justificar cada cambio)."""
@@ -186,7 +249,7 @@ def editar(usuario, rem, elementos, version=None, request=None):
     _version(rem, version)
     if rem.estado != R.EN_PREPARACION:
         raise EstadoRemision(rem, "editar")
-    v = rem.versiones.get(numero=1)
+    v = rem.vigente
     actuales = {e.material_id for e in v.elementos.all()}
     _validar(elementos, actuales)
     antes = _foto(v)
@@ -236,13 +299,15 @@ def descartar(usuario, rem, version=None, request=None):
         usuario=usuario,
         objeto=rem,
         objeto_texto=texto,
-        cambios={"elementos": [_foto(rem.versiones.get(numero=1)), None]},
+        cambios={"elementos": [_foto(rem.vigente), None]},
         detalle="Preparación descartada",
         request=request,
     )
     rem.delete()
     if not sol.remisiones.exists():
         sol = sol_servicios.volver_a_autorizada(sol, usuario, detalle="Se descartó la preparación del despacho")
+    else:
+        _tocar_solicitud(sol)
     publicar("remision.cambio", pk, perfiles=[ALMACEN])
     return sol
 
@@ -262,10 +327,14 @@ def generar(usuario, rem, es_ultima=False, version=None, request=None):
         raise EstadoRemision(rem, "generar")
     if sol.estado != S.EN_PROCESO_DESPACHO:
         raise sol_servicios.EstadoInvalido(sol, "generar la remisión")
-    v = rem.versiones.get(numero=1)
+    # D14 (AUD-42): la configuración pudo cambiar después de abrir la preparación
+    if not Empresa.actual().remision_manual and sol.remisiones.filter(estado__in=ENVIADAS).exists():
+        raise RemisionManualApagada()
+    v = rem.vigente
     elementos = list(v.elementos.select_related("material"))
     if not elementos:
         raise ValidationError({"elementos": ["Agrega al menos un elemento antes de generar la remisión."]})
+    _revalidar(elementos)
     rem.numero = siguiente_remision()
     rem.estado = R.GENERADA
     rem.es_ultima = bool(es_ultima)
@@ -279,21 +348,34 @@ def generar(usuario, rem, es_ultima=False, version=None, request=None):
     for e in elementos:
         e.pendiente = faltan.get(e.material_id, CERO)
     ElementoRemision.objects.bulk_update(elementos, ["pendiente"])
+    # AUD-36: foto comercial inmutable de lo emitido; de aquí salen los documentos (#45)
+    v.contenido = contenido_remision(rem, v, sol)
+    v.contenido_sha256 = sol_servicios.huella(v.contenido)
+    v.save(update_fields=["contenido", "contenido_sha256"])
+    cambios = {
+        "numero": rem.numero_texto,
+        "solicitud": sol.numero,
+        "es_ultima": rem.es_ultima,
+        "elementos": _foto(v),
+        "contenido_sha256": v.contenido_sha256,
+    }
+    if rem.es_ultima:
+        # AUD-37: marcarla última con saldo cierra la solicitud igual que «Cerrar despacho»; lo que quedó sin
+        # enviar también queda escrito en la bitácora (sin exigir motivo: D5 no lo pide; pregunta abierta a ILUX)
+        faltante = [f for f in saldo(sol) if f["pendiente"] > 0]
+        cambios["quedo_pendiente"] = [_texto_saldo(f) for f in faltante] or None
     registrar(
         Registro.Accion.GENERAR,
         usuario=usuario,
         objeto=rem,
         objeto_texto=f"Remisión {rem.numero_texto}",
-        cambios={
-            "numero": rem.numero_texto,
-            "solicitud": sol.numero,
-            "es_ultima": rem.es_ultima,
-            "elementos": _foto(v),
-        },
+        cambios=cambios,
         request=request,
     )
     if rem.es_ultima:
         sol_servicios.marcar_remisionada(sol, usuario)
+    else:
+        _tocar_solicitud(sol)
     # Aviso al solicitante (queda en su campana y lleva a su solicitud) y refresco de almacén
     publicar("remision.generada", sol.pk, usuarios=[sol.solicitante_id])
     _avisar(rem)
@@ -306,7 +388,7 @@ def saldo(sol):
     enviado = OrderedDict(
         (mid, (m_codigo, total))
         for mid, m_codigo, total in ElementoRemision.objects.filter(
-            version__remision__solicitud=sol, version__remision__estado__in=ENVIADAS, version__numero=1
+            version__remision__solicitud=sol, version__remision__estado__in=ENVIADAS, version__vigente=True
         )
         .values_list("material_id", "material__codigo")
         .annotate(total=Sum("cantidad"))
@@ -415,6 +497,8 @@ def despachar(usuario, rem, conductor, version=None, request=None):
     # quienes pueden recibirla (D16)
     publicar("remision.despachada", rem.solicitud_id, usuarios=[rem.solicitud.solicitante_id])
     publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
+    # Quien tenga abierto el detalle de la solicitud ve el cambio (AUD-38). No cambia el saldo: no sube su versión
+    sol_servicios.avisar_cambio(rem.solicitud)
     return rem
 
 

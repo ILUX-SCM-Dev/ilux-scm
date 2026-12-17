@@ -229,22 +229,37 @@ class Remision(models.Model):
 
     @property
     def vigente(self):
-        """La versión que vale. En preparación es siempre la 1."""
-        return self.versiones.order_by("-numero").first()
+        """La versión que vale (AUD-41): la única marcada `vigente`. En preparación es siempre la 1."""
+        return self.versiones.get(vigente=True)
 
 
 class VersionRemision(models.Model):
-    """Lo que lleva la remisión. La 1 se edita libre en preparación (D5); desde la 2, con motivo (D7, #44)."""
+    """Lo que lleva la remisión. La 1 se edita libre en preparación (D5); desde la 2, con motivo (D7, #44).
+
+    AUD-41: exactamente una versión `vigente` por remisión; es la única que cuenta para el saldo. Una versión nueva
+    (#44) apaga la anterior, que se conserva tal cual con su contenido y su firma.
+    AUD-36: al generar (y en cada versión nueva) se guarda `contenido`, la foto comercial de lo que se emitió (con
+    los nombres del catálogo, el proyecto y el cliente de ese momento) y su huella. Los documentos (#45) salen de
+    ahí. Una versión generada antes de esta migración no tiene foto y se muestra con los datos actuales, avisado.
+    """
 
     remision = models.ForeignKey(Remision, on_delete=models.CASCADE, related_name="versiones")
     numero = models.PositiveSmallIntegerField(default=1)
+    vigente = models.BooleanField(default=True)
     motivo = models.TextField(blank=True)
+    contenido = models.JSONField(null=True, blank=True)
+    contenido_sha256 = models.CharField(max_length=64, blank=True)
     creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     creada_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["remision", "numero"]
-        constraints = [models.UniqueConstraint(fields=["remision", "numero"], name="version_remision_unica")]
+        constraints = [
+            models.UniqueConstraint(fields=["remision", "numero"], name="version_remision_unica"),
+            models.UniqueConstraint(
+                fields=["remision"], condition=models.Q(vigente=True), name="una_version_vigente_por_remision"
+            ),
+        ]
 
     def __str__(self):
         return f"Versión {self.numero} de {self.remision_id}"

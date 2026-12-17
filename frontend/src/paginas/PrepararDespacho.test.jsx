@@ -246,4 +246,91 @@ describe('Preparar el despacho (#40)', () => {
     expect(await screen.findByText(/con Juan Pérez el/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Despachar' })).toBeNull()
   })
+
+  it('AUD-35: con el diálogo de generar abierto otra persona cambia la preparación: no deja generar', async () => {
+    api.get.mockResolvedValue(prep())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Generar remisión' }))
+    const dialogo = screen.getByRole('dialog')
+    // Otra persona quita el tubo y guarda: llega en vivo y la pantalla se recarga sola (no había cambios propios)
+    api.get.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
+    aviso()
+    expect(await within(dialogo).findByText(/La preparación cambió mientras tenías esto abierto \(versión 2 → 3\)/))
+    expect(within(dialogo).getByRole('button', { name: 'Generar' })).toBeDisabled()
+    expect(within(dialogo).getByRole('checkbox')).toBeDisabled()
+    await userEvent.click(within(dialogo).getByRole('button', { name: 'Cerrar y ver la versión actual' }))
+    expect(api.post).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('AUD-35: genera con la versión que se revisó al abrir, no con una posterior', async () => {
+    api.get.mockResolvedValue(prep())
+    let responder
+    api.post.mockImplementation(() => new Promise((ok) => (responder = ok)))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Generar remisión' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Generar' }))
+    expect(api.post).toHaveBeenCalledWith('/despachos/r1/generar/', { version: 2, es_ultima: true })
+    // Mientras se genera llega el aviso propio con una consulta vieja (aún en preparación) que responde tarde
+    let consultaVieja
+    api.get.mockImplementation(() => new Promise((ok) => (consultaVieja = ok)))
+    aviso()
+    responder(prep({ version: 3, estado: 'GENERADA', estado_nombre: 'Generada', numero_texto: '5121', acciones: [] }))
+    expect(await screen.findByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+    consultaVieja(prep({ version: 2 })) // AUD-39: respuesta fuera de orden, se ignora
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.getByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+  })
+
+  it('AUD-35: con el diálogo de descartar abierto cambia la preparación: no deja descartar', async () => {
+    api.get.mockResolvedValue(prep())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar preparación' }))
+    api.get.mockResolvedValue(prep({ version: 3 }))
+    aviso()
+    const dialogo = screen.getByRole('dialog')
+    expect(await within(dialogo).findByText(/cambió mientras tenías esto abierto/)).toBeInTheDocument()
+    expect(within(dialogo).getByRole('button', { name: 'Descartar' })).toBeDisabled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('AUD-37: marcarla última con algo pendiente muestra lo que queda sin enviar', async () => {
+    api.get.mockResolvedValue(prep({ elementos: prep().elementos.slice(0, 1) })) // sin el tubo
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Generar remisión' }))
+    const dialogo = screen.getByRole('dialog')
+    const casilla = within(dialogo).getByRole('checkbox')
+    expect(casilla).not.toBeChecked() // falta algo: no viene marcada
+    await userEvent.click(casilla)
+    expect(within(dialogo).getByText(/Queda sin enviar: 200 × 4/)).toBeInTheDocument()
+  })
+
+  it('AUD-39: lo que se edita mientras llega una recarga no se pierde; si es más nueva, avisa', async () => {
+    api.get.mockResolvedValue(prep())
+    montar()
+    await screen.findByRole('button', { name: 'Eliminar 200' })
+    let responder
+    api.get.mockImplementation(() => new Promise((ok) => (responder = ok)))
+    aviso() // sin cambios propios: pide la versión actual…
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 200' })) // …y la persona edita mientras tanto
+    responder(prep({ version: 3 }))
+    expect(await screen.findByText(/Otra persona de almacén cambió esta preparación/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull() // su cambio sigue ahí
+  })
+
+  it('AUD-39: lo que se edita mientras se guarda no lo reemplaza la respuesta', async () => {
+    api.get.mockResolvedValue(prep())
+    let responder
+    api.patch.mockImplementation(() => new Promise((ok) => (responder = ok)))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 100' })) // sigue editando
+    responder(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'Eliminar 100' })).toBeNull()
+    api.patch.mockResolvedValue(prep({ version: 4, elementos: [] }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(api.patch.mock.calls[1][1]).toEqual({ version: 3, elementos: [] }) // sobre lo recién guardado
+  })
 })

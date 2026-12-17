@@ -10,6 +10,7 @@ import { formatearDecimal } from '../formato.js'
 import Elementos from '../solicitudes/Elementos.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
+import { useBase } from '../vivo/useBase.js'
 
 // De la API a las filas del componente Elementos (cantidades como número)
 const aFilas = (elementos) =>
@@ -31,6 +32,8 @@ const iguales = (a, b) => JSON.stringify(aEnvio(a)) === JSON.stringify(aEnvio(b)
 // Preparar el despacho (§7.2, #40, D5): la copia de trabajo de almacén. Cambia cantidades, agrega y quita elementos
 // sin justificar; la solicitud original no se toca (se ve al lado para comparar). Requiere conexión (D11).
 // Guardar manda la versión que se cargó: si otra persona de almacén guardó antes, no se pisa su trabajo (AUD-15).
+// AUD-35: cada diálogo (generar, descartar) y el despacho confirman con la versión que se vio al abrirlos.
+// AUD-39: una respuesta que llega tarde nunca reemplaza lo que la persona escribió mientras tanto.
 export default function PrepararDespacho() {
   const { id } = useParams()
   const nav = useNavigate()
@@ -46,21 +49,48 @@ export default function PrepararDespacho() {
   const [generando, setGenerando] = useState(false)
   const consulta = useConsultaVigente()
   const sucio = useRef(false)
+  const dActual = useRef(null)
+  // AUD-39: cada cambio de la persona sube esta revisión. Una respuesta pedida con otra revisión llega tarde
+  const revision = useRef(0)
+  const editar = (nuevas) => {
+    revision.current += 1
+    setFilas(nuevas)
+  }
 
-  const cargar = useCallback(async () => {
-    const turno = consulta.nueva()
-    try {
-      const r = await api.get(`/despachos/${id}/`)
-      if (!consulta.vigente(turno)) return
-      setD(r)
-      setFilas(aFilas(r.elementos))
-      setError('')
-      setConflicto(false)
-      setCambioAjeno(false)
-    } catch (e) {
-      if (consulta.vigente(turno)) setError(e.message)
-    }
-  }, [id, consulta])
+  // Solo hacia adelante: una respuesta con una versión menor que la que ya se muestra es vieja y se ignora
+  const mostrar = useCallback((r, conFilas = true) => {
+    const ya = dActual.current
+    if (ya && ya.id === r.id && r.version < ya.version) return false
+    dActual.current = r
+    setD(r)
+    if (conFilas) setFilas(aFilas(r.elementos))
+    return true
+  }, [])
+
+  const cargar = useCallback(
+    async ({ forzar = false } = {}) => {
+      const turno = consulta.nueva()
+      const rev = revision.current
+      try {
+        const r = await api.get(`/despachos/${id}/`)
+        if (!consulta.vigente(turno)) return
+        const ya = dActual.current
+        // La persona editó mientras llegaba la respuesta: no se le borra nada; si hay versión nueva, se avisa
+        if (!forzar && ya && revision.current !== rev) {
+          if (r.version > ya.version) setCambioAjeno(true)
+          return
+        }
+        if (forzar) dActual.current = null
+        if (!mostrar(r)) return
+        setError('')
+        setConflicto(false)
+        setCambioAjeno(false)
+      } catch (e) {
+        if (consulta.vigente(turno)) setError(e.message)
+      }
+    },
+    [id, consulta, mostrar],
+  )
 
   useEffect(() => {
     cargar()
@@ -76,13 +106,20 @@ export default function PrepararDespacho() {
     }
   })
 
+  // Respuesta de una acción propia: vale más que cualquier consulta en curso (que se pidió antes)
+  function hecho(r, conFilas = true) {
+    consulta.nueva()
+    mostrar(r, conFilas)
+  }
+
   async function guardar() {
     setGuardando(true)
     setError('')
+    const rev = revision.current
     try {
       const r = await api.patch(`/despachos/${id}/`, { version: d.version, elementos: aEnvio(filas) })
-      setD(r)
-      setFilas(aFilas(r.elementos))
+      // AUD-39: si siguió editando mientras se guardaba, lo nuevo se queda (sobre la versión recién guardada)
+      hecho(r, revision.current === rev)
       setCambioAjeno(false)
       avisar('Preparación guardada', 'ok')
     } catch (e) {
@@ -93,28 +130,27 @@ export default function PrepararDespacho() {
     }
   }
 
-  async function descartar() {
+  async function descartar(base) {
     try {
-      const r = await api.post(`/despachos/${id}/descartar/`, { version: d.version })
+      const r = await api.post(`/despachos/${id}/descartar/`, { version: base.version })
       avisar('Preparación descartada', 'ok')
       nav(`/solicitudes/${r.solicitud}`)
     } catch (e) {
       setDescartando(false)
-      if (e.codigo === 'version' || e.codigo === 'estado') setConflicto(true)
+      if (e.codigo === 'version' || e.codigo === 'estado' || e.status === 404) setConflicto(true)
       setError(e.message)
     }
   }
 
-  async function generar(esUltima) {
+  async function generar(base, esUltima) {
     try {
-      const r = await api.post(`/despachos/${id}/generar/`, { version: d.version, es_ultima: esUltima })
+      const r = await api.post(`/despachos/${id}/generar/`, { version: base.version, es_ultima: esUltima })
       setGenerando(false)
-      setD(r)
-      setFilas(aFilas(r.elementos))
+      hecho(r)
       avisar(`Remisión ${r.numero_texto} generada`, 'ok')
     } catch (e) {
       setGenerando(false)
-      if (e.codigo === 'version' || e.codigo === 'estado') setConflicto(true)
+      if (e.codigo === 'version' || e.codigo === 'estado' || e.status === 404) setConflicto(true)
       setError(e.message)
     }
   }
@@ -159,7 +195,7 @@ export default function PrepararDespacho() {
             Otra persona de almacén cambió esta preparación mientras la tenías abierta. Tus cambios siguen aquí, pero no
             se pueden guardar encima de los suyos.
           </p>
-          <button type="button" className="btn btn-sec" onClick={cargar}>
+          <button type="button" className="btn btn-sec" onClick={() => cargar({ forzar: true })}>
             Ver la versión actual (descarta mis cambios)
           </button>
         </div>
@@ -205,7 +241,7 @@ export default function PrepararDespacho() {
       {editable ? (
         <Elementos
           form={{ elementos: filas }}
-          cambiar={(c) => setFilas(c.elementos)}
+          cambiar={(c) => editar(c.elementos)}
           catalogo={catalogo}
           titulo="Lo que se va a enviar"
           nombreTabla="Elementos del despacho"
@@ -216,7 +252,7 @@ export default function PrepararDespacho() {
         <RemisionGenerada d={d} />
       )}
       {d.acciones.includes('despachar') && (
-        <Despachar d={d} online={online} onHecho={(r) => setD(r)} onError={(e) => setError(e)} />
+        <Despachar key={d.id} d={d} online={online} onHecho={(r) => hecho(r)} onError={(e) => setError(e)} />
       )}
 
       {editable && (
@@ -247,25 +283,28 @@ export default function PrepararDespacho() {
       {editable && sucio.current && <p className="ayuda">Guarda los cambios antes de generar la remisión.</p>}
       <Link to={`/solicitudes/${s.id}`}>Ver la solicitud</Link>
 
-      {generando && <DialogoGenerar d={d} filas={filas} onCerrar={() => setGenerando(false)} onGenerar={generar} />}
+      {generando && (
+        <DialogoGenerar
+          d={d}
+          filas={filas}
+          onCerrar={() => setGenerando(false)}
+          onGenerar={generar}
+          onVerActual={() => {
+            setGenerando(false)
+            cargar({ forzar: true })
+          }}
+        />
+      )}
       {descartando && (
-        <Dialogo titulo="Descartar la preparación" onCerrar={() => setDescartando(false)}>
-          <div className="stack">
-            <h2>Descartar la preparación</h2>
-            <p>
-              Se borra esta copia de trabajo (no tiene número). La solicitud {s.numero} sigue autorizada y se puede
-              volver a preparar.
-            </p>
-            <div className="fila-botones">
-              <button type="button" className="btn btn-sec" onClick={() => setDescartando(false)}>
-                Volver
-              </button>
-              <button type="button" className="btn btn-bad" onClick={descartar}>
-                Descartar
-              </button>
-            </div>
-          </div>
-        </Dialogo>
+        <DialogoDescartar
+          d={d}
+          onCerrar={() => setDescartando(false)}
+          onDescartar={descartar}
+          onVerActual={() => {
+            setDescartando(false)
+            cargar({ forzar: true })
+          }}
+        />
       )}
     </div>
   )
@@ -313,30 +352,68 @@ function RemisionGenerada({ d }) {
   )
 }
 
-// Confirmación de generar: el número se asigna al confirmar y ya no cambia (D9)
-function DialogoGenerar({ d, filas, onCerrar, onGenerar }) {
-  // ¿Con esto se manda todo lo que faltaba? Entonces lo normal es marcarla como la última
+// AUD-35: la preparación cambió con el diálogo abierto (otra persona guardó o generó). No se confirma sobre algo
+// distinto de lo que se revisó: hay que cerrar y ver la versión actual
+function AvisoCambio({ base, d, accion, onVerActual }) {
+  return (
+    <div className="msg-error stack-sm" role="alert">
+      <p>
+        <Icono n="alerta" size={18} />
+        La preparación cambió mientras tenías esto abierto (versión {base.version} → {d.version}
+        {d.estado !== base.estado ? `, ahora «${d.estado_nombre}»` : ''}). No se puede {accion} sobre lo que ya no es lo
+        que revisaste.
+      </p>
+      <button type="button" className="btn btn-sec" onClick={onVerActual}>
+        Cerrar y ver la versión actual
+      </button>
+    </div>
+  )
+}
+
+// Lo que todavía faltaría después de enviar `filas`, según lo pedido (sin contar lo agregado por almacén)
+function faltaria(d, filas) {
   const enviando = new Map(filas.map((f) => [f.material, f.cantidad]))
-  const completa = d.pedido.every((p) => Number(p.pendiente) - (enviando.get(p.material) || 0) <= 0)
+  return d.pedido
+    .map((p) => ({ ...p, queda: Number(p.pendiente) - (enviando.get(p.material) || 0) }))
+    .filter((p) => p.queda > 0)
+}
+
+// Confirmación de generar: el número se asigna al confirmar y ya no cambia (D9)
+function DialogoGenerar({ d, filas, onCerrar, onGenerar, onVerActual }) {
+  // AUD-35: lo revisado es lo que había al abrir; se genera con esa versión
+  const { base, cambio } = useBase(d)
+  const filasVistas = useRef(filas).current
+  const queda = faltaria(base, filasVistas)
+  const completa = queda.length === 0
   const [ultima, setUltima] = useState(completa)
   const [enviandoPeticion, setEnviandoPeticion] = useState(false)
+  const bloqueado = cambio && !enviandoPeticion
   return (
     <Dialogo titulo="Generar la remisión" onCerrar={() => !enviandoPeticion && onCerrar()}>
       <div className="stack">
         <h2>Generar la remisión</h2>
+        {bloqueado && <AvisoCambio base={base} d={d} accion="generar la remisión" onVerActual={onVerActual} />}
         <p>
-          Se asigna el número siguiente de la serie y la remisión queda con {filas.length}{' '}
-          {filas.length === 1 ? 'elemento' : 'elementos'}. Desde aquí, un cambio necesita una versión nueva con motivo.
+          Se asigna el número siguiente de la serie y la remisión queda con {filasVistas.length}{' '}
+          {filasVistas.length === 1 ? 'elemento' : 'elementos'}. Desde aquí, un cambio necesita una versión nueva con
+          motivo.
         </p>
         <label className="fila-izq">
-          <input type="checkbox" checked={ultima} onChange={(e) => setUltima(e.target.checked)} />
+          <input type="checkbox" checked={ultima} onChange={(e) => setUltima(e.target.checked)} disabled={bloqueado} />
           <span>Es la última remisión de esta solicitud (queda «Remisionada completamente»)</span>
         </label>
-        <p className="ayuda">
-          {completa
-            ? 'Con esta remisión se envía todo lo que faltaba.'
-            : 'Todavía queda algo pendiente: si no es la última, después se puede preparar otra.'}
-        </p>
+        {completa ? (
+          <p className="ayuda">Con esta remisión se envía todo lo que faltaba.</p>
+        ) : ultima ? (
+          // AUD-37: cerrar con saldo es una decisión; se muestra qué queda sin enviar (también va a la bitácora)
+          <p className="msg-error">
+            <Icono n="alerta" size={18} />
+            Queda sin enviar: {queda.map((p) => `${p.codigo} × ${formatearDecimal(p.queda)}`).join(', ')}. Al marcarla
+            como la última, eso ya no se despacha y queda escrito en la bitácora.
+          </p>
+        ) : (
+          <p className="ayuda">Todavía queda algo pendiente: si no es la última, después se puede preparar otra.</p>
+        )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviandoPeticion}>
             Volver
@@ -344,13 +421,47 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar }) {
           <button
             type="button"
             className="btn btn-pri"
-            disabled={enviandoPeticion}
+            disabled={enviandoPeticion || bloqueado}
             onClick={() => {
               setEnviandoPeticion(true)
-              onGenerar(ultima)
+              onGenerar(base, ultima)
             }}
           >
             {enviandoPeticion ? 'Generando…' : 'Generar'}
+          </button>
+        </div>
+      </div>
+    </Dialogo>
+  )
+}
+
+function DialogoDescartar({ d, onCerrar, onDescartar, onVerActual }) {
+  const { base, cambio } = useBase(d)
+  const [enviando, setEnviando] = useState(false)
+  const bloqueado = cambio && !enviando
+  return (
+    <Dialogo titulo="Descartar la preparación" onCerrar={() => !enviando && onCerrar()}>
+      <div className="stack">
+        <h2>Descartar la preparación</h2>
+        {bloqueado && <AvisoCambio base={base} d={d} accion="descartar" onVerActual={onVerActual} />}
+        <p>
+          Se borra esta copia de trabajo (no tiene número). La solicitud {base.solicitud_datos.numero} sigue autorizada
+          y se puede volver a preparar.
+        </p>
+        <div className="fila-botones">
+          <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
+            Volver
+          </button>
+          <button
+            type="button"
+            className="btn btn-bad"
+            disabled={enviando || bloqueado}
+            onClick={() => {
+              setEnviando(true)
+              onDescartar(base)
+            }}
+          >
+            {enviando ? 'Descartando…' : 'Descartar'}
           </button>
         </div>
       </div>
@@ -362,6 +473,10 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar }) {
 // asigna a nadie: la recibe quien escanee el QR en la obra (D16)
 function Despachar({ d, online, onHecho, onError }) {
   const { avisar } = useApp()
+  // AUD-35: se despacha la versión que la persona tenía a la vista; si llega otra (versión nueva), se avisa y no se
+  // confirma hasta que ella diga que ya revisó la actual
+  const [base, setBase] = useState(d)
+  const cambio = d.id === base.id && d.version !== base.version
   const [conductor, setConductor] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -370,7 +485,7 @@ function Despachar({ d, online, onHecho, onError }) {
     setEnviando(true)
     setError('')
     try {
-      const r = await api.post(`/despachos/${d.id}/despachar/`, { version: d.version, conductor })
+      const r = await api.post(`/despachos/${base.id}/despachar/`, { version: base.version, conductor })
       avisar(`Remisión ${r.numero_texto} despachada con ${r.conductor}`, 'ok')
       onHecho(r)
     } catch (e) {
@@ -382,6 +497,16 @@ function Despachar({ d, online, onHecho, onError }) {
   return (
     <section className="card stack-sm" aria-labelledby="despachar-titulo">
       <h2 id="despachar-titulo">Despachar</h2>
+      {cambio && !enviando && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          La remisión cambió mientras la tenías abierta (versión {base.version} → {d.version}). Revisa lo que lleva
+          ahora antes de despacharla.{' '}
+          <button type="button" className="btn btn-sec" onClick={() => setBase(d)}>
+            Ya revisé la versión actual
+          </button>
+        </p>
+      )}
       <TextoSugerencias
         etiqueta="Conductor"
         valor={conductor}
@@ -396,7 +521,7 @@ function Despachar({ d, online, onHecho, onError }) {
         requerido
       />
       <div className="fila-botones">
-        <button type="button" className="btn btn-pri" onClick={despachar} disabled={!online || enviando}>
+        <button type="button" className="btn btn-pri" onClick={despachar} disabled={!online || enviando || cambio}>
           {enviando ? 'Despachando…' : 'Despachar'}
         </button>
       </div>

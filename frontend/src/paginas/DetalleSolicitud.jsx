@@ -69,11 +69,18 @@ export default function DetalleSolicitud() {
   useAviso(['solicitud.'], (m) => (m.tipo === 'reconexion' || m.id === id) && cargar())
 
   // Respuesta de una acción de revisión: la solicitud nueva, o null si la persona eligió ver la versión actual
+  // AUD-33: la marca se toma al abrir la pantalla; si se cerró sesión mientras se confirmaba, no se escribe
+  const marcaAlAbrir = useRef(null)
+  useEffect(() => {
+    marcaSesion()
+      .then((m) => (marcaAlAbrir.current = m))
+      .catch(() => {})
+  }, [])
   async function hecho(r) {
     setModificando(false)
     if (r) {
       mostrar(r, false)
-      guardarDetalle(user.id, r, await marcaSesion()).catch(() => {})
+      if (marcaAlAbrir.current) guardarDetalle(user.id, r, marcaAlAbrir.current).catch(() => {})
     } else cargar()
   }
 
