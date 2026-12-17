@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api.js'
+import { api, usarCopiaLocal } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
+import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { useAviso } from '../vivo/useAviso.js'
 import { guardarParaSinSenal } from '../solicitudes/detalle.js'
 import { leerEnCurso } from '../solicitudes/formulario.js'
-import { guardarDato, leerDato } from '../sinconexion/almacen.js'
+import { guardarEnLista, leerLista } from '../solicitudes/lista.js'
+import { marcaSesion } from '../sinconexion/almacen.js'
 import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
 
 const EDITABLES = ['EN_ELABORACION', 'DEVUELTA']
 
 // Mis solicitudes (#31, #32): las del servidor, lo que está en la cola sin enviar y la que se está llenando.
-// Búsqueda por número. Sin señal se ve la última lista descargada en este celular, y las que se pueden corregir
-// (borradores y devueltas) se pueden abrir porque su detalle se guarda al cargar la lista con señal.
+// Búsqueda por número. Sin respuesta del servidor se ve todo lo descargado en este celular (todas las páginas y
+// búsquedas, AUD-17), y las que se pueden corregir (borradores y devueltas) se abren porque su detalle se guarda al
+// descargarlas. Solo vale la respuesta de la última búsqueda (AUD-18). Un 403 o 404 no muestran la copia (AUD-21).
 export default function MisSolicitudes() {
   const { user, online, cola, version } = useApp()
   const nav = useNavigate()
@@ -23,33 +26,56 @@ export default function MisSolicitudes() {
   const [deCopia, setDeCopia] = useState(false)
   const [enCurso, setEnCurso] = useState(null)
   const [numero, setNumero] = useState('')
-  const clave = `mis_solicitudes_${user.id}`
+  const [error, setError] = useState('')
+  const consulta = useConsultaVigente()
+
+  // Guarda lo descargado (lista + detalle de las corregibles) con la marca de la sesión tomada antes de pedirlo
+  const guardar = useCallback(
+    async (resultados, marca) => {
+      await guardarEnLista(user.id, resultados, marca).catch(() => null)
+      guardarParaSinSenal(
+        user.id,
+        resultados.filter((s) => EDITABLES.includes(s.estado)),
+      )
+    },
+    [user.id],
+  )
 
   const cargar = useCallback(async () => {
+    const turno = consulta.nueva()
     const local = await leerEnCurso(user.id)
+    if (!consulta.vigente(turno)) return
     setEnCurso(local && !local.enviada ? local : null) // una copia ya enviada no cuenta (AUD-11)
+    const buscado = numero.trim()
     const p = new URLSearchParams({ mias: '1' })
-    if (numero.trim()) p.set('numero', numero.trim())
+    if (buscado) p.set('numero', buscado)
+    const marca = await marcaSesion()
     try {
       const r = await api.get('/solicitudes/?' + p)
+      if (!consulta.vigente(turno)) return // llegó tarde: ya se buscó otra cosa
       setLista(r.results)
       setSiguiente(r.next)
       setDeCopia(false)
-      if (!numero.trim()) {
-        guardarDato(clave, r.results).catch(() => {})
-        // Las que se pueden corregir quedan guardadas para abrirlas sin señal
-        guardarParaSinSenal(
-          user.id,
-          r.results.filter((s) => EDITABLES.includes(s.estado)).map((s) => s.id),
-        )
+      setError('')
+      guardar(r.results, marca) // una búsqueda suma a la copia, no la reemplaza
+    } catch (e) {
+      if (!consulta.vigente(turno)) return
+      if (!usarCopiaLocal(e)) {
+        // El servidor respondió que no (permiso, sesión…): no se muestra una copia que lo contradiga
+        setLista([])
+        setSiguiente(null)
+        setDeCopia(false)
+        setError(e.message)
+        return
       }
-    } catch {
-      const copia = (await leerDato(clave).catch(() => null)) || []
-      setLista(numero.trim() ? copia.filter((s) => coincide(s.numero_mostrado, numero)) : copia)
+      const copia = await leerLista(user.id)
+      if (!consulta.vigente(turno)) return
+      setLista(buscado ? copia.filter((s) => coincide(s.numero_mostrado, buscado)) : copia)
       setSiguiente(null)
       setDeCopia(true)
+      setError('')
     }
-  }, [user.id, clave, numero])
+  }, [user.id, numero, consulta, guardar])
 
   useEffect(() => {
     const t = setTimeout(cargar, numero ? 300 : 0)
@@ -60,12 +86,19 @@ export default function MisSolicitudes() {
   useAviso(['solicitud.'], () => cargar())
 
   async function masResultados() {
+    const turno = consulta.actual()
+    const marca = await marcaSesion()
     try {
       const r = await api.get(siguiente.replace(/^.*\/api/, ''))
-      setLista((l) => [...l, ...r.results])
+      if (!consulta.vigente(turno)) return // cambió la búsqueda mientras tanto
+      setLista((l) => {
+        const ya = new Set(l.map((s) => s.id))
+        return [...l, ...r.results.filter((s) => !ya.has(s.id))]
+      })
       setSiguiente(r.next)
-    } catch {
-      /* sin señal */
+      guardar(r.results, marca) // también queda para verla sin señal (AUD-17)
+    } catch (e) {
+      if (consulta.vigente(turno)) setError(usarCopiaLocal(e) ? 'Sin señal: no se pudieron traer más.' : e.message)
     }
   }
 
@@ -103,7 +136,13 @@ export default function MisSolicitudes() {
         value={numero}
         onChange={(e) => setNumero(e.target.value)}
       />
-      {deCopia && <p className="ayuda">Sin señal: esta es la última lista descargada en este celular.</p>}
+      {deCopia && <p className="ayuda">Sin respuesta del servidor: esto es lo descargado en este celular.</p>}
+      {error && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {error}
+        </p>
+      )}
       {lista === null ? (
         <p className="muted">Cargando…</p>
       ) : lista.length === 0 ? (

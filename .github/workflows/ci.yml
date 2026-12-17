@@ -13,9 +13,11 @@ permissions:
   contents: read
 
 # Si subes otro commit al mismo PR, cancela la corrida vieja (ahorra minutos del plan gratis).
+# En main no se cancela nada (auditoría 3): si dos PR se mezclan seguidos, cada commit de main conserva su
+# corrida completa y ninguno queda sin resultado.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:

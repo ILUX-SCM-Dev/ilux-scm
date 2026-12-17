@@ -45,7 +45,17 @@ Reglas fijas:
 - Desde que se envía, toda transición vuelve a exigir proyecto, fecha requerida y al menos un elemento (`requisitos()` en `solicitudes/servicios.py`, AUD-05). La líder no puede dejarla sin elementos en la revisión: para anularla, la cancela. La validación va antes de guardar la firma, así un rechazo no deja firma, aviso ni cambios.
 - Si a quien hizo la solicitud le cambian el perfil y deja de ser operativo, ya no la edita, envía ni cancela; la líder o el administrador sí pueden cancelarla.
 - La solicitud original no cambia cuando almacén prepara el despacho (§7.2): almacén trabaja sobre la remisión.
-- "Las firmas solo aparecen en la vista de la líder y del director" (D1): la API no las devuelve a otros perfiles.
+- "Las firmas solo aparecen en la vista de la líder y del director" (D1). La matriz de [03](03-permisos.md) suma al administrador (ve y configura todo, pero no firma: Q6, pendiente de confirmar con ILUX). La API, la pantalla y el PDF siguen esa matriz: la imagen solo para LIDER, DIRECTOR y ADMIN.
+- **Lo que se firma (AUD-15, AUD-16).** Toda acción manda la `version` que vio la persona; si la solicitud cambió, el servidor responde 409 y la pantalla no reintenta con otra versión. Al firmar se guarda en `Autorizacion` la foto del contenido (`contenido`: elementos con código, nombre y unidad, proyecto, cliente y datos operativos), su huella `contenido_sha256` (también en la bitácora) y `version_firmada`. El PDF y el Excel de una solicitud firmada salen de esa foto: un cambio posterior del catálogo o del proyecto no cambia el documento. Las firmas anteriores a este cambio no tienen foto y sus documentos dicen que usan los datos actuales. `Solicitud.original` sigue siendo lo que envió el solicitante (antes de la revisión).
+
+### Contrato con la etapa 3 (remisiones, AUD-23)
+
+Funciones ya implementadas en `solicitudes/servicios.py` que la etapa 3 debe usar tal cual:
+
+- `iniciar_despacho(sol, usuario)`: Autorizada → En proceso de despacho. **Se llama dentro de la misma transacción que crea la primera remisión y antes de crearla.** Bloquea la fila de la solicitud (`select_for_update`). Si la solicitud ya está En proceso de despacho no hace nada, así que la segunda remisión puede llamarla igual. En cualquier otro estado lanza `EstadoInvalido` (409) y la remisión no se crea.
+- `marcar_remisionada(sol, usuario)`: En proceso de despacho → Remisionada completamente. Se llama en la transacción que genera la remisión marcada como última.
+- `cancelar()` toma el mismo bloqueo. Si una cancelación y la primera remisión llegan a la vez, se ordenan: si gana la cancelación, `iniciar_despacho` encuentra Cancelada y falla; si gana el despacho, la cancelación encuentra En proceso de despacho (no cancelable, Q3) o una versión vieja y falla. Nunca quedan las dos (prueba `CancelarContraPrimeraRemisionTests` con PostgreSQL real).
+- `acciones()` no ofrece cancelar desde En proceso de despacho.
 
 ## Remisión (cierra la propuesta de `docs/decisiones.md` con D29)
 

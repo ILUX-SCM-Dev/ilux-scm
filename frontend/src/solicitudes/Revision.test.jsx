@@ -133,14 +133,19 @@ describe('Revisión de la líder (#34)', () => {
     expect(await screen.findByRole('button', { name: 'Modificar' })).toBeInTheDocument()
   })
 
-  it('si alguien la cambió antes (409 versión) lo dice y recarga', async () => {
+  it('si alguien la cambió antes (409) no cierra nada: avisa y la persona elige ver la versión actual', async () => {
     rutas(sol())
     api.post.mockRejectedValue(new ApiError('Versión vieja', 409, 'version'))
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Devolver para corrección' }))
     await userEvent.type(screen.getByLabelText('Motivo'), 'x')
     await userEvent.click(screen.getByRole('button', { name: 'Devolver' }))
-    expect(await screen.findByText(/Alguien más cambió esta solicitud/)).toBeInTheDocument()
+    expect(await screen.findByText(/La solicitud cambió mientras tenías esto abierto/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Devolver' })).toBeDisabled()
+    expect(screen.getByLabelText('Motivo')).toHaveValue('x') // lo escrito sigue ahí
+    expect(api.post).toHaveBeenCalledTimes(1) // sin reintento con otra versión
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar y revisar la versión actual' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await waitFor(() => expect(api.get.mock.calls.filter(([p]) => p === '/solicitudes/u1/').length).toBe(2))
   })
 
@@ -334,5 +339,118 @@ describe('Cancelar (#36) y documentos (#37)', () => {
     montar()
     expect(await screen.findByRole('button', { name: 'PDF' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Excel' })).toBeDisabled()
+  })
+})
+
+const aviso = () =>
+  window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'solicitud.cambio', id: 'u1' } }))
+
+describe('AUD-15 / AUD-20: cambios en vivo y conflictos', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.online = true
+    firma.vacia = false
+  })
+
+  it('con el formulario abierto llega la versión 4 en vivo: avisa y al guardar manda la 3 que vio', async () => {
+    rutas(sol())
+    api.patch.mockRejectedValue(new ApiError('Versión vieja', 409, 'version'))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    const tecnicos = screen.getByLabelText('Número de técnicos')
+    await userEvent.clear(tecnicos)
+    await userEvent.type(tecnicos, '2')
+    rutas(sol({ version: 4, observaciones: 'otra persona' }))
+    aviso()
+    expect(await screen.findByText(/Otra persona cambió esta solicitud mientras editabas/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Número de técnicos')).toHaveValue('2') // lo escrito sigue
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    expect(api.patch.mock.calls[0][1].version).toBe(3) // nunca datos viejos con la versión nueva
+  })
+
+  it('conflicto al guardar: compara, conserva y lleva solo mis cambios a la versión actual', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    const tecnicos = screen.getByLabelText('Número de técnicos')
+    await userEvent.clear(tecnicos)
+    await userEvent.type(tecnicos, '2')
+    // Otra persona cambió las cantidades y guardó antes
+    const otra = sol({
+      version: 4,
+      elementos: [{ id: 1, material: 1, codigo: '100', nombre: 'Cable', unidad: 'MT', cantidad: '9.00' }],
+    })
+    rutas(otra)
+    api.patch.mockRejectedValueOnce(new ApiError('Versión vieja', 409, 'version'))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    const choque = await screen.findByRole('alert', { name: /otra persona cambió la solicitud antes/ })
+    expect(choque).toHaveTextContent('Tú cambiaste: Técnicos')
+    expect(choque).toHaveTextContent('La otra persona cambió: Elementos')
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
+    await userEvent.click(within(choque).getByRole('button', { name: 'Llevar mis cambios a la versión actual' }))
+    api.patch.mockResolvedValueOnce(sol({ version: 5, tecnicos: 2 }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(2))
+    const cuerpo = api.patch.mock.calls[1][1]
+    expect(cuerpo.version).toBe(4)
+    expect(cuerpo.tecnicos).toBe(2) // lo mío
+    expect(cuerpo.elementos).toEqual([{ material: 1, cantidad: '9', observacion: '' }]) // lo de la otra persona
+  })
+
+  it('conflicto: descartar mis cambios muestra la versión actual', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    rutas(sol({ version: 4, tecnicos: 7 }))
+    api.patch.mockRejectedValueOnce(new ApiError('Versión vieja', 409, 'version'))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Descartar mis cambios y ver la versión actual' }))
+    expect(await screen.findByRole('button', { name: 'Modificar' })).toBeInTheDocument()
+    expect(screen.getByText('7')).toBeInTheDocument()
+  })
+
+  it('con el diálogo de firma abierto cambia la solicitud: no deja firmar', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
+    rutas(sol({ version: 4, tecnicos: 9 }))
+    aviso()
+    const d = screen.getByRole('dialog')
+    expect(await within(d).findByText(/versión 3 → 4/)).toBeInTheDocument()
+    expect(within(d).getByRole('button', { name: 'Aprobar y firmar' })).toBeDisabled()
+    expect(within(d).getByRole('button', { name: 'Aprobar sin firmar' })).toBeDisabled()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('con el formulario abierto no se puede aprobar ni devolver', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    expect(screen.getByRole('button', { name: 'Aprobar' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Devolver para corrección' })).toBeDisabled()
+    expect(screen.getByText(/Guarda o descarta los cambios antes/)).toBeInTheDocument()
+  })
+
+  it('una respuesta vieja que llega tarde no reemplaza una versión más nueva', async () => {
+    let soltar
+    let llamadas = 0
+    api.get.mockImplementation(async (p) => {
+      if (p.endsWith('/historial/')) return []
+      llamadas += 1
+      if (llamadas === 2) return new Promise((r) => (soltar = () => r(sol({ version: 4, tecnicos: 4 }))))
+      return llamadas === 1 ? sol() : sol({ version: 5, tecnicos: 5 })
+    })
+    montar()
+    await screen.findByRole('button', { name: 'Modificar' })
+    aviso() // pide la 4 (lenta)
+    await waitFor(() => expect(soltar).toBeDefined())
+    aviso() // pide la 5 (rápida)
+    expect(await screen.findByText('5')).toBeInTheDocument()
+    soltar()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.getByText('5')).toBeInTheDocument()
+    expect(screen.queryByText('4')).toBeNull()
   })
 })

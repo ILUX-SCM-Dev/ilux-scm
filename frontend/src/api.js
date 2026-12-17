@@ -28,6 +28,27 @@ export async function prepararCsrf() {
 
 const SEGUROS = ['GET', 'HEAD', 'OPTIONS']
 
+// AUD-21: una petición sin respuesta no se queda colgada (señal débil en obra, portal cautivo). Lecturas 20 s; lo
+// que cambia datos, 30 s. Al vencer queda como "sin respuesta" (status 0, codigo 'timeout').
+export const ESPERA_MS = { lectura: 20000, cambio: 30000 }
+
+// Para qué sirve cada error (AUD-21). Solo sin respuesta del servidor se puede usar la copia local: un 403 o un 404
+// son decisiones vigentes del servidor y la pantalla las respeta.
+export function clasificar(e) {
+  if (!(e instanceof ApiError)) return 'desconocido'
+  if (e.codigo === 'timeout') return 'tiempo'
+  if (e.status === 0) return 'sin_conexion'
+  if (e.status === 401) return 'sesion'
+  if (e.status === 403) return 'permiso'
+  if (e.status === 404) return 'no_existe'
+  if (e.status === 409) return 'conflicto'
+  if (e.status === 400) return 'validacion'
+  if (e.status === 408 || e.status === 429 || e.status >= 500) return 'servidor'
+  return 'otro'
+}
+
+export const usarCopiaLocal = (e) => ['sin_conexion', 'tiempo', 'servidor'].includes(clasificar(e))
+
 async function request(path, { method = 'GET', json, form, auth = true, reintento = true, extra = {} } = {}) {
   const headers = { ...extra }
   // Se lee en cada petición porque el servidor cambia el token al iniciar sesión
@@ -38,10 +59,24 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
     body = JSON.stringify(json)
   } else if (form) body = form
   let res
+  const corte = new AbortController()
+  const espera = form
+    ? null
+    : setTimeout(() => corte.abort(), SEGUROS.includes(method) ? ESPERA_MS.lectura : ESPERA_MS.cambio)
   try {
-    res = await fetch('/api' + path, { method, headers, body, credentials: 'same-origin' })
+    res = await fetch('/api' + path, { method, headers, body, credentials: 'same-origin', signal: corte.signal })
   } catch {
+    if (corte.signal.aborted)
+      throw new ApiError(
+        SEGUROS.includes(method)
+          ? 'El servidor no respondió a tiempo.'
+          : 'El servidor no respondió a tiempo. Puede que se haya guardado: vuelve a cargar antes de repetirlo.',
+        0,
+        'timeout',
+      )
     throw new ApiError('Sin conexión con el servidor.', 0)
+  } finally {
+    if (espera) clearTimeout(espera)
   }
   if (res.status === 401 && auth) window.dispatchEvent(new Event('ilux:sesion-vencida'))
   if (res.status === 204) return null

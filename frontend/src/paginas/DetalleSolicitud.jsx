@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { descargar } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
+import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, formatearEntero } from '../formato.js'
 import { guardarDetalle, obtenerDetalle } from '../solicitudes/detalle.js'
+import { marcaSesion } from '../sinconexion/almacen.js'
 import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
 import { AccionesRevision, EditarRevision, HistorialCambios, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
@@ -34,17 +36,30 @@ export default function DetalleSolicitud() {
   const [deCopia, setDeCopia] = useState(false)
   const [error, setError] = useState('')
   const [modificando, setModificando] = useState(false)
+  const consulta = useConsultaVigente()
+  const actual = useRef(null) // la versión que se está mostrando
+
+  // AUD-15/19: una respuesta vieja (otra consulta empezó después, o trae una versión menor) no reemplaza lo que se ve
+  const mostrar = useCallback((datos, copia) => {
+    const ya = actual.current
+    if (ya && ya.id === datos.id && !copia && ya.version > datos.version) return
+    actual.current = datos
+    setS(datos)
+    setDeCopia(copia)
+  }, [])
 
   const cargar = useCallback(async () => {
+    const turno = consulta.nueva()
     try {
       const r = await obtenerDetalle(user.id, id)
-      setS(r.datos)
-      setDeCopia(r.deCopia)
+      if (!consulta.vigente(turno)) return
+      mostrar(r.datos, r.deCopia)
       setError('')
     } catch (e) {
-      setError(e.sinConexion ? 'Sin señal y sin una copia de esta solicitud en el celular.' : e.message)
+      if (!consulta.vigente(turno)) return
+      setError(e.status === 0 ? 'Sin señal y sin una copia de esta solicitud en el celular.' : e.message)
     }
-  }, [user.id, id])
+  }, [user.id, id, consulta, mostrar])
 
   useEffect(() => {
     cargar()
@@ -52,12 +67,12 @@ export default function DetalleSolicitud() {
   // Cambió de estado en otro lado (la líder la devolvió, se autorizó…): se vuelve a pedir (#66)
   useAviso(['solicitud.'], (m) => (m.tipo === 'reconexion' || m.id === id) && cargar())
 
-  // Respuesta de una acción de revisión: la solicitud nueva, o null si hay que volver a pedirla (versión vieja)
-  function hecho(r) {
+  // Respuesta de una acción de revisión: la solicitud nueva, o null si la persona eligió ver la versión actual
+  async function hecho(r) {
     setModificando(false)
     if (r) {
-      setS(r)
-      guardarDetalle(user.id, r).catch(() => {})
+      mostrar(r, false)
+      guardarDetalle(user.id, r, await marcaSesion()).catch(() => {})
     } else cargar()
   }
 
@@ -131,7 +146,13 @@ export default function DetalleSolicitud() {
           )}
         </div>
       </div>
-      <AccionesRevision s={s} onHecho={hecho} onModificar={() => setModificando(true)} />
+      <AccionesRevision
+        s={s}
+        onHecho={hecho}
+        onRecargar={cargar}
+        editando={modificando}
+        onModificar={() => setModificando(true)}
+      />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (

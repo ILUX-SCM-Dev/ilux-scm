@@ -19,8 +19,9 @@
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
 | `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
-| `mis_solicitudes_<usuario>` | La última lista de "Mis solicitudes" descargada (#31) | Cada vez que se abre con señal |
-| `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32) | Al abrir el detalle o la lista con señal |
+| `mis_solicitudes_<usuario>` | Todo lo descargado de "Mis solicitudes": la primera página, las siguientes ("Ver más") y lo que trajo una búsqueda. Una entrada por solicitud (la versión más nueva gana), ordenadas por fecha, con un tope de 300 (AUD-17) | Cada vez que llega algo con señal; una búsqueda suma, no reemplaza |
+| `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32). Solo se descarga si la lista trae una versión más nueva que la copia | Al abrir el detalle o la lista con señal y después de cada acción de revisión |
+| `__sesion_local` | Marca de la sesión local; cambia al cerrar sesión o cambiar de cuenta (AUD-19) | Al borrar la copia |
 | `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
@@ -83,6 +84,9 @@ Reglas:
 - Reenviar la misma acción dos veces (simular corte en medio de la respuesta): una sola recepción en la base.
 - Dos navegadores reciben la misma remisión sin señal y sincronizan: uno 201, otro 409 con el nombre del primero.
 - Cerrar sesión borra IndexedDB.
+- **Escrituras protegidas (AUD-19).** Toda descarga toma la marca de la sesión local antes de pedir los datos y escribe en una sola transacción de IndexedDB solo si la marca sigue igual: una descarga que empezó antes de cerrar sesión no puede volver a escribir después. El detalle de una solicitud tampoco se reemplaza con una versión menor (una respuesta vieja que llega tarde).
+- **Cuándo se usa la copia (AUD-21).** Solo si el servidor no respondió: sin red, tiempo agotado (20 s para leer, 30 s para guardar) o error 5xx. Un 401, 403 o 404 es una decisión vigente del servidor y la pantalla la muestra; no se cambia por la copia.
+- **Respuestas fuera de orden (AUD-18).** En las listas, el panel y el detalle solo se aplica la respuesta de la última consulta (`useConsultaVigente`); "Ver más" se descarta si mientras tanto cambió el filtro.
 
 ## Solicitudes sin señal (#31)
 

@@ -22,7 +22,7 @@ Dónde se revisa (las tres capas, como pide la definición de terminado):
 | Modificar en revisión, devolver, aprobar revisión | — | — | ✓ | — | — |
 | Marcar aprobación del cliente | — | — | ✓ | — | — |
 | Firmar autorización (D2) | — | — | ✓ | ✓ | — (Q6) |
-| Ver firmas (D1) | — | — | ✓ | ✓ | ✓ |
+| Ver firmas (D1; el administrador por Q6, por confirmar con ILUX) | — | — | ✓ | ✓ | ✓ |
 | Cancelar con motivo (Q3) | ◐ antes de autorizar | — | ✓ | — | ✓ |
 | PDF y Excel de una solicitud | ◐ | ✓ desde Autorizada | ✓ | ✓ | ✓ |
 
