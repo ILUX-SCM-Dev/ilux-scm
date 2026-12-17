@@ -28,8 +28,12 @@ export default function Campana() {
   function abrir(x) {
     if (!x.leida_en) marcarLeidas([x.id])
     setAbierta(false)
-    // El operativo ve sus solicitudes; las bandejas de la líder, el director y almacén llegan con #32–#36
-    if (x.tipo.startsWith('solicitud.') && puede('solicitud.crear')) nav('/solicitudes')
+    // Lleva al detalle de la solicitud (#32, #33); la API decide si esa persona la puede ver
+    if (
+      x.tipo.startsWith('solicitud.') &&
+      ['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede)
+    )
+      nav(`/solicitudes/${x.objeto_id}`)
   }
 
   return (

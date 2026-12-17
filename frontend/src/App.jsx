@@ -14,6 +14,7 @@ import Inicio from './paginas/Inicio.jsx'
 import NuevaSolicitud from './paginas/NuevaSolicitud.jsx'
 import MisSolicitudes from './paginas/MisSolicitudes.jsx'
 import DetalleSolicitud from './paginas/DetalleSolicitud.jsx'
+import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -45,6 +46,16 @@ export default function App() {
               <Route path="/solicitudes" element={<MisSolicitudes />} />
               <Route path="/solicitudes/nueva" element={<NuevaSolicitud />} />
             </>
+          )}
+          {puede('solicitud.ver_todas') && (
+            <Route
+              path="/panel-solicitudes"
+              element={
+                <RequiereConexion>
+                  <PanelSolicitudes />
+                </RequiereConexion>
+              }
+            />
           )}
           {/* Detalle: el operativo lo ve sin señal con la copia del celular; la API decide qué puede ver cada uno */}
           {['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede) && (

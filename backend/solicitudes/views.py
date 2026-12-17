@@ -64,6 +64,8 @@ class SolicitudViewSet(
             qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
         if p.get("proyecto"):
             qs = qs.filter(proyecto_id=p["proyecto"])
+        if p.get("cotizacion") in ("0", "1"):  # con o sin la casilla Cotización (D2)
+            qs = qs.filter(tipo_cotizacion=p["cotizacion"] == "1")
         numero = (p.get("numero") or "").strip()
         if numero:
             qs = qs.filter(numero__icontains=numero)

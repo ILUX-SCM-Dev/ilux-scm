@@ -1,0 +1,80 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const app = { avisar: vi.fn() }
+vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
+const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
+vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
+const { default: PanelSolicitudes } = await import('./PanelSolicitudes.jsx')
+
+const fila = (n, extra = {}) => ({
+  id: `u${n}`,
+  numero_mostrado: `SOL-2030-000${n}`,
+  creada_en: '2030-01-01T10:00:00Z',
+  proyecto_nombre: 'Obra norte',
+  cliente_nombre: 'Cliente Demo',
+  solicitante_nombre: 'Oscar',
+  numero_servicio: 1234567,
+  estado: 'EN_REVISION',
+  estado_nombre: 'En revisión',
+  tipo_cotizacion: false,
+  ...extra,
+})
+const montar = () =>
+  render(
+    <MemoryRouter initialEntries={['/panel-solicitudes']}>
+      <Routes>
+        <Route path="/panel-solicitudes" element={<PanelSolicitudes />} />
+        <Route path="/solicitudes/:id" element={<p>DETALLE</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+
+describe('Panel de la líder (#33)', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('por defecto muestra lo por atender, con todos los datos del registro y la marca de cotización', async () => {
+    api.get.mockResolvedValue({ results: [fila(1), fila(2, { tipo_cotizacion: true })], next: null })
+    montar()
+    const tabla = await screen.findByRole('region', { name: 'Solicitudes' })
+    expect(api.get).toHaveBeenCalledWith(
+      '/solicitudes/?estado=EN_REVISION%2CPENDIENTE_APROBACION_CLIENTE%2CPENDIENTE_AUTORIZACION',
+    )
+    const filas = within(tabla).getAllByRole('row')
+    expect(filas[1]).toHaveTextContent('SOL-2030-0001')
+    expect(filas[1]).toHaveTextContent('Obra norte')
+    expect(filas[1]).toHaveTextContent('Cliente Demo')
+    expect(filas[1]).toHaveTextContent('Oscar')
+    expect(filas[1]).toHaveTextContent('1.234.567')
+    expect(filas[1]).not.toHaveTextContent('Cotización')
+    expect(filas[2]).toHaveTextContent('Cotización')
+    expect(screen.queryByRole('option', { name: /Todas/ })).toBeNull() // la lista no lo muestra todo
+  })
+
+  it('filtra por estado y por cotización; buscar un número busca en todos los estados', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar()
+    await screen.findByText(/No hay solicitudes en este estado/)
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'AUTORIZADA')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA'))
+    await userEvent.selectOptions(screen.getByLabelText('Cotización'), '1')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA&cotizacion=1'))
+    await userEvent.type(screen.getByLabelText('Número'), '0042')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?numero=0042&cotizacion=1'))
+    expect(screen.getByLabelText('Estado')).toBeDisabled()
+  })
+
+  it('las nuevas llegan en vivo y se marcan; la fila abre el detalle', async () => {
+    api.get.mockResolvedValueOnce({ results: [fila(1)], next: null })
+    montar()
+    await screen.findByText('SOL-2030-0001')
+    api.get.mockResolvedValue({ results: [fila(2), fila(1)], next: null })
+    window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'solicitud.enviada', id: 'u2' } }))
+    expect(await screen.findByText('SOL-2030-0002')).toBeInTheDocument()
+    expect(screen.getByText('Nueva')).toBeInTheDocument()
+    await userEvent.click(within(screen.getAllByRole('row')[1]).getByText('Oscar'))
+    expect(await screen.findByText('DETALLE')).toBeInTheDocument()
+  })
+})

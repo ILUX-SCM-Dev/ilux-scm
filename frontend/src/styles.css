@@ -2232,3 +2232,11 @@ fieldset.grupo-solicitud {
   display: grid;
   gap: 0.35rem;
 }
+
+/* Panel de solicitudes (#33): la fila completa abre el detalle; las que llegaron en vivo se marcan */
+.tabla .fila-nueva td {
+  background: var(--ambar-tinte);
+}
+.tabla-clic tbody tr {
+  cursor: pointer;
+}
