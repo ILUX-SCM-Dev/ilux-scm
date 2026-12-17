@@ -88,7 +88,7 @@ class PrepararTests(Base, APITestCase):
         self.assertEqual(
             [(p["codigo"], p["pedido"], p["pendiente"]) for p in d["pedido"]][0], ("100", "12.50", "12.50")
         )
-        self.assertEqual(d["acciones"], ["editar", "descartar"])
+        self.assertEqual(d["acciones"], ["editar", "descartar", "generar"])
         self.assertEqual(Solicitud.objects.get(pk=s["id"]).estado, E.EN_PROCESO_DESPACHO)
         self.assertTrue(Registro.objects.filter(modelo="remisiones.Remision", accion="CREAR").exists())
 
@@ -262,3 +262,124 @@ class PrepararALaVezTests(Base, TransactionTestCase):
         else:
             self.assertEqual((estado, r[0]), (E.EN_PROCESO_DESPACHO, 201))
             self.assertEqual(r[1], 409)
+
+
+class GenerarTests(Base, APITestCase):
+    """#41: número de la serie, herencia de la solicitud, columna P, última remisión y remisión manual (D14)."""
+
+    def setUp(self):
+        self.preparar_datos()
+
+    def preparada(self, s=None, elementos=None):
+        s = s or self.autorizada()
+        d = self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json").json()
+        if elementos is not None:
+            d = (
+                self.como(self.alm)
+                .patch(f"/api/despachos/{d['id']}/", {"version": d["version"], "elementos": elementos}, format="json")
+                .json()
+            )
+        return s, d
+
+    def generar(self, d, es_ultima=False, u=None):
+        return self.como(u or self.alm).post(
+            f"/api/despachos/{d['id']}/generar/", {"version": d["version"], "es_ultima": es_ultima}, format="json"
+        )
+
+    def test_genera_con_el_siguiente_numero_y_hereda_de_la_solicitud(self):
+        from configuracion.consecutivos import estado
+
+        esperado = estado()["remision"]["siguiente"]
+        s, d = self.preparada()
+        r = self.generar(d)
+        self.assertEqual(r.status_code, 200, r.content)
+        g = r.json()
+        self.assertEqual((g["estado"], g["numero"]), ("GENERADA", esperado))
+        self.assertEqual(len(g["numero_texto"]), 4)  # D9: cuatro dígitos por defecto
+        self.assertEqual(g["acciones"], [])
+        self.assertIsNotNone(g["generada_en"])
+        rem = Remision.objects.get(pk=d["id"])
+        sol = Solicitud.objects.get(pk=s["id"])
+        self.assertEqual(
+            (rem.proyecto_id, rem.cliente_id, rem.generada_por), (sol.proyecto_id, sol.cliente_id, self.alm)
+        )
+        self.assertEqual(sol.estado, E.EN_PROCESO_DESPACHO)  # no era la última
+        self.assertTrue(Registro.objects.filter(modelo="remisiones.Remision", accion="GENERAR").exists())
+
+    def test_parcial_columna_p_y_segunda_remision_otro_dia(self):
+        # Primera: 10 de 12,5 m de cable y nada de tubo
+        s, d = self.preparada(elementos=[{"material": self.cable.id, "cantidad": "10"}])
+        g = self.generar(d).json()
+        self.assertEqual([(e["codigo"], e["pendiente"]) for e in g["elementos"]], [("100", "2.50")])
+        # Segunda (remisión manual, D14): ya trae solo lo que falta
+        _, d2 = self.preparada(s)
+        self.assertEqual([(e["codigo"], e["cantidad"]) for e in d2["elementos"]], [("100", "2.50"), ("200", "4.00")])
+        g2 = self.generar(d2, es_ultima=True).json()
+        self.assertEqual(g2["numero"], g["numero"] + 1)
+        self.assertEqual([e["pendiente"] for e in g2["elementos"]], ["0.00", "0.00"])
+        self.assertEqual(Solicitud.objects.get(pk=s["id"]).estado, E.REMISIONADA)
+        # Remisionada: ya no se prepara otra
+        r = self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json")
+        self.assertEqual(r.status_code, 409)
+
+    def test_sin_remision_manual_en_la_configuracion_no_hay_segunda(self):
+        from configuracion.models import Empresa
+
+        e = Empresa.actual()
+        e.remision_manual = False
+        e.save()
+        s, d = self.preparada(elementos=[{"material": self.cable.id, "cantidad": "1"}])
+        self.generar(d)
+        r = self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "remision_manual"))
+
+    def test_sin_elementos_version_vieja_permisos_y_repetir(self):
+        _, d = self.preparada(elementos=[])
+        self.assertEqual(self.generar(d).status_code, 400)
+        _, d = self.preparada()
+        self.assertEqual(self.generar({**d, "version": 99}).status_code, 409)
+        for u in (self.lider, self.admin):
+            self.assertEqual(self.generar(d, u=u).status_code, 403)
+        self.assertEqual(self.generar(d).status_code, 200)
+        self.assertEqual(self.generar({**d, "version": d["version"] + 1}).json()["codigo"], "estado")  # ya generada
+        # Generada: ya no se edita ni se descarta
+        r = self.como(self.alm).patch(
+            f"/api/despachos/{d['id']}/", {"version": d["version"] + 1, "elementos": []}, format="json"
+        )
+        self.assertEqual(r.status_code, 409)
+
+    def test_aviso_al_solicitante_en_su_campana(self):
+        s, d = self.preparada()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.generar(d)
+        n = self.como(self.op).get("/api/notificaciones/").json()
+        n = n.get("results", n)
+        fila = next(x for x in n if x["tipo"] == "remision.generada")
+        self.assertEqual((fila["objeto_id"], fila["numero"]), (s["id"], s["numero"]))
+        self.assertEqual(fila["texto"], "Almacén generó una remisión de tu solicitud")
+
+
+class GenerarALaVezTests(Base, TransactionTestCase):
+    def setUp(self):
+        from configuracion.models import Unidad
+
+        Unidad.objects.get_or_create(codigo="MT", defaults={"nombre": "Metro", "admite_decimales": True})
+        Unidad.objects.get_or_create(codigo="UND", defaults={"nombre": "Unidad"})
+
+    def test_dos_remisiones_de_solicitudes_distintas_a_la_vez_no_repiten_numero(self):
+        self.preparar_datos()
+        ds = []
+        for _ in range(2):
+            s = self.autorizada()
+            ds.append(self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json").json())
+
+        def generar(d, u):
+            return lambda: (
+                self.como(u)
+                .post(f"/api/despachos/{d['id']}/generar/", {"version": d["version"]}, format="json")
+                .json()["numero"]
+            )
+
+        numeros = en_hilos(generar(ds[0], self.alm), generar(ds[1], self.alm2))
+        self.assertEqual(len(set(numeros)), 2)
+        self.assertEqual(abs(numeros[0] - numeros[1]), 1)

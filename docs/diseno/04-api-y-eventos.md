@@ -35,7 +35,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/solicitudes/{id}/enviar/` · `devolver/` · `aprobar-revision/` · `aprobacion-cliente/` · `firmar/` · `cancelar/` | POST | Transiciones (ver [02](02-estados.md)) | #31 #34 #35 #36 |
 | `/api/solicitudes/{id}/pdf/` · `excel/` · `historial/` | GET | Documentos e historial | #37 #54 |
 | `/api/despachos/?solicitud=&estado=` | GET POST | Remisiones nuevas. POST `{solicitud}` abre la preparación (201) o devuelve la que ya estaba abierta (200) | #40 |
-| `/api/despachos/{id}/` · `descartar/` | GET PATCH · POST | Detalle con lo pedido y lo que falta; editar la copia de trabajo (`version` + `elementos`); descartar | #40 |
+| `/api/despachos/{id}/` · `descartar/` · `generar/` | GET PATCH · POST | Detalle con lo pedido y lo que falta; editar la copia de trabajo (`version` + `elementos`); descartar; generar (`version` + `es_ultima`) | #40 #41 |
 | `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
 | `/api/remisiones/{id}/pdf/?version=` | GET | PDF oficial guardado | #45 |
 | `/api/remisiones/qr/{token}/` | GET | Resuelve el QR firmado a la remisión (exige sesión) | #48 |

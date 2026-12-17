@@ -51,7 +51,7 @@ export default function DespachosDeSolicitud({ s }) {
         <ul className="historial">
           {lista.map((r) => (
             <li key={r.id}>
-              <Link to={`/despachos/${r.id}`}>{r.numero ? `Remisión ${r.numero}` : 'Preparación'}</Link> ·{' '}
+              <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link> ·{' '}
               {r.estado_nombre} · {r.total_elementos} elementos · {r.creada_por_nombre}, {fmtFecha(r.creada_en)}
             </li>
           ))}

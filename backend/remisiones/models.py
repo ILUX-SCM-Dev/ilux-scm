@@ -201,6 +201,10 @@ class Remision(models.Model):
     creada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="remisiones_creadas"
     )
+    generada_en = models.DateTimeField(null=True, blank=True)  # #41
+    generada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones_generadas"
+    )
     creada_en = models.DateTimeField(auto_now_add=True)
     actualizada_en = models.DateTimeField(auto_now=True)
     version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)
@@ -210,7 +214,12 @@ class Remision(models.Model):
         indexes = [models.Index(fields=["estado"]), models.Index(fields=["solicitud", "estado"])]
 
     def __str__(self):
-        return f"Remisión {self.numero or 'en preparación'} de {self.solicitud}"
+        return f"Remisión {self.numero_texto or 'en preparación'} de {self.solicitud}"
+
+    @property
+    def numero_texto(self):
+        """El número como se imprime (cuatro dígitos por defecto, D9), o None en preparación."""
+        return formato_remision(self.numero)
 
     @property
     def vigente(self):
