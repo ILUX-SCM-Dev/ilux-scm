@@ -383,3 +383,93 @@ class GenerarALaVezTests(Base, TransactionTestCase):
         numeros = en_hilos(generar(ds[0], self.alm), generar(ds[1], self.alm2))
         self.assertEqual(len(set(numeros)), 2)
         self.assertEqual(abs(numeros[0] - numeros[1]), 1)
+
+
+class EntregasParcialesTests(Base, APITestCase):
+    """#42: saldo de la solicitud entre todas sus remisiones y cierre del despacho sin otra remisión."""
+
+    def setUp(self):
+        self.preparar_datos()
+
+    def remision(self, s, elementos, es_ultima=False):
+        c = self.como(self.alm)
+        d = c.post("/api/despachos/", {"solicitud": s["id"]}, format="json").json()
+        d = c.patch(
+            f"/api/despachos/{d['id']}/", {"version": d["version"], "elementos": elementos}, format="json"
+        ).json()
+        return c.post(
+            f"/api/despachos/{d['id']}/generar/", {"version": d["version"], "es_ultima": es_ultima}, format="json"
+        ).json()
+
+    def saldo(self, s, u=None):
+        return self.como(u or self.alm).get(f"/api/despachos/saldo/?solicitud={s['id']}").json()
+
+    def cerrar(self, s, motivo="", u=None, version=None):
+        v = version or self.como(self.lider).get(f"/api/solicitudes/{s['id']}/").json()["version"]
+        return self.como(u or self.alm).post(
+            "/api/despachos/cerrar/", {"solicitud": s["id"], "version": v, "motivo": motivo}, format="json"
+        )
+
+    def test_saldo_entre_varias_remisiones_con_lo_agregado(self):
+        s = self.autorizada()
+        self.remision(s, [{"material": self.cable.id, "cantidad": "5"}])
+        self.remision(s, [{"material": self.cable.id, "cantidad": "2.5"}, {"material": self.extra.id, "cantidad": "1"}])
+        r = self.saldo(s)
+        self.assertEqual(r["remisiones"], 2)
+        self.assertEqual(
+            [(f["codigo"], f["pedido"], f["enviado"], f["pendiente"]) for f in r["elementos"]],
+            [("100", "12.50", "7.50", "5.00"), ("200", "4.00", "0.00", "4.00"), ("300", "0.00", "1.00", "0.00")],
+        )
+        self.assertTrue(r["puede_cerrar"])
+        # El operativo ve el saldo de su solicitud, sin el botón de cerrar
+        r = self.saldo(s, self.op)
+        self.assertEqual((len(r["elementos"]), r["puede_cerrar"]), (3, False))
+        # Una preparación abierta no cuenta en el saldo y no deja cerrar
+        self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json")
+        r = self.saldo(s)
+        self.assertEqual((r["elementos"][0]["enviado"], r["puede_cerrar"]), ("7.50", False))
+        self.assertEqual(self.cerrar(s, "x").status_code, 400)
+
+    def test_cerrar_con_saldo_pide_motivo_y_lo_deja_en_la_bitacora(self):
+        s = self.autorizada()
+        self.remision(s, [{"material": self.cable.id, "cantidad": "5"}])
+        self.assertEqual(self.cerrar(s).status_code, 400)
+        r = self.cerrar(s, "El cliente ya no necesita el tubo")
+        self.assertEqual(r.json()["estado"], E.REMISIONADA)
+        reg = Registro.objects.filter(objeto_id=s["id"], accion="MODIFICAR", detalle__startswith="Cerró").get()
+        self.assertEqual(reg.detalle, "Cerró el despacho: El cliente ya no necesita el tubo")
+        self.assertEqual(reg.cambios["quedo_pendiente"], ["100 × 7.5", "200 × 4"])
+        # Ya no se prepara otra
+        self.assertEqual(
+            self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json").status_code, 409
+        )
+
+    def test_cerrar_sin_saldo_no_pide_motivo(self):
+        s = self.autorizada()
+        self.remision(s, [{"material": self.cable.id, "cantidad": "12.5"}, {"material": self.tubo.id, "cantidad": "4"}])
+        self.assertEqual(self.cerrar(s).json()["estado"], E.REMISIONADA)
+
+    def test_cerrar_reglas(self):
+        s = self.autorizada()
+        # Sin ninguna remisión generada no se cierra (para eso se cancela la solicitud)
+        self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json")
+        self.assertEqual(self.cerrar(s, "x").status_code, 400)
+        s2 = self.autorizada()
+        self.remision(s2, [{"material": self.cable.id, "cantidad": "1"}])
+        self.assertEqual(self.cerrar(s2, "x", u=self.lider).status_code, 403)
+        self.assertEqual(self.cerrar(s2, "x", version=1).status_code, 409)  # versión vieja
+        self.assertEqual(self.cerrar(s2, "x").status_code, 200)
+        self.assertEqual(self.cerrar(s2, "x").json()["codigo"], "estado")  # ya cerrada
+        # Quien no ve la solicitud no ve su saldo
+        otro = usuario("op2", OPERATIVO)
+        self.assertEqual(self.como(otro).get(f"/api/despachos/saldo/?solicitud={s2['id']}").status_code, 404)
+
+    def test_la_ultima_remision_cierra_y_avisa(self):
+        s = self.autorizada()
+        with mock.patch("solicitudes.servicios.publicar") as pub:
+            self.remision(s, [{"material": self.cable.id, "cantidad": "1"}], es_ultima=True)
+        self.assertIn("solicitud.remisionada", [c.args[0] for c in pub.call_args_list])
+        self.assertEqual(Solicitud.objects.get(pk=s["id"]).estado, E.REMISIONADA)
+        # La solicitud original sigue completa para consulta
+        sol = self.como(self.lider).get(f"/api/solicitudes/{s['id']}/").json()
+        self.assertEqual([(e["codigo"], e["cantidad"]) for e in sol["elementos"]], [("100", "12.50"), ("200", "4.00")])

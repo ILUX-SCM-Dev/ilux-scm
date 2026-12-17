@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,12 +10,17 @@ const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
 const { default: DespachosDeSolicitud } = await import('./DespachosDeSolicitud.jsx')
 
-const sol = (estado = 'AUTORIZADA') => ({ id: 's1', estado, version: 4 })
-const montar = (s) =>
+// Lista de despachos y saldo, según la ruta
+function rutas(lista, saldo = { elementos: [], remisiones: 0, puede_cerrar: false }) {
+  api.get.mockImplementation(async (r) => (r.startsWith('/despachos/saldo/') ? saldo : { results: lista }))
+}
+
+const sol = (estado = 'AUTORIZADA') => ({ id: 's1', estado, version: 4, numero_mostrado: 'SOL-2030-0007' })
+const montar = (s, onCambio) =>
   render(
     <MemoryRouter initialEntries={['/solicitudes/s1']}>
       <Routes>
-        <Route path="/solicitudes/:id" element={<DespachosDeSolicitud s={s} />} />
+        <Route path="/solicitudes/:id" element={<DespachosDeSolicitud s={s} onCambio={onCambio} />} />
         <Route path="/despachos/:id" element={<p>PREPARAR</p>} />
       </Routes>
     </MemoryRouter>,
@@ -28,7 +33,7 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
   })
 
   it('almacén prepara el despacho de una autorizada', async () => {
-    api.get.mockResolvedValue({ results: [] })
+    rutas([])
     api.post.mockResolvedValue({ id: 'r1' })
     montar(sol())
     expect(await screen.findByText('Todavía no hay despachos.')).toBeInTheDocument()
@@ -38,19 +43,17 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
   })
 
   it('con una preparación abierta ofrece seguir en ella', async () => {
-    api.get.mockResolvedValue({
-      results: [
-        {
-          id: 'r1',
-          numero: null,
-          estado: 'EN_PREPARACION',
-          estado_nombre: 'En preparación',
-          total_elementos: 2,
-          creada_por_nombre: 'Andrés',
-          creada_en: '2030-01-03T10:00:00Z',
-        },
-      ],
-    })
+    rutas([
+      {
+        id: 'r1',
+        numero: null,
+        estado: 'EN_PREPARACION',
+        estado_nombre: 'En preparación',
+        total_elementos: 2,
+        creada_por_nombre: 'Andrés',
+        creada_en: '2030-01-03T10:00:00Z',
+      },
+    ])
     montar(sol('EN_PROCESO_DESPACHO'))
     expect(await screen.findByRole('button', { name: /Seguir preparando/ })).toBeInTheDocument()
     expect(screen.getByText(/En preparación · 2 elementos · Andrés/)).toBeInTheDocument()
@@ -58,7 +61,7 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
 
   it('la líder ve los despachos pero no prepara', async () => {
     permisos.delete('remision.preparar')
-    api.get.mockResolvedValue({ results: [] })
+    rutas([])
     montar(sol())
     await screen.findByText('Todavía no hay despachos.')
     expect(screen.queryByRole('button', { name: /Preparar/ })).toBeNull()
@@ -68,5 +71,82 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     montar(sol('EN_REVISION'))
     expect(screen.queryByText('Despacho')).toBeNull()
     expect(api.get).not.toHaveBeenCalled()
+  })
+
+  it('muestra el saldo entre todas las remisiones (#42)', async () => {
+    rutas([], {
+      remisiones: 2,
+      puede_cerrar: false,
+      elementos: [
+        {
+          material: 1,
+          codigo: '100',
+          nombre: 'Cable',
+          unidad: 'MT',
+          pedido: '12.50',
+          enviado: '7.50',
+          pendiente: '5.00',
+        },
+        {
+          material: 3,
+          codigo: '300',
+          nombre: 'Cinta',
+          unidad: 'UND',
+          pedido: '0.00',
+          enviado: '1.00',
+          pendiente: '0.00',
+        },
+      ],
+    })
+    montar(sol('EN_PROCESO_DESPACHO'))
+    const tabla = await screen.findByRole('region', { name: 'Saldo de la solicitud' })
+    const filas = within(tabla).getAllByRole('row')
+    expect(filas[1]).toHaveTextContent(/Cable.*12,5.*7,5.*5/)
+    expect(filas[2]).toHaveTextContent('Agregado por almacén')
+    expect(screen.getByText(/2 remisiones/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cerrar despacho' })).toBeNull()
+  })
+
+  it('el operativo ve el saldo de su solicitud, sin la lista ni botones', async () => {
+    permisos.clear()
+    rutas([], {
+      remisiones: 1,
+      puede_cerrar: false,
+      elementos: [
+        { material: 1, codigo: '100', nombre: 'Cable', unidad: 'MT', pedido: '1', enviado: '1', pendiente: '0' },
+      ],
+    })
+    montar(sol('REMISIONADA'))
+    expect(await screen.findByRole('region', { name: 'Saldo de la solicitud' })).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledTimes(1) // solo el saldo
+    expect(screen.queryByRole('button')).toBeNull()
+    permisos.add('remision.ver_todas')
+  })
+
+  it('cerrar el despacho con algo pendiente pide motivo y manda la versión de la solicitud', async () => {
+    const onCambio = vi.fn()
+    rutas([], {
+      remisiones: 1,
+      puede_cerrar: true,
+      elementos: [
+        { material: 2, codigo: '200', nombre: 'Tubo', unidad: 'UND', pedido: '4', enviado: '0', pendiente: '4' },
+      ],
+    })
+    api.post.mockResolvedValue({ estado: 'REMISIONADA' })
+    montar(sol('EN_PROCESO_DESPACHO'), onCambio)
+    await userEvent.click(await screen.findByRole('button', { name: 'Cerrar despacho' }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).getByText(/Queda sin enviar: 200 × 4/)).toBeInTheDocument()
+    await userEvent.click(within(d).getByRole('button', { name: 'Cerrar despacho' }))
+    expect(within(d).getByRole('alert')).toHaveTextContent('escribe por qué')
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.type(within(d).getByLabelText('Motivo'), 'El cliente ya no lo necesita')
+    await userEvent.click(within(d).getByRole('button', { name: 'Cerrar despacho' }))
+    expect(api.post).toHaveBeenCalledWith('/despachos/cerrar/', {
+      solicitud: 's1',
+      version: 4,
+      motivo: 'El cliente ya no lo necesita',
+    })
+    await waitFor(() => expect(onCambio).toHaveBeenCalled())
   })
 })

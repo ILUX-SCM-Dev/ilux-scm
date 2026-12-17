@@ -10,6 +10,7 @@ from django.db.models import Count
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from catalogo.models import Material
@@ -43,6 +44,11 @@ class EditarEntrada(serializers.Serializer):
 
 class VersionEntrada(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
+
+
+class CerrarEntrada(VersionEntrada):
+    solicitud = serializers.UUIDField()
+    motivo = serializers.CharField(max_length=1000, allow_blank=True, required=False, default="")
 
 
 class GenerarEntrada(VersionEntrada):
@@ -219,3 +225,42 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             request.user, self._rem(pk), e.validated_data["es_ultima"], e.validated_data["version"], request
         )
         return self._responder(rem)
+
+    def _solicitud(self, request, pk):
+        sol = visibles(request.user).filter(pk=pk).first()
+        if sol is None:
+            raise NotFound("No existe esa solicitud o no la puedes ver.")
+        return sol
+
+    @action(detail=False, methods=["get"], permission_classes=[IsAuthenticated])
+    def saldo(self, request):
+        """Saldo de la solicitud entre todas sus remisiones (#42). Lo ve quien ve la solicitud, también el operativo
+        que la hizo: qué le enviaron y qué falta."""
+        sol = self._solicitud(request, request.query_params.get("solicitud"))
+        filas = despacho.saldo(sol)
+        return Response(
+            {
+                "solicitud": str(sol.pk),
+                "elementos": [
+                    {**f, "pedido": str(f["pedido"]), "enviado": str(f["enviado"]), "pendiente": str(f["pendiente"])}
+                    for f in filas
+                ],
+                "remisiones": sol.remisiones.filter(estado__in=despacho.ENVIADAS).count(),
+                "puede_cerrar": despacho.puede_cerrar(request.user, sol),
+            }
+        )
+
+    @action(detail=False, methods=["post"])
+    @transaction.atomic
+    def cerrar(self, request):
+        """Cerrar el despacho sin generar otra remisión (#42): la solicitud queda Remisionada completamente."""
+        e = CerrarEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        sol = despacho.cerrar(
+            request.user,
+            self._solicitud(request, e.validated_data["solicitud"]),
+            e.validated_data["motivo"],
+            e.validated_data["version"],
+            request,
+        )
+        return Response({"solicitud": str(sol.pk), "estado": sol.estado, "version": sol.version})
