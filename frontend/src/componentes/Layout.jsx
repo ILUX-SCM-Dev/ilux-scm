@@ -61,6 +61,12 @@ export default function Layout() {
                 <span>Solicitudes</span>
               </NavLink>
             )}
+            {puede('solicitud.ver_autorizadas') && (
+              <NavLink to="/bandeja">
+                <Icono n="caja" />
+                <span>Bandeja</span>
+              </NavLink>
+            )}
             {puede('remision.preparar') && (
               <NavLink to="/" end>
                 <Icono n="scan" />
