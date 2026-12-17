@@ -32,7 +32,7 @@ const prep = (extra = {}) => ({
   creada_por_nombre: 'Andrés',
   creada_en: '2030-01-03T10:00:00Z',
   version: 2,
-  acciones: ['editar', 'descartar'],
+  acciones: ['editar', 'descartar', 'generar'],
   solicitud_datos: {
     id: 's1',
     numero: 'SOL-2030-0007',
@@ -155,10 +155,64 @@ describe('Preparar el despacho (#40)', () => {
     expect(await screen.findByText('SOLICITUD')).toBeInTheDocument()
   })
 
-  it('una preparación que ya no se edita no muestra botones', async () => {
-    api.get.mockResolvedValue(prep({ acciones: [] }))
+  it('generada: muestra el número, lo enviado y lo que queda pendiente, sin botones', async () => {
+    api.get.mockResolvedValue(
+      prep({
+        estado: 'GENERADA',
+        estado_nombre: 'Generada',
+        numero: 5121,
+        numero_texto: '5121',
+        generada_en: '2030-01-04T10:00:00Z',
+        generada_por_nombre: 'Andrés',
+        acciones: [],
+        elementos: prep().elementos.map((e, i) => ({ ...e, pendiente: i ? '1.00' : '0.00' })),
+      }),
+    )
     montar()
-    expect(await screen.findByText('Esta preparación ya no se puede editar.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Guardar/ })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+    const tabla = screen.getByRole('region', { name: 'Elementos de la remisión' })
+    expect(within(tabla).getAllByRole('row')[2]).toHaveTextContent('Tubo')
+    expect(within(tabla).getAllByRole('row')[2]).toHaveTextContent('1')
+    expect(screen.queryByRole('button', { name: /Guardar|Generar|Descartar/ })).toBeNull()
+  })
+
+  it('generar: hay que guardar antes; sugiere «última» cuando se envía todo y manda la versión', async () => {
+    api.get.mockResolvedValue(prep())
+    api.patch.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
+    api.post.mockResolvedValue(
+      prep({
+        estado: 'GENERADA',
+        estado_nombre: 'Generada',
+        numero: 5121,
+        numero_texto: '5121',
+        acciones: [],
+        version: 4,
+      }),
+    )
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    expect(screen.getByRole('button', { name: 'Generar remisión' })).toBeDisabled()
+    expect(screen.getByText('Guarda los cambios antes de generar la remisión.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Generar remisión' })).toBeEnabled())
+    await userEvent.click(screen.getByRole('button', { name: 'Generar remisión' }))
+    const d = screen.getByRole('dialog')
+    // Falta el tubo: no la propone como última
+    expect(within(d).getByRole('checkbox')).not.toBeChecked()
+    expect(within(d).getByText(/Todavía queda algo pendiente/)).toBeInTheDocument()
+    await userEvent.click(within(d).getByRole('button', { name: 'Generar' }))
+    expect(api.post).toHaveBeenCalledWith('/despachos/r1/generar/', { version: 3, es_ultima: false })
+    expect(await screen.findByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+  })
+
+  it('generar con todo lo que falta la propone como la última', async () => {
+    api.get.mockResolvedValue(prep())
+    api.post.mockResolvedValue(prep({ estado: 'GENERADA', numero_texto: '5122', acciones: [] }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Generar remisión' }))
+    const d = screen.getByRole('dialog')
+    expect(within(d).getByRole('checkbox')).toBeChecked()
+    await userEvent.click(within(d).getByRole('button', { name: 'Generar' }))
+    expect(api.post).toHaveBeenCalledWith('/despachos/r1/generar/', { version: 2, es_ultima: true })
   })
 })

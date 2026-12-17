@@ -45,10 +45,16 @@ class VersionEntrada(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)
 
 
+class GenerarEntrada(VersionEntrada):
+    es_ultima = serializers.BooleanField(default=False)
+
+
 class RemisionLista(serializers.ModelSerializer):
     estado_nombre = serializers.CharField(source="get_estado_display", read_only=True)
     solicitud_numero = serializers.CharField(source="solicitud.numero", read_only=True)
     creada_por_nombre = serializers.SerializerMethodField()
+    generada_por_nombre = serializers.SerializerMethodField()
+    numero_texto = serializers.CharField(read_only=True)
     total_elementos = serializers.IntegerField(read_only=True)
 
     class Meta:
@@ -56,6 +62,7 @@ class RemisionLista(serializers.ModelSerializer):
         fields = [
             "id",
             "numero",
+            "numero_texto",
             "estado",
             "estado_nombre",
             "solicitud",
@@ -63,12 +70,18 @@ class RemisionLista(serializers.ModelSerializer):
             "creada_por_nombre",
             "creada_en",
             "actualizada_en",
+            "es_ultima",
+            "generada_en",
+            "generada_por_nombre",
             "total_elementos",
             "version",
         ]
 
     def get_creada_por_nombre(self, o):
         return _nombre(o.creada_por)
+
+    def get_generada_por_nombre(self, o):
+        return _nombre(o.generada_por)
 
 
 class RemisionDetalle(RemisionLista):
@@ -112,6 +125,7 @@ class RemisionDetalle(RemisionLista):
                 "admite_decimales": e.material.admite_decimales,
                 "activo": e.material.activo,
                 "cantidad": str(e.cantidad),
+                "pendiente": None if e.pendiente is None else str(e.pendiente),
                 "observacion": e.observacion,
             }
             for e in v.elementos.select_related("material")
@@ -134,7 +148,7 @@ class RemisionDetalle(RemisionLista):
     def get_acciones(self, o):
         u = self.context["request"].user
         if o.estado == Remision.Estado.EN_PREPARACION and puede(u, "remision.preparar"):
-            return ["editar", "descartar"]
+            return ["editar", "descartar", "generar"]
         return []
 
 
@@ -146,7 +160,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         if not puede(self.request.user, "remision.ver_todas"):
             raise PermissionDenied("Tu perfil no ve los despachos.")
         qs = Remision.objects.select_related(
-            "solicitud__proyecto", "solicitud__cliente", "solicitud__solicitante", "creada_por"
+            "solicitud__proyecto", "solicitud__cliente", "solicitud__solicitante", "creada_por", "generada_por"
         )
         p = self.request.query_params
         if p.get("solicitud"):
@@ -194,3 +208,14 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         e.is_valid(raise_exception=True)
         sol = despacho.descartar(request.user, self._rem(pk), e.validated_data["version"], request)
         return Response({"solicitud": str(sol.pk), "solicitud_estado": sol.estado})
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def generar(self, request, pk=None):
+        """Generar la remisión (#41): número, estado Generada y, si es la última, la solicitud se cierra (D5)."""
+        e = GenerarEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        rem = despacho.generar(
+            request.user, self._rem(pk), e.validated_data["es_ultima"], e.validated_data["version"], request
+        )
+        return self._responder(rem)

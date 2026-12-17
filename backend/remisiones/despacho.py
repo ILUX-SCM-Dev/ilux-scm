@@ -15,11 +15,14 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Sum
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
+from configuracion.consecutivos import siguiente_remision
+from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
 from cuentas.permisos import ALMACEN, puede
 from notificaciones.eventos import publicar
@@ -42,6 +45,21 @@ class EstadoRemision(APIException):
     def __init__(self, rem, accion):
         super().__init__(
             {"detail": f"No se puede {accion}: la remisión está «{rem.get_estado_display()}».", "codigo": "estado"}
+        )
+
+
+class RemisionManualApagada(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "remision_manual"
+
+    def __init__(self):
+        super().__init__(
+            {
+                "detail": (
+                    "Esta solicitud ya tiene una remisión y la configuración no permite otra (remisión manual, D14)."
+                ),
+                "codigo": "remision_manual",
+            }
         )
 
 
@@ -107,6 +125,9 @@ def preparar(usuario, sol, request=None):
     abierta = sol.remisiones.filter(estado=R.EN_PREPARACION).first()
     if abierta:
         return abierta, False
+    # D14: otra remisión otro día sobre la misma solicitud, si la configuración lo permite
+    if not Empresa.actual().remision_manual and sol.remisiones.filter(estado__in=ENVIADAS).exists():
+        raise RemisionManualApagada()
     sol_servicios.iniciar_despacho(sol, usuario)
     sol.refresh_from_db()
     rem = Remision.objects.create(
@@ -223,3 +244,56 @@ def descartar(usuario, rem, version=None, request=None):
         sol = sol_servicios.volver_a_autorizada(sol, usuario, detalle="Se descartó la preparación del despacho")
     publicar("remision.cambio", pk, perfiles=[ALMACEN])
     return sol
+
+
+@transaction.atomic
+def generar(usuario, rem, es_ultima=False, version=None, request=None):
+    """En preparación → Generada (#41): número de la serie de remisiones (D9, sin duplicados: la serie bloquea su
+    fila), foto de lo que falta por enviar (columna P) y, si es la última, la solicitud pasa a Remisionada (D5).
+
+    Hereda de la solicitud el proyecto y el cliente (D21): no se eligen ni se escriben en la remisión.
+    """
+    _exigir(usuario)
+    sol = sol_servicios._bloquear(rem.solicitud)  # mismo orden que preparar y descartar
+    rem = _bloquear(rem)
+    _version(rem, version)
+    if rem.estado != R.EN_PREPARACION:
+        raise EstadoRemision(rem, "generar")
+    if sol.estado != S.EN_PROCESO_DESPACHO:
+        raise sol_servicios.EstadoInvalido(sol, "generar la remisión")
+    v = rem.versiones.get(numero=1)
+    elementos = list(v.elementos.select_related("material"))
+    if not elementos:
+        raise ValidationError({"elementos": ["Agrega al menos un elemento antes de generar la remisión."]})
+    rem.numero = siguiente_remision()
+    rem.estado = R.GENERADA
+    rem.es_ultima = bool(es_ultima)
+    rem.proyecto_id, rem.cliente_id = sol.proyecto_id, sol.cliente_id  # lo vigente de la solicitud al generar
+    rem.generada_en = timezone.now()
+    rem.generada_por = usuario
+    rem.version += 1
+    rem.save()
+    # Columna P: lo que sigue faltando de cada elemento después de esta remisión (foto: no cambia después)
+    faltan = {mid: pendiente for mid, (_, _, pendiente) in pendientes(sol).items()}
+    for e in elementos:
+        e.pendiente = faltan.get(e.material_id, Decimal(0))
+    ElementoRemision.objects.bulk_update(elementos, ["pendiente"])
+    registrar(
+        Registro.Accion.GENERAR,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={
+            "numero": rem.numero_texto,
+            "solicitud": sol.numero,
+            "es_ultima": rem.es_ultima,
+            "elementos": _foto(v),
+        },
+        request=request,
+    )
+    if rem.es_ultima:
+        sol_servicios.marcar_remisionada(sol, usuario)
+    # Aviso al solicitante (queda en su campana y lleva a su solicitud) y refresco de almacén
+    publicar("remision.generada", sol.pk, usuarios=[sol.solicitante_id])
+    _avisar(rem)
+    return rem

@@ -42,6 +42,7 @@ export default function PrepararDespacho() {
   const [conflicto, setConflicto] = useState(false)
   const [cambioAjeno, setCambioAjeno] = useState(false)
   const [descartando, setDescartando] = useState(false)
+  const [generando, setGenerando] = useState(false)
   const consulta = useConsultaVigente()
   const sucio = useRef(false)
 
@@ -103,6 +104,20 @@ export default function PrepararDespacho() {
     }
   }
 
+  async function generar(esUltima) {
+    try {
+      const r = await api.post(`/despachos/${id}/generar/`, { version: d.version, es_ultima: esUltima })
+      setGenerando(false)
+      setD(r)
+      setFilas(aFilas(r.elementos))
+      avisar(`Remisión ${r.numero_texto} generada`, 'ok')
+    } catch (e) {
+      setGenerando(false)
+      if (e.codigo === 'version' || e.codigo === 'estado') setConflicto(true)
+      setError(e.message)
+    }
+  }
+
   if (error && !d) {
     return (
       <div className="stack">
@@ -121,15 +136,18 @@ export default function PrepararDespacho() {
   return (
     <div className="stack">
       <div className="cab-pagina">
-        <h1>Preparar despacho · {s.numero}</h1>
+        <h1>{d.numero_texto ? `Remisión N.º ${d.numero_texto}` : `Preparar despacho · ${s.numero}`}</h1>
         <p className="muted">
           {s.proyecto_nombre}
           {s.cliente_nombre ? ` · ${s.cliente_nombre}` : ''} · Pidió {s.solicitante_nombre} · Requerida{' '}
           {fmtDia(s.fecha_requerida)}
         </p>
         <p className="muted">
-          <span className="pill pill-gray">{d.estado_nombre}</span> Abierta por {d.creada_por_nombre} el{' '}
-          {fmtFecha(d.creada_en)}
+          <span className="pill pill-gray">{d.estado_nombre}</span>
+          {d.es_ultima && <span className="pill pill-amber"> Última de la solicitud</span>} Abierta por{' '}
+          {d.creada_por_nombre} el {fmtFecha(d.creada_en)}
+          {d.generada_en && ` · generada por ${d.generada_por_nombre} el ${fmtFecha(d.generada_en)}`}
+          {d.numero_texto && ` · solicitud ${s.numero}`}
         </p>
       </div>
 
@@ -194,7 +212,7 @@ export default function PrepararDespacho() {
           escaner
         />
       ) : (
-        <p className="muted">Esta preparación ya no se puede editar.</p>
+        <RemisionGenerada d={d} />
       )}
 
       {editable && (
@@ -204,17 +222,28 @@ export default function PrepararDespacho() {
           </button>
           <button
             type="button"
-            className="btn btn-pri"
+            className={`btn ${sucio.current ? 'btn-pri' : 'btn-sec'}`}
             onClick={guardar}
             disabled={!online || guardando || conflicto || cambioAjeno || !sucio.current}
           >
             {guardando ? 'Guardando…' : sucio.current ? 'Guardar cambios' : 'Guardado'}
           </button>
+          {d.acciones.includes('generar') && (
+            <button
+              type="button"
+              className="btn btn-pri"
+              onClick={() => setGenerando(true)}
+              disabled={!online || sucio.current || conflicto || cambioAjeno || filas.length === 0}
+            >
+              Generar remisión
+            </button>
+          )}
         </div>
       )}
-      <p className="ayuda">Generar la remisión (número, QR y PDF) es el siguiente paso.</p>
+      {editable && sucio.current && <p className="ayuda">Guarda los cambios antes de generar la remisión.</p>}
       <Link to={`/solicitudes/${s.id}`}>Ver la solicitud</Link>
 
+      {generando && <DialogoGenerar d={d} filas={filas} onCerrar={() => setGenerando(false)} onGenerar={generar} />}
       {descartando && (
         <Dialogo titulo="Descartar la preparación" onCerrar={() => setDescartando(false)}>
           <div className="stack">
@@ -235,5 +264,87 @@ export default function PrepararDespacho() {
         </Dialogo>
       )}
     </div>
+  )
+}
+
+// Después de generar: lo que se envía (columna E) y lo que sigue faltando (columna P, foto al generar)
+function RemisionGenerada({ d }) {
+  return (
+    <section className="card stack-sm" aria-labelledby="enviado-titulo">
+      <h2 id="enviado-titulo">Lo que lleva la remisión</h2>
+      <div className="tabla-scroll" role="region" aria-label="Elementos de la remisión" tabIndex={0}>
+        <table className="tabla">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Elemento</th>
+              <th>Unidad</th>
+              <th className="num">Enviado</th>
+              <th className="num">Queda pendiente</th>
+            </tr>
+          </thead>
+          <tbody>
+            {d.elementos.map((e) => (
+              <tr key={e.material}>
+                <td>{e.codigo}</td>
+                <td>
+                  {e.nombre}
+                  {e.observacion && <small className="muted"> · {e.observacion}</small>}
+                </td>
+                <td>{etiquetaUnidad(e.unidad)}</td>
+                <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
+                <td className="num">{e.pendiente == null ? '—' : formatearDecimal(Number(e.pendiente))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="ayuda">El despacho con el nombre del conductor y el PDF de la remisión son los siguientes pasos.</p>
+    </section>
+  )
+}
+
+// Confirmación de generar: el número se asigna al confirmar y ya no cambia (D9)
+function DialogoGenerar({ d, filas, onCerrar, onGenerar }) {
+  // ¿Con esto se manda todo lo que faltaba? Entonces lo normal es marcarla como la última
+  const enviando = new Map(filas.map((f) => [f.material, f.cantidad]))
+  const completa = d.pedido.every((p) => Number(p.pendiente) - (enviando.get(p.material) || 0) <= 0)
+  const [ultima, setUltima] = useState(completa)
+  const [enviandoPeticion, setEnviandoPeticion] = useState(false)
+  return (
+    <Dialogo titulo="Generar la remisión" onCerrar={() => !enviandoPeticion && onCerrar()}>
+      <div className="stack">
+        <h2>Generar la remisión</h2>
+        <p>
+          Se asigna el número siguiente de la serie y la remisión queda con {filas.length}{' '}
+          {filas.length === 1 ? 'elemento' : 'elementos'}. Desde aquí, un cambio necesita una versión nueva con motivo.
+        </p>
+        <label className="fila-izq">
+          <input type="checkbox" checked={ultima} onChange={(e) => setUltima(e.target.checked)} />
+          <span>Es la última remisión de esta solicitud (queda «Remisionada completamente»)</span>
+        </label>
+        <p className="ayuda">
+          {completa
+            ? 'Con esta remisión se envía todo lo que faltaba.'
+            : 'Todavía queda algo pendiente: si no es la última, después se puede preparar otra.'}
+        </p>
+        <div className="fila-botones">
+          <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviandoPeticion}>
+            Volver
+          </button>
+          <button
+            type="button"
+            className="btn btn-pri"
+            disabled={enviandoPeticion}
+            onClick={() => {
+              setEnviandoPeticion(true)
+              onGenerar(ultima)
+            }}
+          >
+            {enviandoPeticion ? 'Generando…' : 'Generar'}
+          </button>
+        </div>
+      </div>
+    </Dialogo>
   )
 }

@@ -16,7 +16,8 @@ def _numeros(notifs):
     """Número SOL de las solicitudes mencionadas, en una sola consulta (sin N+1)."""
     from solicitudes.models import Solicitud
 
-    ids = {n.objeto_id for n in notifs if n.tipo.startswith("solicitud.")}
+    # remision.generada apunta a la solicitud (la campana lleva al detalle de la solicitud, #41)
+    ids = {n.objeto_id for n in notifs if n.tipo.startswith("solicitud.") or n.tipo == "remision.generada"}
     validos = []
     for i in ids:
         try:
