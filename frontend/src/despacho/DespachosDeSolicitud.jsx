@@ -68,6 +68,7 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
               <li key={r.id}>
                 <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link> ·{' '}
                 {r.estado_nombre}
+                {r.conductor && ` · lleva ${r.conductor}`}
                 {r.es_ultima ? ' · última' : ''} · {r.total_elementos} elementos · {r.creada_por_nombre},{' '}
                 {fmtFecha(r.generada_en || r.creada_en)}
               </li>

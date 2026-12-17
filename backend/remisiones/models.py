@@ -205,6 +205,12 @@ class Remision(models.Model):
     generada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones_generadas"
     )
+    # Despacho (#43, D15): solo el nombre de quien la transporta, texto libre; nadie "recibe asignada" (D16)
+    conductor = models.CharField(max_length=150, blank=True)
+    despachada_en = models.DateTimeField(null=True, blank=True)
+    despachada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones_despachadas"
+    )
     creada_en = models.DateTimeField(auto_now_add=True)
     actualizada_en = models.DateTimeField(auto_now=True)
     version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)

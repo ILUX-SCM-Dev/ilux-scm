@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api.js'
+import { TextoSugerencias } from '../componentes/campos/index.js'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
@@ -214,6 +215,9 @@ export default function PrepararDespacho() {
       ) : (
         <RemisionGenerada d={d} />
       )}
+      {d.acciones.includes('despachar') && (
+        <Despachar d={d} online={online} onHecho={(r) => setD(r)} onError={(e) => setError(e)} />
+      )}
 
       {editable && (
         <div className="fila-botones">
@@ -299,7 +303,12 @@ function RemisionGenerada({ d }) {
           </tbody>
         </table>
       </div>
-      <p className="ayuda">El despacho con el nombre del conductor y el PDF de la remisión son los siguientes pasos.</p>
+      {d.conductor && (
+        <p>
+          <strong>Despachada</strong> con {d.conductor} el {fmtFecha(d.despachada_en)} (despachó{' '}
+          {d.despachada_por_nombre}). La recibe quien escanee el QR en la obra.
+        </p>
+      )}
     </section>
   )
 }
@@ -346,5 +355,51 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar }) {
         </div>
       </div>
     </Dialogo>
+  )
+}
+
+// Despachar (#43, D15): solo el nombre de quien la lleva, texto libre con sugerencias de los ya usados. No se
+// asigna a nadie: la recibe quien escanee el QR en la obra (D16)
+function Despachar({ d, online, onHecho, onError }) {
+  const { avisar } = useApp()
+  const [conductor, setConductor] = useState('')
+  const [error, setError] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  async function despachar() {
+    if (!conductor.trim()) return setError('Escribe el nombre de quien lleva la remisión.')
+    setEnviando(true)
+    setError('')
+    try {
+      const r = await api.post(`/despachos/${d.id}/despachar/`, { version: d.version, conductor })
+      avisar(`Remisión ${r.numero_texto} despachada con ${r.conductor}`, 'ok')
+      onHecho(r)
+    } catch (e) {
+      onError(e.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+  return (
+    <section className="card stack-sm" aria-labelledby="despachar-titulo">
+      <h2 id="despachar-titulo">Despachar</h2>
+      <TextoSugerencias
+        etiqueta="Conductor"
+        valor={conductor}
+        onCambio={(v) => {
+          setConductor(v)
+          setError('')
+        }}
+        buscar={(q) => api.get(`/despachos/conductores/?q=${encodeURIComponent(q)}`)}
+        placeholder="Nombre de quien la lleva"
+        ayuda="Solo el nombre: puede ser el conductor o un operario en moto. Queda en la remisión por si pasa algo en el camino."
+        error={error}
+        requerido
+      />
+      <div className="fila-botones">
+        <button type="button" className="btn btn-pri" onClick={despachar} disabled={!online || enviando}>
+          {enviando ? 'Despachando…' : 'Despachar'}
+        </button>
+      </div>
+    </section>
   )
 }

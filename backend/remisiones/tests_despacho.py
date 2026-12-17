@@ -296,7 +296,7 @@ class GenerarTests(Base, APITestCase):
         g = r.json()
         self.assertEqual((g["estado"], g["numero"]), ("GENERADA", esperado))
         self.assertEqual(len(g["numero_texto"]), 4)  # D9: cuatro dígitos por defecto
-        self.assertEqual(g["acciones"], [])
+        self.assertEqual(g["acciones"], ["despachar"])  # #43: lo siguiente es despacharla
         self.assertIsNotNone(g["generada_en"])
         rem = Remision.objects.get(pk=d["id"])
         sol = Solicitud.objects.get(pk=s["id"])
@@ -473,3 +473,68 @@ class EntregasParcialesTests(Base, APITestCase):
         # La solicitud original sigue completa para consulta
         sol = self.como(self.lider).get(f"/api/solicitudes/{s['id']}/").json()
         self.assertEqual([(e["codigo"], e["cantidad"]) for e in sol["elementos"]], [("100", "12.50"), ("200", "4.00")])
+
+
+class DespacharTests(Base, APITestCase):
+    """#43: conductor en texto libre (D15, P5: solo el nombre), sin asignación (D16)."""
+
+    def setUp(self):
+        self.preparar_datos()
+
+    def generada(self):
+        s = self.autorizada()
+        c = self.como(self.alm)
+        d = c.post("/api/despachos/", {"solicitud": s["id"]}, format="json").json()
+        return s, c.post(f"/api/despachos/{d['id']}/generar/", {"version": d["version"]}, format="json").json()
+
+    def despachar(self, d, conductor, u=None, version=None):
+        return self.como(u or self.alm).post(
+            f"/api/despachos/{d['id']}/despachar/",
+            {"version": version or d["version"], "conductor": conductor},
+            format="json",
+        )
+
+    def test_despachar_con_el_nombre_limpio_y_queda_en_la_bitacora(self):
+        s, d = self.generada()
+        self.assertEqual(d["acciones"], ["despachar"])
+        r = self.despachar(d, "  Juan   Pérez  ")
+        self.assertEqual(r.status_code, 200, r.content)
+        g = r.json()
+        self.assertEqual(
+            (g["estado"], g["conductor"], g["despachada_por_nombre"]), ("DESPACHADA", "Juan Pérez", "Andrés")
+        )
+        self.assertEqual(g["acciones"], [])
+        reg = Registro.objects.get(modelo="remisiones.Remision", accion="DESPACHAR")
+        self.assertEqual(reg.cambios["conductor"], [None, "Juan Pérez"])
+        self.assertEqual(Solicitud.objects.get(pk=s["id"]).estado, E.EN_PROCESO_DESPACHO)  # la solicitud no cambia
+
+    def test_reglas(self):
+        _, d = self.generada()
+        self.assertEqual(self.despachar(d, "   ").status_code, 400)  # obligatorio
+        self.assertEqual(self.despachar(d, "x", u=self.lider).status_code, 403)
+        self.assertEqual(self.despachar(d, "x", version=99).status_code, 409)
+        self.assertEqual(self.despachar(d, "Ana").status_code, 200)
+        r = self.despachar(d, "Otra", version=d["version"] + 1)
+        self.assertEqual(r.json()["codigo"], "estado")  # ya despachada
+        # Una en preparación no se despacha
+        s = self.autorizada()
+        p = self.como(self.alm).post("/api/despachos/", {"solicitud": s["id"]}, format="json").json()
+        self.assertEqual(self.despachar(p, "Ana").json()["codigo"], "estado")
+
+    def test_sugiere_conductores_ya_usados_sin_repetir(self):
+        for nombre in ("Juan Pérez", "juan pérez", "Ana Ruiz"):
+            _, d = self.generada()
+            self.despachar(d, nombre)
+        c = self.como(self.alm)
+        self.assertEqual(sorted(c.get("/api/despachos/conductores/").json()), ["Ana Ruiz", "juan pérez"])
+        self.assertEqual(c.get("/api/despachos/conductores/?q=ana").json(), ["Ana Ruiz"])
+        self.assertEqual(self.como(self.op).get("/api/despachos/conductores/").status_code, 403)
+
+    def test_aviso_al_solicitante(self):
+        s, d = self.generada()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.despachar(d, "Ana")
+        n = self.como(self.op).get("/api/notificaciones/").json()
+        n = n.get("results", n)
+        fila = next(x for x in n if x["tipo"] == "remision.despachada")
+        self.assertEqual((fila["objeto_id"], fila["numero"]), (s["id"], s["numero"]))

@@ -24,7 +24,7 @@ from auditoria.servicios import registrar
 from configuracion.consecutivos import siguiente_remision
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
-from cuentas.permisos import ALMACEN, puede
+from cuentas.permisos import ALMACEN, OPERATIVO, puede
 from notificaciones.eventos import publicar
 from solicitudes import servicios as sol_servicios
 from solicitudes.models import Solicitud
@@ -378,3 +378,57 @@ def cerrar(usuario, sol, motivo="", version=None, request=None):
 
 def _texto_saldo(f):
     return f"{f['codigo']} × {f['pendiente'].normalize():f}"
+
+
+def limpiar_nombre(texto):
+    """ "  juan   pérez " → "juan pérez": sin espacios de sobra (el texto es libre, D15)."""
+    return " ".join((texto or "").split())
+
+
+@transaction.atomic
+def despachar(usuario, rem, conductor, version=None, request=None):
+    """Generada → Despachada (#43): almacén indica quién la lleva (solo el nombre, D15/P5). No se asigna a nadie:
+    la recibe quien escanee el QR en la obra (D16, #48)."""
+    _exigir(usuario)
+    rem = _bloquear(rem)
+    _version(rem, version)
+    if rem.estado != R.GENERADA:
+        raise EstadoRemision(rem, "despachar")
+    conductor = limpiar_nombre(conductor)
+    if not conductor:
+        raise ValidationError({"conductor": ["Escribe el nombre de quien lleva la remisión."]})
+    rem.conductor = conductor[:150]
+    rem.estado = R.DESPACHADA
+    rem.despachada_en = timezone.now()
+    rem.despachada_por = usuario
+    rem.version += 1
+    rem.save()
+    registrar(
+        Registro.Accion.DESPACHAR,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={"estado": ["Generada", "Despachada"], "conductor": [None, rem.conductor]},
+        request=request,
+    )
+    # Al solicitante, en su campana (lleva a su solicitud); refresco para almacén y para los operativos, que son
+    # quienes pueden recibirla (D16)
+    publicar("remision.despachada", rem.solicitud_id, usuarios=[rem.solicitud.solicitante_id])
+    publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
+    return rem
+
+
+def conductores(q="", limite=10):
+    """Nombres ya usados, para sugerir mientras se escribe (D15). Sin tabla aparte: salen de las remisiones."""
+    qs = Remision.objects.exclude(conductor="").order_by("-despachada_en")
+    if q:
+        qs = qs.filter(conductor__icontains=q.strip())
+    vistos, nombres = set(), []
+    for n in qs.values_list("conductor", flat=True)[:500]:
+        clave = n.casefold()
+        if clave not in vistos:
+            vistos.add(clave)
+            nombres.append(n)
+        if len(nombres) >= limite:
+            break
+    return nombres
