@@ -1,5 +1,6 @@
 """Notificaciones guardadas y API (#66, D22)."""
 
+import io
 import uuid
 from unittest import mock
 
@@ -103,5 +104,5 @@ class GuardadasTests(TestCase):
             publicar("solicitud.devuelta", "b", usuarios=[self.op.pk])
         vieja, nueva = Notificacion.objects.order_by("id")
         Notificacion.objects.filter(pk=vieja.pk).update(leida_en=timezone.now() - timedelta(days=100))
-        call_command("limpiar_sincronizacion", stdout=open("/dev/null", "w"))
+        call_command("limpiar_sincronizacion", stdout=io.StringIO())
         self.assertEqual(list(Notificacion.objects.values_list("pk", flat=True)), [nueva.pk])
