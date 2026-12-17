@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Devolucion, Empleado, Firma, ItemRemision, Remision
+from .models import Devolucion, Empleado, Firma, ItemRemisionPrototipo, RemisionPrototipo
 
 
 @admin.register(Empleado)
@@ -10,7 +10,7 @@ class EmpleadoAdmin(admin.ModelAdmin):
 
 
 class ItemInline(admin.TabularInline):
-    model = ItemRemision
+    model = ItemRemisionPrototipo
     extra = 0
     readonly_fields = ["material", "cantidad", "observacion", "devolver_antes_de"]
     can_delete = False
@@ -19,12 +19,12 @@ class ItemInline(admin.TabularInline):
         return False
 
 
-@admin.register(Remision)
+@admin.register(RemisionPrototipo)
 class RemisionAdmin(admin.ModelAdmin):
     list_display = ["numero_formato", "proyecto", "recibida_por", "entregada_por", "estado", "creada_en"]
     list_filter = ["estado", "proyecto"]
     search_fields = ["numero", "proyecto__nombre", "recibida_por__nombre"]
-    readonly_fields = [f.name for f in Remision._meta.fields]
+    readonly_fields = [f.name for f in RemisionPrototipo._meta.fields]
     inlines = [ItemInline]
 
     def has_add_permission(self, request):

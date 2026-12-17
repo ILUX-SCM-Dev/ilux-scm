@@ -1,0 +1,195 @@
+"""API de la preparación del despacho (#40): `/api/despachos/`.
+
+Vive aparte de `/api/remisiones/`, que sigue siendo del prototipo (y de la cola de los celulares) hasta #46.
+"""
+
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import Count
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.response import Response
+
+from catalogo.models import Material
+from cuentas.permisos import puede
+from solicitudes.views import visibles
+
+from . import despacho
+from .models import Remision
+
+
+def _nombre(u):
+    return (u.get_full_name() or u.username) if u else ""
+
+
+class ElementoEntrada(serializers.Serializer):
+    material = serializers.PrimaryKeyRelatedField(queryset=Material.objects.all())
+    cantidad = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01"), max_value=Decimal("9999999999.99")
+    )
+    observacion = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
+
+
+class PrepararEntrada(serializers.Serializer):
+    solicitud = serializers.UUIDField()
+
+
+class EditarEntrada(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    elementos = ElementoEntrada(many=True)
+
+
+class VersionEntrada(serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+
+
+class RemisionLista(serializers.ModelSerializer):
+    estado_nombre = serializers.CharField(source="get_estado_display", read_only=True)
+    solicitud_numero = serializers.CharField(source="solicitud.numero", read_only=True)
+    creada_por_nombre = serializers.SerializerMethodField()
+    total_elementos = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Remision
+        fields = [
+            "id",
+            "numero",
+            "estado",
+            "estado_nombre",
+            "solicitud",
+            "solicitud_numero",
+            "creada_por_nombre",
+            "creada_en",
+            "actualizada_en",
+            "total_elementos",
+            "version",
+        ]
+
+    def get_creada_por_nombre(self, o):
+        return _nombre(o.creada_por)
+
+
+class RemisionDetalle(RemisionLista):
+    total_elementos = None
+    solicitud_datos = serializers.SerializerMethodField()
+    elementos = serializers.SerializerMethodField()
+    pedido = serializers.SerializerMethodField()
+    acciones = serializers.SerializerMethodField()
+
+    class Meta(RemisionLista.Meta):
+        fields = [f for f in RemisionLista.Meta.fields if f != "total_elementos"] + [
+            "solicitud_datos",
+            "elementos",
+            "pedido",
+            "acciones",
+        ]
+
+    def get_solicitud_datos(self, o):
+        s = o.solicitud
+        return {
+            "id": str(s.pk),
+            "numero": s.numero,
+            "estado": s.estado,
+            "estado_nombre": s.get_estado_display(),
+            "proyecto_nombre": s.proyecto.nombre if s.proyecto_id else "",
+            "cliente_nombre": s.cliente.nombre if s.cliente_id else "",
+            "solicitante_nombre": _nombre(s.solicitante),
+            "fecha_requerida": s.fecha_requerida,
+            "observaciones": s.observaciones,
+        }
+
+    def get_elementos(self, o):
+        v = o.versiones.order_by("-numero").first()
+        return [
+            {
+                "id": e.pk,
+                "material": e.material_id,
+                "codigo": e.material.codigo,
+                "nombre": e.material.nombre,
+                "unidad": e.material.unidad,
+                "admite_decimales": e.material.admite_decimales,
+                "activo": e.material.activo,
+                "cantidad": str(e.cantidad),
+                "observacion": e.observacion,
+            }
+            for e in v.elementos.select_related("material")
+        ]
+
+    def get_pedido(self, o):
+        # Lo que pidió la solicitud (intacta, §7.2) y lo que falta por enviar
+        return [
+            {
+                "material": m.pk,
+                "codigo": m.codigo,
+                "nombre": m.nombre,
+                "unidad": m.unidad,
+                "pedido": str(pedido),
+                "pendiente": str(pendiente),
+            }
+            for m, pedido, pendiente in despacho.pendientes(o.solicitud).values()
+        ]
+
+    def get_acciones(self, o):
+        u = self.context["request"].user
+        if o.estado == Remision.Estado.EN_PREPARACION and puede(u, "remision.preparar"):
+            return ["editar", "descartar"]
+        return []
+
+
+class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    def get_serializer_class(self):
+        return RemisionLista if self.action == "list" else RemisionDetalle
+
+    def get_queryset(self):
+        if not puede(self.request.user, "remision.ver_todas"):
+            raise PermissionDenied("Tu perfil no ve los despachos.")
+        qs = Remision.objects.select_related(
+            "solicitud__proyecto", "solicitud__cliente", "solicitud__solicitante", "creada_por"
+        )
+        p = self.request.query_params
+        if p.get("solicitud"):
+            qs = qs.filter(solicitud_id=p["solicitud"])
+        if p.get("estado"):
+            qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
+        if self.action == "list":
+            qs = qs.annotate(total_elementos=Count("versiones__elementos"))
+        return qs
+
+    def _rem(self, pk):
+        rem = self.get_queryset().filter(pk=pk).first()
+        if rem is None:
+            raise NotFound("No existe ese despacho.")
+        return rem
+
+    def _responder(self, rem, codigo=status.HTTP_200_OK):
+        return Response(RemisionDetalle(self._rem(rem.pk), context={"request": self.request}).data, status=codigo)
+
+    @transaction.atomic
+    def create(self, request):
+        """Preparar el despacho de una solicitud (o seguir con la preparación que ya estaba abierta)."""
+        e = PrepararEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        sol = visibles(request.user).filter(pk=e.validated_data["solicitud"]).first()
+        if sol is None:
+            raise NotFound("No existe esa solicitud o no la puedes ver.")
+        rem, creada = despacho.preparar(request.user, sol, request)
+        return self._responder(rem, status.HTTP_201_CREATED if creada else status.HTTP_200_OK)
+
+    @transaction.atomic
+    def partial_update(self, request, pk=None):
+        e = EditarEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        rem = despacho.editar(
+            request.user, self._rem(pk), e.validated_data["elementos"], e.validated_data["version"], request
+        )
+        return self._responder(rem)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def descartar(self, request, pk=None):
+        e = VersionEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        sol = despacho.descartar(request.user, self._rem(pk), e.validated_data["version"], request)
+        return Response({"solicitud": str(sol.pk), "solicitud_estado": sol.estado})

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CampoDecimal, CampoEntero, ListaBusqueda } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
+import Scanner from '../componentes/Scanner.jsx'
 import { formatearDecimal } from '../formato.js'
 import { etiquetaUnidad, TIPOS } from '../util.js'
 import { opcionesMaterial } from './formulario.js'
@@ -10,7 +11,17 @@ const CANTIDAD_MAXIMA = 9999999999.99
 
 // §6.2 Elementos solicitados (#29, D17). Busca en la copia local del catálogo (sirve sin señal) y arma la lista
 // Código · Elemento · Unidad · Cantidad. Decimales solo en las unidades que los admiten (las define la empresa, #63).
-export default function Elementos({ form, cambiar, catalogo }) {
+// Almacén lo usa también para preparar el despacho (#40): otro título y el escáner de códigos para agregar.
+export default function Elementos({
+  form,
+  cambiar,
+  catalogo,
+  titulo = 'Elementos solicitados',
+  nombreTabla = 'Elementos de la solicitud',
+  vacio = 'Todavía no hay elementos. Para enviar la solicitud hace falta al menos uno.',
+  escaner = false,
+}) {
+  const [camara, setCamara] = useState(false)
   const [elegido, setElegido] = useState(null) // material del catálogo
   const [cantidad, setCantidad] = useState(null)
   const [editando, setEditando] = useState(null) // índice de la fila que se está editando
@@ -47,6 +58,10 @@ export default function Elementos({ form, cambiar, catalogo }) {
       unidad: material.unidad,
       admite_decimales: material.admite_decimales,
       cantidad,
+      // Al editar una fila se conserva su observación
+      ...(editando !== null && form.elementos[editando]?.observacion
+        ? { observacion: form.elementos[editando].observacion }
+        : {}),
     }
     const lista = [...form.elementos]
     if (editando === null) lista.push(fila)
@@ -69,11 +84,23 @@ export default function Elementos({ form, cambiar, catalogo }) {
     if (editando !== null) limpiar()
   }
 
+  // Un código leído con la cámara o con un lector USB/Bluetooth elige el elemento; la cantidad se escribe
+  function codigoLeido(texto) {
+    const codigo = String(texto).trim().toLowerCase()
+    const m = catalogo.find((x) => String(x.codigo).toLowerCase() === codigo)
+    if (!m) return setError(`El código ${texto} no está en el catálogo.`)
+    setEditando(null)
+    setElegido(m.id)
+    setCantidad(null)
+    setCantidadValida(true)
+    setError('')
+  }
+
   const CampoCantidad = material && !material.admite_decimales ? CampoEntero : CampoDecimal
 
   return (
     <section className="card stack" aria-labelledby="sec-elementos">
-      <h2 id="sec-elementos">Elementos solicitados</h2>
+      <h2 id="sec-elementos">{titulo}</h2>
       {!catalogo.length && (
         <p className="msg-error">
           <Icono n="alerta" size={18} />
@@ -120,6 +147,11 @@ export default function Elementos({ form, cambiar, catalogo }) {
         <button type="button" className="btn btn-pri" onClick={agregar} disabled={!material}>
           <Icono n="mas" size={18} /> {editando === null ? 'Agregar' : 'Guardar cambio'}
         </button>
+        {escaner && (
+          <button type="button" className="btn btn-sec" onClick={() => setCamara((c) => !c)}>
+            <Icono n="camara" size={18} /> {camara ? 'Cerrar cámara' : 'Escanear código'}
+          </button>
+        )}
         {editando !== null && (
           <button type="button" className="btn btn-sec" onClick={limpiar}>
             Cancelar
@@ -127,8 +159,10 @@ export default function Elementos({ form, cambiar, catalogo }) {
         )}
       </div>
 
+      {camara && <Scanner onCodigo={codigoLeido} onCerrar={() => setCamara(false)} />}
+
       {form.elementos.length > 0 ? (
-        <div className="tabla-scroll" role="region" aria-label="Elementos de la solicitud" tabIndex={0}>
+        <div className="tabla-scroll" role="region" aria-label={nombreTabla} tabIndex={0}>
           <table className="tabla">
             <thead>
               <tr>
@@ -183,7 +217,7 @@ export default function Elementos({ form, cambiar, catalogo }) {
           </table>
         </div>
       ) : (
-        <p className="muted">Todavía no hay elementos. Para enviar la solicitud hace falta al menos uno.</p>
+        <p className="muted">{vacio}</p>
       )}
     </section>
   )

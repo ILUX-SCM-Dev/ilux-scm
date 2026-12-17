@@ -102,7 +102,7 @@ class MigracionPrototipoTests(TransactionTestCase):
         Viejo = apps.get_model("remisiones", "Proyecto")
         User = apps.get_model("auth", "User")
         Empleado = apps.get_model("remisiones", "Empleado")
-        Remision = apps.get_model("remisiones", "Remision")
+        Remision = apps.get_model("remisiones", "Remision")  # nombre de entonces
         u = User.objects.create(username="x")
         p1 = Viejo.objects.create(id=7, nombre="Obra vieja", activo=True)
         Viejo.objects.create(id=9, nombre="Obra cerrada", activo=False)

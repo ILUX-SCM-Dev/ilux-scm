@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from auditoria.models import Registro
 from cuentas.permisos import puede
+from remisiones.models import Remision
 from sincronizacion.idempotencia import idempotente
 
 from . import documentos, servicios
@@ -98,7 +99,15 @@ class SolicitudViewSet(
         if self.action == "list":
             # Bandeja de almacén (#39): cuántos elementos y quién firmó, sin una consulta por fila
             qs = qs.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
-                Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha"))
+                Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha")),
+                # Quién está preparando el despacho (#40): la bandeja lo muestra para no duplicar trabajo
+                Prefetch(
+                    "remisiones",
+                    queryset=Remision.objects.filter(estado=Remision.Estado.EN_PREPARACION).select_related(
+                        "creada_por"
+                    ),
+                    to_attr="preparaciones",
+                ),
             )
             # La bandeja ordena por lo que hay que despachar primero: fecha requerida más cercana (#39)
             if p.get("orden") == "requerida":

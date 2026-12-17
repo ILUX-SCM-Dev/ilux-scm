@@ -55,7 +55,7 @@ Funciones ya implementadas en `solicitudes/servicios.py` que la etapa 3 debe usa
 - `iniciar_despacho(sol, usuario)`: Autorizada → En proceso de despacho. **Se llama dentro de la misma transacción que crea la primera remisión y antes de crearla.** Bloquea la fila de la solicitud (`select_for_update`). Si la solicitud ya está En proceso de despacho no hace nada, así que la segunda remisión puede llamarla igual. En cualquier otro estado lanza `EstadoInvalido` (409) y la remisión no se crea.
 - `marcar_remisionada(sol, usuario)`: En proceso de despacho → Remisionada completamente. Se llama en la transacción que genera la remisión marcada como última.
 - `cancelar()` toma el mismo bloqueo. Si una cancelación y la primera remisión llegan a la vez, se ordenan: si gana la cancelación, `iniciar_despacho` encuentra Cancelada y falla; si gana el despacho, la cancelación encuentra En proceso de despacho (no cancelable, Q3) o una versión vieja y falla. Nunca quedan las dos (prueba `CancelarContraPrimeraRemisionTests` con PostgreSQL real).
-- `acciones()` no ofrece cancelar desde En proceso de despacho.
+- `acciones()` no ofrece cancelar desde En proceso de despacho. Una preparación ya cuenta como despacho (#40): para cancelar, almacén primero la descarta y la solicitud vuelve a Autorizada.
 
 ## Remisión (cierra la propuesta de `docs/decisiones.md` con D29)
 
@@ -81,8 +81,9 @@ stateDiagram-v2
 
 | Transición | Quién | Condición | Aviso en vivo |
 |---|---|---|---|
-| crear en preparación | Almacén | Solicitud Autorizada o En proceso de despacho; manual en cualquier día, siempre ligada a una solicitud (D14, P3) | `remision.en_preparacion` → ALMACEN (para que dos personas de almacén no preparen la misma) |
-| editar preparación | Almacén | En preparación; sin justificar (D5) | — |
+| crear en preparación | Almacén | Solicitud Autorizada o En proceso de despacho; manual en cualquier día, siempre ligada a una solicitud (D14, P3). Una sola preparación abierta por solicitud: si ya hay una, se sigue en esa. La solicitud pasa a En proceso de despacho en la misma transacción (#40) | `remision.cambio` → ALMACEN (refresco; la bandeja muestra quién está preparando) |
+| editar preparación | Almacén | En preparación; sin justificar (D5); con `version` | `remision.cambio` → ALMACEN (refresco) |
+| descartar preparación | Almacén | En preparación (no tiene número). Si la solicitud se queda sin remisiones, vuelve a Autorizada | `remision.cambio` → ALMACEN; `solicitud.cambio` |
 | generar | Almacén | Con señal; al menos un elemento; marca si es la última (D5); número de 4 dígitos (D9) | `remision.generada` → solicitante |
 | despachar | Almacén | Generada; conductor obligatorio, solo el nombre (D15, P5) | `remision.despachada` → solicitante y OPERATIVO (cualquiera puede recibirla, P2) |
 | recibir | Operativo/Ingeniería que escanea (D16, Q5) | Despachada o Pendiente de entrega; la primera firma gana (P2); también sin señal | `remision.recibida` → ALMACEN, LIDER, solicitante |

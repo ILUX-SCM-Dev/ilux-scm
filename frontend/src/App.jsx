@@ -16,6 +16,7 @@ import MisSolicitudes from './paginas/MisSolicitudes.jsx'
 import DetalleSolicitud from './paginas/DetalleSolicitud.jsx'
 import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
+import PrepararDespacho from './paginas/PrepararDespacho.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -64,6 +65,16 @@ export default function App() {
               element={
                 <RequiereConexion>
                   <BandejaAlmacen />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {puede('remision.ver_todas') && (
+            <Route
+              path="/despachos/:id"
+              element={
+                <RequiereConexion>
+                  <PrepararDespacho />
                 </RequiereConexion>
               }
             />

@@ -167,10 +167,10 @@ class ProyectosTests(APITestCase):
     def test_proyecto_con_historial_no_se_puede_borrar_en_la_base(self):
         from django.db.models import ProtectedError
 
-        from remisiones.models import Empleado, Remision
+        from remisiones.models import Empleado, RemisionPrototipo
 
         p = proyecto("Con remisión", cliente="Cliente Uno")
-        Remision.objects.create(
+        RemisionPrototipo.objects.create(
             proyecto=p, entregada_por=self.op, recibida_por=Empleado.objects.create(nombre="E", cedula="1")
         )
         with self.assertRaises(ProtectedError):

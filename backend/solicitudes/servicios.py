@@ -567,6 +567,17 @@ def iniciar_despacho(sol, usuario=None):
 
 
 @transaction.atomic
+def volver_a_autorizada(sol, usuario=None, detalle=""):
+    """En proceso de despacho → Autorizada, cuando almacén descarta la única preparación y la solicitud se queda sin
+    remisiones (#40). Con alguna remisión, aunque esté anulada, no se devuelve: ya hubo despacho."""
+    sol = _bloquear(sol)
+    if sol.estado != E.EN_PROCESO_DESPACHO or sol.remisiones.exists():
+        raise EstadoInvalido(sol, "volver a autorizada")
+    _cambiar(sol, E.AUTORIZADA, usuario, None, detalle=detalle)
+    return sol
+
+
+@transaction.atomic
 def marcar_remisionada(sol, usuario=None):
     """En proceso de despacho → Remisionada completamente, al generar la remisión marcada como última (D5)."""
     sol = _bloquear(sol)

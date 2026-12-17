@@ -18,7 +18,7 @@ from catalogo.models import Material
 from cuentas.permisos import Puede, PuedeEscribir, exigir, puede
 from sincronizacion.idempotencia import idempotente
 
-from .models import Devolucion, Empleado, ItemRemision, Remision
+from .models import Devolucion, Empleado, ItemRemisionPrototipo, RemisionPrototipo
 from .serializers import (
     EmpleadoSerializer,
     GuardarRemisionSerializer,
@@ -53,10 +53,12 @@ class EmpleadoViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.Upd
 
 
 def base_queryset():
-    return Remision.objects.select_related(
+    return RemisionPrototipo.objects.select_related(
         "proyecto", "recibida_por", "entregada_por", "anulada_por", "firma"
     ).prefetch_related(
-        Prefetch("items", queryset=ItemRemision.objects.select_related("material", "devolucion").order_by("id"))
+        Prefetch(
+            "items", queryset=ItemRemisionPrototipo.objects.select_related("material", "devolucion").order_by("id")
+        )
     )
 
 
@@ -111,7 +113,7 @@ class RemisionViewSet(
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         r = self.get_object()
-        if r.estado != Remision.Estado.BORRADOR:
+        if r.estado != RemisionPrototipo.Estado.BORRADOR:
             raise ValidationError("Solo se puede eliminar un borrador. Una remisión firmada se anula.")
         if r.entregada_por_id != request.user.id and not puede(request.user, "remision.anular"):
             raise PermissionDenied("Solo quien creó el borrador, almacén con permiso de anular o la líder lo eliminan.")
@@ -132,12 +134,12 @@ class RemisionViewSet(
         s.is_valid(raise_exception=True)
         d = s.validated_data
 
-        r = Remision.objects.select_for_update().filter(pk=d["id"]).first()
+        r = RemisionPrototipo.objects.select_for_update().filter(pk=d["id"]).first()
         if r is not None:
             if r.entregada_por_id != request.user.id:
                 raise PermissionDenied("Esta remisión pertenece a otro usuario.")
-            if r.estado != Remision.Estado.BORRADOR:
-                if d["firmar"] and r.estado == Remision.Estado.FIRMADA:
+            if r.estado != RemisionPrototipo.Estado.BORRADOR:
+                if d["firmar"] and r.estado == RemisionPrototipo.Estado.FIRMADA:
                     return Response(RemisionDetailSerializer(base_queryset().get(pk=r.pk)).data)
                 raise ValidationError("Esta remisión ya no es un borrador y no se puede modificar.")
             accion = Registro.Accion.MODIFICAR
@@ -146,7 +148,7 @@ class RemisionViewSet(
             r.items.all().delete()
         else:
             accion = Registro.Accion.CREAR
-            r = Remision.objects.create(
+            r = RemisionPrototipo.objects.create(
                 id=d["id"],
                 proyecto=d["proyecto"],
                 recibida_por=d["recibida_por"],
@@ -159,7 +161,7 @@ class RemisionViewSet(
             m = materiales.get(it["material"])
             if m is None or not m.activo:
                 raise ValidationError(f"El material con id {it['material']} no existe o está inactivo.")
-            ItemRemision(
+            ItemRemisionPrototipo(
                 remision=r,
                 material=m,
                 cantidad=it["cantidad"],
@@ -232,7 +234,7 @@ class RemisionViewSet(
         Con ?formato=pendientes devuelve solo los borradores sin firmar (para Power Automate)."""
         qs = self.filter_queryset(self.get_queryset())
         if request.query_params.get("formato") == "pendientes":
-            qs = qs.filter(estado=Remision.Estado.BORRADOR).order_by("creada_en")
+            qs = qs.filter(estado=RemisionPrototipo.Estado.BORRADOR).order_by("creada_en")
             contenido, nombre = excel_pendientes_firma(qs), "Remisiones_pendientes.xlsx"
         else:
             contenido, nombre = excel_remisiones(qs.order_by("numero", "creada_en")), "Remisiones.xlsx"
@@ -246,8 +248,8 @@ class RemisionViewSet(
 
 def items_pendientes():
     return (
-        ItemRemision.objects.filter(
-            remision__estado=Remision.Estado.FIRMADA,
+        ItemRemisionPrototipo.objects.filter(
+            remision__estado=RemisionPrototipo.Estado.FIRMADA,
             material__tipo__in=[Material.Tipo.HERRAMIENTA, Material.Tipo.EQUIPO],
             devolucion__isnull=True,
         )
@@ -292,10 +294,10 @@ class DevolverItemView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        item = ItemRemision.objects.select_related("material", "remision").filter(pk=pk).first()
+        item = ItemRemisionPrototipo.objects.select_related("material", "remision").filter(pk=pk).first()
         if not item:
             raise NotFound("Ítem no encontrado.")
-        if item.remision.estado != Remision.Estado.FIRMADA:
+        if item.remision.estado != RemisionPrototipo.Estado.FIRMADA:
             raise ValidationError("Solo se registran devoluciones de remisiones firmadas.")
         if item.material.tipo == Material.Tipo.MATERIAL:
             raise ValidationError("Los materiales consumibles no se devuelven; solo herramientas y equipos.")
@@ -315,10 +317,10 @@ class DevolverItemView(APIView):
 @permission_classes([AllowAny])
 def verificar(request, pk):
     try:
-        r = Remision.objects.select_related("proyecto").prefetch_related("items").filter(pk=pk).first()
+        r = RemisionPrototipo.objects.select_related("proyecto").prefetch_related("items").filter(pk=pk).first()
     except Exception:
         r = None
-    if not r or r.estado == Remision.Estado.BORRADOR:
+    if not r or r.estado == RemisionPrototipo.Estado.BORRADOR:
         raise NotFound("No se encontró una remisión firmada con ese código.")
     return Response(
         {
@@ -327,7 +329,7 @@ def verificar(request, pk):
             "proyecto_nombre": r.proyecto.nombre,
             "firmada_en": r.firmada_en,
             "total_items": r.items.count(),
-            "anulada": r.estado == Remision.Estado.ANULADA,
+            "anulada": r.estado == RemisionPrototipo.Estado.ANULADA,
         }
     )
 
@@ -337,17 +339,19 @@ def verificar(request, pk):
 def resumen(request):
     ahora = timezone.now()
     hoy = timezone.localdate()
-    firmadas = Remision.objects.filter(estado=Remision.Estado.FIRMADA).count()
-    borradores = Remision.objects.filter(estado=Remision.Estado.BORRADOR)
+    firmadas = RemisionPrototipo.objects.filter(estado=RemisionPrototipo.Estado.FIRMADA).count()
+    borradores = RemisionPrototipo.objects.filter(estado=RemisionPrototipo.Estado.BORRADOR)
     pendientes = list(items_pendientes())
     total_proc = firmadas + borradores.count()
     return Response(
         {
-            "firmadas_hoy": Remision.objects.filter(estado=Remision.Estado.FIRMADA, firmada_en__date=hoy).count(),
+            "firmadas_hoy": RemisionPrototipo.objects.filter(
+                estado=RemisionPrototipo.Estado.FIRMADA, firmada_en__date=hoy
+            ).count(),
             "firmadas_total": firmadas,
             "borradores": borradores.count(),
             "borradores_antiguos": borradores.filter(creada_en__lt=ahora - timedelta(hours=24)).count(),
-            "anuladas": Remision.objects.filter(estado=Remision.Estado.ANULADA).count(),
+            "anuladas": RemisionPrototipo.objects.filter(estado=RemisionPrototipo.Estado.ANULADA).count(),
             "porcentaje_firmadas": round(100 * firmadas / total_proc, 1) if total_proc else None,
             "herramientas_pendientes": len(pendientes),
             "herramientas_vencidas": sum(1 for i in pendientes if i.devolver_antes_de and i.devolver_antes_de < hoy),

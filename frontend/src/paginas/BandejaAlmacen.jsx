@@ -57,7 +57,7 @@ export default function BandejaAlmacen() {
     return () => clearTimeout(t)
   }, [cargar, numero])
   // solicitud.autorizada trae las nuevas; solicitud.cambio, las canceladas o las que pasan a despacho
-  useAviso(['solicitud.'], () => cargar())
+  useAviso(['solicitud.', 'remision.'], () => cargar())
 
   async function masResultados() {
     const turno = consulta.actual()
@@ -169,6 +169,12 @@ export default function BandejaAlmacen() {
                     </td>
                     <td>
                       <span className="pill pill-gray">{s.estado_nombre}</span>
+                      {s.preparacion && (
+                        <>
+                          <br />
+                          <small className="muted">Preparando: {s.preparacion.por}</small>
+                        </>
+                      )}
                     </td>
                   </tr>
                 )

@@ -16,7 +16,7 @@ from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa, Unidad
 from cuentas.permisos import PERFILES
 from proyectos.models import Cliente, Proyecto
-from remisiones.models import ItemRemision, Remision
+from remisiones.models import ItemRemisionPrototipo, RemisionPrototipo
 from reportes.excel_seguro import agregar_fila
 
 
@@ -103,9 +103,9 @@ def exportar_todo():
             for u in usuarios
         ],
     )
-    remisiones = Remision.objects.select_related("proyecto", "recibida_por", "entregada_por", "firma").order_by(
-        "creada_en"
-    )
+    remisiones = RemisionPrototipo.objects.select_related(
+        "proyecto", "recibida_por", "entregada_por", "firma"
+    ).order_by("creada_en")
     _hoja(
         wb,
         "Remisiones",
@@ -141,7 +141,9 @@ def exportar_todo():
                 i.material.unidad,
                 i.observacion,
             )
-            for i in ItemRemision.objects.select_related("remision", "material").order_by("remision__creada_en")
+            for i in ItemRemisionPrototipo.objects.select_related("remision", "material").order_by(
+                "remision__creada_en"
+            )
         ],
     )
     _hoja(

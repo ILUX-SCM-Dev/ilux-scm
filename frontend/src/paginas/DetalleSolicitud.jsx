@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { descargar } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
+import DespachosDeSolicitud from '../despacho/DespachosDeSolicitud.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, formatearEntero } from '../formato.js'
@@ -153,6 +154,7 @@ export default function DetalleSolicitud() {
         editando={modificando}
         onModificar={() => setModificando(true)}
       />
+      <DespachosDeSolicitud s={s} />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (
