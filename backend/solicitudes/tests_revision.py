@@ -17,7 +17,7 @@ TMP = tempfile.mkdtemp(prefix="scm-rev-")
 
 
 @override_settings(MEDIA_ROOT=TMP)
-class RevisionTests(APITestCase):
+class Base(APITestCase):
     @classmethod
     def setUpTestData(cls):
         cls.op = usuario("op", OPERATIVO)
@@ -55,6 +55,9 @@ class RevisionTests(APITestCase):
         )
         return c.post(f"/api/solicitudes/{sid}/enviar/", {"version": 1}, format="json").json()
 
+
+@override_settings(MEDIA_ROOT=TMP)
+class RevisionTests(Base):
     def test_historial_con_antes_y_despues_de_lo_que_cambio_la_lider(self):
         s = self.enviada()
         r = self.como(self.lider).patch(
@@ -94,3 +97,112 @@ class RevisionTests(APITestCase):
         self.assertEqual(d["autorizaciones"][0]["tipo"], DIRECTOR)
         self.assertNotIn("firma_url", d["autorizaciones"][0])
         self.assertEqual(self.como(self.op).get(url).status_code, 404)
+
+
+@override_settings(MEDIA_ROOT=TMP)
+class CancelarYDocumentosTests(Base):
+    """#36 (cancelar con motivo, D7) y #37 (PDF y Excel de la solicitud, §11, D25)."""
+
+    def autorizada(self, firma_de=None):
+        s = self.enviada(numero_cotizacion_interna="77")
+        lid = self.como(self.lider)
+        lid.post(
+            f"/api/solicitudes/{s['id']}/aprobar-revision/",
+            {"version": s["version"], "firma": png_b64()},
+            format="json",
+        )
+        return lid.get(f"/api/solicitudes/{s['id']}/").json()
+
+    # ------------------------------------------------------------ #36
+
+    def test_cancelada_sigue_visible_y_su_numero_no_se_reutiliza(self):
+        s = self.enviada()
+        r = self.como(self.lider).post(
+            f"/api/solicitudes/{s['id']}/cancelar/",
+            {"motivo": "El cliente canceló", "version": s["version"]},
+            format="json",
+        )
+        self.assertEqual(r.json()["estado"], "CANCELADA")
+        mias = self.como(self.op).get("/api/solicitudes/?mias=1").json()
+        mias = mias.get("results", mias)
+        self.assertIn(s["id"], [x["id"] for x in mias])
+        otra = self.enviada()
+        self.assertNotEqual(otra["numero"], s["numero"])
+        self.assertGreater(otra["numero"], s["numero"])
+        h = self.como(self.lider).get(f"/api/solicitudes/{s['id']}/historial/").json()
+        self.assertEqual(h[-1]["detalle"], "El cliente canceló")
+
+    def test_cancelar_sin_motivo_o_con_version_vieja_no_cambia_nada(self):
+        s = self.enviada()
+        c = self.como(self.lider)
+        self.assertEqual(
+            c.post(
+                f"/api/solicitudes/{s['id']}/cancelar/", {"motivo": "  ", "version": s["version"]}, format="json"
+            ).status_code,
+            400,
+        )
+        self.assertEqual(
+            c.post(f"/api/solicitudes/{s['id']}/cancelar/", {"motivo": "x", "version": 1}, format="json").status_code,
+            409,
+        )
+        self.assertEqual(c.get(f"/api/solicitudes/{s['id']}/").json()["estado"], "EN_REVISION")
+
+    # ------------------------------------------------------------ #37
+
+    def test_pdf_y_excel_para_quien_ve_la_solicitud(self):
+        s = self.autorizada()
+        for u in (self.op, self.lider, self.dir, self.admin, self.alm):
+            r = self.como(u).get(f"/api/solicitudes/{s['id']}/pdf/")
+            self.assertEqual(r.status_code, 200, u.username)
+            self.assertTrue(r.content.startswith(b"%PDF"))
+            self.assertIn(f"Solicitud_{s['numero']}.pdf", r["Content-Disposition"])
+        otro = usuario("op2", OPERATIVO)
+        self.assertEqual(self.como(otro).get(f"/api/solicitudes/{s['id']}/pdf/").status_code, 404)
+        self.assertEqual(self.como(otro).get(f"/api/solicitudes/{s['id']}/excel/").status_code, 404)
+
+    def test_la_imagen_de_la_firma_solo_va_en_el_pdf_de_quien_la_puede_ver(self):
+        s = self.autorizada()
+        con = self.como(self.lider).get(f"/api/solicitudes/{s['id']}/pdf/").content
+        sin = self.como(self.op).get(f"/api/solicitudes/{s['id']}/pdf/").content
+        self.assertIn(b"/Subtype /Image", con)
+        self.assertNotIn(b"/Subtype /Image", sin)
+
+    def test_sin_numero_oficial_no_hay_documento(self):
+        c = self.como(self.op)
+        sid = str(uuid.uuid4())
+        c.post("/api/solicitudes/", {"id": sid, "proyecto": self.p.id}, format="json")
+        r = c.get(f"/api/solicitudes/{sid}/pdf/")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "sin_numero"))
+        self.assertEqual(c.get(f"/api/solicitudes/{sid}/excel/").status_code, 409)
+
+    def test_excel_con_datos_y_elementos(self):
+        from io import BytesIO
+
+        from openpyxl import load_workbook
+
+        s = self.autorizada()
+        r = self.como(self.lider).get(f"/api/solicitudes/{s['id']}/excel/")
+        wb = load_workbook(BytesIO(r.content))
+        self.assertEqual(wb.sheetnames, ["Solicitud", "Elementos"])
+        datos = {a: b for a, b in wb["Solicitud"].iter_rows(min_row=2, values_only=True)}
+        self.assertEqual(datos["Número"], s["numero"])
+        self.assertEqual(datos["Estado"], "Autorizada para almacén")
+        self.assertEqual(datos["Cotización interna"], "77")
+        self.assertIn("Laura", datos["Autorizada por"])
+        filas = list(wb["Elementos"].iter_rows(min_row=2, values_only=True))
+        self.assertEqual(filas, [(1, "100", "Cable", filas[0][3], 3.0, None)])
+
+    def test_el_formato_sale_de_la_configuracion(self):
+        from datetime import date
+
+        from configuracion.models import Empresa
+        from remisiones.services.pdf import _formato
+
+        e = Empresa.actual()
+        e.formato_solicitud_codigo, e.formato_solicitud_version = "XX-S-01", "02"
+        e.formato_solicitud_vigencia = date(2026, 1, 15)
+        e.save()
+        self.assertEqual(_formato(e, "solicitud"), "Código XX-S-01 · Versión 02 · Vigencia 15/01/2026")
+        self.assertEqual(_formato(e), "")  # el de la remisión es aparte
+        r = self.como(self.admin).get("/api/configuracion/").json()
+        self.assertEqual(r["formato_solicitud_codigo"], "XX-S-01")

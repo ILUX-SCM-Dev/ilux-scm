@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { descargar } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, formatearEntero } from '../formato.js'
@@ -27,7 +28,7 @@ const HORARIO = { DIURNO: 'Diurno', NOCTURNO: 'Nocturno' }
 // copia guardada en el celular y las acciones de revisión quedan deshabilitadas (D11).
 export default function DetalleSolicitud() {
   const { id } = useParams()
-  const { user, maestros, avisar, puede } = useApp()
+  const { user, maestros, avisar, puede, online } = useApp()
   const nav = useNavigate()
   const [s, setS] = useState(null)
   const [deCopia, setDeCopia] = useState(false)
@@ -58,6 +59,14 @@ export default function DetalleSolicitud() {
       setS(r)
       guardarDetalle(user.id, r).catch(() => {})
     } else cargar()
+  }
+
+  async function bajar(tipo) {
+    try {
+      await descargar(`/solicitudes/${s.id}/${tipo}/`, `Solicitud_${s.numero}.${tipo === 'pdf' ? 'pdf' : 'xlsx'}`)
+    } catch (e) {
+      avisar(e.sinConexion ? 'Sin conexión: el documento se genera en el servidor.' : e.message, 'error')
+    }
   }
 
   async function corregir() {
@@ -96,16 +105,31 @@ export default function DetalleSolicitud() {
         <div>
           <h1>Solicitud {s.numero_mostrado}</h1>
           <p className="muted">
-            <span className={`pill ${s.estado === 'DEVUELTA' ? 'pill-bad' : 'pill-gray'}`}>{s.estado_nombre}</span>{' '}
+            <span className={`pill ${['DEVUELTA', 'CANCELADA'].includes(s.estado) ? 'pill-bad' : 'pill-gray'}`}>
+              {s.estado_nombre}
+            </span>{' '}
             {s.tipo_cotizacion && <span className="pill pill-amber">Cotización</span>} Creada {fmtFecha(s.creada_en)}
             {s.enviada_en ? ` · enviada ${fmtFecha(s.enviada_en)}` : ''}
           </p>
         </div>
-        {editable && (
-          <button type="button" className="btn btn-pri" onClick={corregir}>
-            {s.estado === 'DEVUELTA' ? 'Corregir y reenviar' : 'Continuar'}
-          </button>
-        )}
+        <div className="fila-botones">
+          {/* Se generan al pedirlos y no se guardan (#37, D25): necesitan señal y el número oficial */}
+          {s.numero && (
+            <>
+              <button type="button" className="btn btn-sec" onClick={() => bajar('pdf')} disabled={!online}>
+                PDF
+              </button>
+              <button type="button" className="btn btn-sec" onClick={() => bajar('excel')} disabled={!online}>
+                Excel
+              </button>
+            </>
+          )}
+          {editable && (
+            <button type="button" className="btn btn-pri" onClick={corregir}>
+              {s.estado === 'DEVUELTA' ? 'Corregir y reenviar' : 'Continuar'}
+            </button>
+          )}
+        </div>
       </div>
       <AccionesRevision s={s} onHecho={hecho} onModificar={() => setModificando(true)} />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
