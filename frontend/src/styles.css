@@ -2215,3 +2215,20 @@ fieldset.grupo-solicitud {
 .campana-lista button:focus-visible {
   outline: 2px solid var(--ambar-borde);
 }
+
+/* Detalle de solicitud (#32, #33) */
+@media (min-width: 640px) {
+  .card > .datos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.texto-libre {
+  white-space: pre-wrap;
+  margin: 0;
+}
+.historial {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
+}
