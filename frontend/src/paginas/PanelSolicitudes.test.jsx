@@ -77,4 +77,20 @@ describe('Panel de la líder (#33)', () => {
     await userEvent.click(within(screen.getAllByRole('row')[1]).getByText('Oscar'))
     expect(await screen.findByText('DETALLE')).toBeInTheDocument()
   })
+
+  it('AUD-18: si cambia el filtro antes de que llegue la respuesta anterior, se ve solo el filtro vigente', async () => {
+    let soltar
+    api.get.mockImplementation((ruta) => {
+      if (ruta.includes('PENDIENTE_AUTORIZACION%2C') || ruta.endsWith('PENDIENTE_AUTORIZACION'))
+        return new Promise((r) => (soltar = () => r({ results: [fila(1)], next: null })))
+      return Promise.resolve({ results: [fila(8, { estado: 'CANCELADA', estado_nombre: 'Cancelada' })], next: null })
+    })
+    montar()
+    await waitFor(() => expect(soltar).toBeDefined())
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'CANCELADA')
+    expect(await screen.findByText('SOL-2030-0008')).toBeInTheDocument()
+    soltar() // la de "Por atender" llega tarde
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText('SOL-2030-0001')).toBeNull()
+  })
 })

@@ -48,3 +48,8 @@ export function valorTexto(v) {
   if (Array.isArray(v)) return v.length ? v.join(', ') : '—'
   return String(v)
 }
+
+// Campos de la revisión cuyo valor difiere entre dos versiones (para el aviso de conflicto, AUD-20)
+export function camposCambiados(antes, despues) {
+  return CAMPOS_REVISION.filter((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(despues[k] ?? null))
+}

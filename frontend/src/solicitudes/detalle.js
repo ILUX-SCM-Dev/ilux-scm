@@ -1,29 +1,42 @@
 // Detalle de una solicitud: se pide a la API y se guarda una copia en el celular (IndexedDB, por usuario) para
 // verla y corregir una devuelta sin señal (#32, D11). La copia se borra al cerrar sesión con el resto (D25).
-import { api } from '../api.js'
-import { guardarDato, leerDato } from '../sinconexion/almacen.js'
+//
+// AUD-19: toda escritura lleva la marca de la sesión local tomada ANTES de pedir los datos (si se cerró sesión
+// mientras tanto, no se escribe) y no reemplaza una copia con versión mayor (una respuesta vieja que llega tarde).
+// AUD-21: la copia solo se usa si no hubo respuesta del servidor (sin red, tiempo agotado o caído); un 403 o un 404
+// se respetan.
+import { api, usarCopiaLocal } from '../api.js'
+import { guardarSiVigente, leerDato, marcaSesion } from '../sinconexion/almacen.js'
 
 const clave = (usuarioId, id) => `solicitud_${usuarioId}_${id}`
 
-// { datos, deCopia }: del servidor si hay señal; si no, la última copia guardada. Lanza si no hay ninguna.
+// { datos, deCopia }: del servidor si responde; si no, la última copia guardada. Lanza si no hay ninguna.
 export async function obtenerDetalle(usuarioId, id) {
+  const marca = await marcaSesion()
   try {
     const datos = await api.get(`/solicitudes/${id}/`)
-    await guardarDato(clave(usuarioId, id), datos).catch(() => {})
+    await guardarSiVigente(clave(usuarioId, id), datos, { marca, siMasNueva: true }).catch(() => {})
     return { datos, deCopia: false }
   } catch (e) {
-    if (!e.sinConexion) throw e // 404, 403…: la API manda
+    if (!usarCopiaLocal(e)) throw e // 404, 403…: la API manda
     const copia = await leerDato(clave(usuarioId, id)).catch(() => null)
     if (!copia) throw e
     return { datos: copia, deCopia: true }
   }
 }
 
-// Descarga en segundo plano el detalle de las que se pueden corregir, para tenerlas sin señal. Nunca lanza
-export async function guardarParaSinSenal(usuarioId, ids) {
-  for (const id of ids) {
+// Descarga en segundo plano el detalle de las que se pueden corregir, para tenerlas sin señal. Nunca lanza.
+// Se salta las que ya tienen copia con esa misma versión (la lista trae la versión): no se descarga de más.
+export async function guardarParaSinSenal(usuarioId, resumenes) {
+  const marca = await marcaSesion()
+  for (const r of resumenes) {
     try {
-      await guardarDato(clave(usuarioId, id), await api.get(`/solicitudes/${id}/`))
+      const previa = await leerDato(clave(usuarioId, r.id))
+      if (previa && r.version != null && previa.version >= r.version) continue
+      const datos = await api.get(`/solicitudes/${r.id}/`)
+      if (!(await guardarSiVigente(clave(usuarioId, r.id), datos, { marca, siMasNueva: true }))) {
+        if ((await marcaSesion()) !== marca) return // se cerró sesión: no se sigue descargando
+      }
     } catch {
       /* sin señal o error: se intenta la próxima vez */
     }
@@ -31,6 +44,6 @@ export async function guardarParaSinSenal(usuarioId, ids) {
 }
 
 // Copia nueva después de una acción de revisión (#34, #35): así la copia sin señal no queda atrás
-export async function guardarDetalle(usuarioId, datos) {
-  await guardarDato(clave(usuarioId, datos.id), datos)
+export async function guardarDetalle(usuarioId, datos, marca) {
+  await guardarSiVigente(clave(usuarioId, datos.id), datos, { marca, siMasNueva: true })
 }

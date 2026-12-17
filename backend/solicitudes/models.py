@@ -116,6 +116,13 @@ class Autorizacion(models.Model):
     imagen = models.FileField(upload_to="autorizaciones/%Y/%m/")
     # Huella de la imagen al firmar: permite comprobar que el archivo no cambió (también queda en la bitácora)
     sha256 = models.CharField(max_length=64, blank=True)
+    # AUD-16: lo que se firmó, tal como estaba (elementos con código, nombre y unidad; proyecto, cliente, datos
+    # operativos) y la versión de la solicitud que vio quien firmó. Los PDF y Excel salen de aquí, así que un cambio
+    # posterior en el catálogo o en el proyecto no cambia el documento firmado. Vacío en firmas anteriores a este
+    # cambio: esos documentos dicen que usan los datos actuales (no se inventa el pasado).
+    contenido = models.JSONField(null=True, blank=True, editable=False)
+    contenido_sha256 = models.CharField(max_length=64, blank=True)
+    version_firmada = models.PositiveIntegerField(null=True, blank=True)
     fecha = models.DateTimeField(auto_now_add=True)
 
     class Meta:

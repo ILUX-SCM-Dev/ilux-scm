@@ -5,6 +5,8 @@ empresa (#63, D20), con el mismo diseño del PDF de la remisión. La imagen de l
 el documento de quien puede verlas (líder, director, administrador; D1); para los demás sale quién firmó y cuándo.
 """
 
+from datetime import date
+from decimal import Decimal
 from io import BytesIO
 
 from openpyxl import Workbook
@@ -46,6 +48,7 @@ from remisiones.services.pdf import (
 )
 
 from .models import Solicitud
+from .servicios import contenido_comercial
 
 E = Solicitud.Estado
 TIPOS = [
@@ -73,34 +76,60 @@ def _dia(d):
     return d.strftime("%d/%m/%Y") if d else "—"
 
 
-def datos_generales(sol):
+def vista(sol):
+    """Datos comerciales del documento (AUD-16).
+
+    Firmada: lo que se firmó (Autorizacion.contenido), con los nombres del catálogo y del proyecto de ese momento.
+    Sin firma, o firmada antes de que existiera esa foto: los datos actuales, y el documento lo dice.
+    """
+    firmada = next((a for a in _autorizaciones(sol) if a.contenido), None)
+    if firmada:
+        return {**firmada.contenido, "fuente": "firmada", "version_firmada": firmada.version_firmada}
+    fuente = "actual_firma_antigua" if sol.autorizaciones.exists() else "actual"
+    return {**contenido_comercial(sol), "fuente": fuente}
+
+
+def _decimal(v):
+    return None if v is None else Decimal(str(v))
+
+
+def datos_generales(sol, v):
     """Pares (dato, valor) que comparten el PDF y el Excel."""
     return [
-        ("Proyecto", sol.proyecto.nombre if sol.proyecto_id else "—"),
-        ("Cliente", sol.cliente.nombre if sol.cliente_id else "—"),
-        ("Solicitante", _nombre(sol.solicitante)),
-        ("Fecha requerida", _dia(sol.fecha_requerida)),
+        ("Proyecto", v["proyecto"]["nombre"] if v["proyecto"] else "—"),
+        ("Cliente", v["cliente"]["nombre"] if v["cliente"] else "—"),
+        ("Solicitante", v["solicitante"]),
+        ("Fecha requerida", _dia(date.fromisoformat(v["fecha_requerida"]) if v["fecha_requerida"] else None)),
         ("Enviada", _fecha(sol.enviada_en)),
-        ("Número de servicio", str(sol.numero_servicio) if sol.numero_servicio else "—"),
-        ("Cotización interna", sol.numero_cotizacion_interna or "—"),
-        ("Tipo", ", ".join(t for k, t in TIPOS if getattr(sol, k)) or "—"),
+        ("Número de servicio", str(v["numero_servicio"]) if v["numero_servicio"] else "—"),
+        ("Cotización interna", v["numero_cotizacion_interna"] or "—"),
+        ("Tipo", ", ".join(t for k, t in TIPOS if v["tipos"].get(k)) or "—"),
     ]
 
 
-def datos_operativos(sol):
+def datos_operativos(v):
+    horario = dict(Solicitud.Horario.choices).get(v["horario"]) if v["horario"] else None
     return [
-        ("Técnicos", _num(sol.tecnicos)),
-        ("Auxiliares", _num(sol.auxiliares)),
-        ("Horas", _num(sol.horas)),
-        ("Días", _num(sol.dias)),
-        ("Horario", sol.get_horario_display() if sol.horario else "—"),
-        ("Vehículo de la empresa", _si_no(sol.vehiculo_empresa)),
-        ("Viáticos", _si_no(sol.viaticos)),
+        ("Técnicos", _num(v["tecnicos"])),
+        ("Auxiliares", _num(v["auxiliares"])),
+        ("Horas", _num(_decimal(v["horas"]))),
+        ("Días", _num(v["dias"])),
+        ("Horario", horario or "—"),
+        ("Vehículo de la empresa", _si_no(v["vehiculo_empresa"])),
+        ("Viáticos", _si_no(v["viaticos"])),
     ]
 
 
-def _elementos(sol):
-    return list(sol.elementos.select_related("material").order_by("orden", "id"))
+def origen(v):
+    """Una línea que dice de dónde salen los datos del documento (AUD-16)."""
+    if v["fuente"] == "firmada":
+        return f"Contenido tal como se firmó (versión {v['version_firmada']} de la solicitud)."
+    if v["fuente"] == "actual_firma_antigua":
+        return (
+            "Firmada antes de guardar el contenido firmado: el documento usa los datos actuales del catálogo "
+            "y del proyecto."
+        )
+    return "Aún sin firma de autorización: el documento usa los datos actuales y puede cambiar."
 
 
 def _autorizaciones(sol):
@@ -236,7 +265,9 @@ def generar_pdf(sol, ver_firmas):
             ]
         )
     )
-    story += [cab, Spacer(1, 4 * mm), _bloque_datos(datos_generales(sol), ancho), Spacer(1, 6 * mm)]
+    v = vista(sol)
+    story += [cab, Spacer(1, 1.5 * mm), P(origen(v), "peq"), Spacer(1, 3 * mm)]
+    story += [_bloque_datos(datos_generales(sol, v), ancho), Spacer(1, 6 * mm)]
 
     if sol.estado == E.CANCELADA:
         story += [
@@ -246,18 +277,18 @@ def generar_pdf(sol, ver_firmas):
 
     # Elementos
     filas = [[P("#", "hdr"), P("Código", "hdr"), P("Elemento", "hdr"), P("Unidad", "hdr"), P("Cantidad", "hdrd")]]
-    elementos = _elementos(sol)
+    elementos = v["elementos"]
     for i, e in enumerate(elementos, 1):
-        desc = _escape(e.material.nombre)
-        if e.observacion:
-            desc += f'<br/><font size="7.5" color="#66645F">{_escape(e.observacion)}</font>'
+        desc = _escape(e["nombre"])
+        if e["observacion"]:
+            desc += f'<br/><font size="7.5" color="#66645F">{_escape(e["observacion"])}</font>'
         filas.append(
             [
                 P(str(i)),
-                P(e.material.codigo),
+                P(e["codigo"]),
                 Paragraph(desc, ST["normal"]),
-                P(e.material.unidad_nombre),
-                Paragraph(f"<b>{_fmt_cantidad(e.cantidad)}</b>", ST["der"]),
+                P(e["unidad_nombre"]),
+                Paragraph(f"<b>{_fmt_cantidad(Decimal(e['cantidad']))}</b>", ST["der"]),
             ]
         )
     if not elementos:
@@ -280,22 +311,27 @@ def generar_pdf(sol, ver_firmas):
     story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), tabla, Spacer(1, 2 * mm)]
     story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 5 * mm)]
 
-    actividades = [a.descripcion for a in sol.actividades.order_by("orden", "id")]
+    actividades = v["actividades"]
     if actividades:
         story.append(P("Actividades", "etq"))
         story += [P(f"{i}. {a}") for i, a in enumerate(actividades, 1)]
         story.append(Spacer(1, 4 * mm))
-    if sol.observaciones:
+    if v["observaciones"]:
         story += [
             P("Observaciones", "etq"),
-            Paragraph(_escape(sol.observaciones).replace("\n", "<br/>"), ST["normal"]),
+            Paragraph(_escape(v["observaciones"]).replace("\n", "<br/>"), ST["normal"]),
             Spacer(1, 4 * mm),
         ]
 
+    # AUD-24: el título y el recuadro van juntos; no se parten entre dos páginas
     story += [
-        P("Información operativa del servicio", "etq"),
-        Spacer(1, 1.5 * mm),
-        _bloque_datos(datos_operativos(sol), ancho),
+        KeepTogether(
+            [
+                P("Información operativa del servicio", "etq"),
+                Spacer(1, 1.5 * mm),
+                _bloque_datos(datos_operativos(v), ancho),
+            ]
+        ),
         Spacer(1, 6 * mm),
     ]
 
@@ -346,7 +382,10 @@ def generar_pdf(sol, ver_firmas):
         )
         bloque.append(firmas)
         if not ver_firmas:
-            bloque += [Spacer(1, 1.5 * mm), P("La imagen de la firma la ven la líder y el director.", "peq")]
+            bloque += [
+                Spacer(1, 1.5 * mm),
+                P("La imagen de la firma solo la ven la líder, el director y el administrador.", "peq"),
+            ]
     else:
         bloque.append(P("Sin firma de autorización todavía.", "peq"))
     bloque += [Spacer(1, 3 * mm), P(f"ID: {sol.id}", "peq")]
@@ -361,12 +400,12 @@ def generar_pdf(sol, ver_firmas):
 
 def generar_excel(sol):
     """Dos hojas con tabla de Excel en la fila 1 (como los demás Excel): los datos y los elementos."""
-    datos = [("Número", sol.numero), ("Estado", sol.get_estado_display())]
-    datos += datos_generales(sol)
-    datos += datos_operativos(sol)
-    actividades = [a.descripcion for a in sol.actividades.order_by("orden", "id")]
-    datos += [(f"Actividad {i}", a) for i, a in enumerate(actividades, 1)]
-    datos.append(("Observaciones", sol.observaciones or "—"))
+    v = vista(sol)
+    datos = [("Número", sol.numero), ("Estado", sol.get_estado_display()), ("Origen de los datos", origen(v))]
+    datos += datos_generales(sol, v)
+    datos += datos_operativos(v)
+    datos += [(f"Actividad {i}", a) for i, a in enumerate(v["actividades"], 1)]
+    datos.append(("Observaciones", v["observaciones"] or "—"))
     aprobacion = _aprobacion(sol)
     if aprobacion:
         datos.append(("Aprobación del cliente", f"{_nombre(aprobacion.marcada_por)} · {_fecha(aprobacion.fecha)}"))
@@ -379,8 +418,8 @@ def generar_excel(sol):
     wb.remove(wb.active)
     _hoja(wb, "Solicitud", "Solicitud", ["Dato", "Valor"], datos, anchos={"Dato": 26, "Valor": 60})
     filas = [
-        [i, e.material.codigo, e.material.nombre, e.material.unidad_nombre, float(e.cantidad), e.observacion]
-        for i, e in enumerate(_elementos(sol), 1)
+        [i, e["codigo"], e["nombre"], e["unidad_nombre"], Decimal(e["cantidad"]), e["observacion"]]
+        for i, e in enumerate(v["elementos"], 1)
     ]
     _hoja(
         wb,

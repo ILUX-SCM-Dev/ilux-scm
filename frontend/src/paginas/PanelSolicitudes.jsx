@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
+import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
@@ -31,6 +32,7 @@ export default function PanelSolicitudes() {
   const [datos, setDatos] = useState(null)
   const [nuevas, setNuevas] = useState(() => new Set())
   const vistas = useRef(null) // ids que ya estaban al abrir: lo demás llegó en vivo
+  const consulta = useConsultaVigente()
 
   const cargar = useCallback(async () => {
     const p = new URLSearchParams()
@@ -38,15 +40,17 @@ export default function PanelSolicitudes() {
     if (numero.trim()) p.set('numero', numero.trim())
     else p.set('estado', FILTROS.find(([k]) => k === filtro)[2])
     if (cotizacion) p.set('cotizacion', cotizacion)
+    const turno = consulta.nueva()
     try {
       const r = await api.get('/solicitudes/?' + p)
+      if (!consulta.vigente(turno)) return // llegó tarde: ya se pidió otra cosa (AUD-18)
       setDatos(r)
       if (vistas.current === null) vistas.current = new Set(r.results.map((s) => s.id))
       else setNuevas(new Set(r.results.filter((s) => !vistas.current.has(s.id)).map((s) => s.id)))
     } catch (e) {
-      avisar(e.message, 'error')
+      if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
-  }, [filtro, cotizacion, numero, avisar])
+  }, [filtro, cotizacion, numero, avisar, consulta])
 
   useEffect(() => {
     const t = setTimeout(cargar, numero ? 300 : 0)
@@ -55,11 +59,16 @@ export default function PanelSolicitudes() {
   useAviso(['solicitud.'], () => cargar())
 
   async function masResultados() {
+    const turno = consulta.actual() // la página siguiente es de la consulta que se está viendo
     try {
       const r = await api.get(datos.next.replace(/^.*\/api/, ''))
-      setDatos((d) => ({ ...r, results: [...d.results, ...r.results] }))
+      if (!consulta.vigente(turno)) return
+      setDatos((d) => {
+        const ya = new Set(d.results.map((s) => s.id)) // sin repetidas si algo cambió de página entre tanto
+        return { ...r, results: [...d.results, ...r.results.filter((s) => !ya.has(s.id))] }
+      })
     } catch (e) {
-      avisar(e.message, 'error')
+      if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
   }
 

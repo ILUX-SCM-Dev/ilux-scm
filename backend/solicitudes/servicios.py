@@ -5,6 +5,7 @@ su aviso después del commit (D22). Las vistas solo traducen HTTP.
 """
 
 import hashlib
+import json
 from decimal import Decimal
 
 from django.core.files.base import ContentFile
@@ -131,6 +132,54 @@ def _original(sol):
     }
 
 
+def contenido_comercial(sol):
+    """AUD-16: foto completa de lo que se autoriza, con los nombres tal como están ahora (se guarda al firmar)."""
+    return {
+        "numero": sol.numero,
+        "proyecto": {
+            "id": sol.proyecto_id,
+            "codigo": getattr(sol.proyecto, "codigo", ""),
+            "nombre": sol.proyecto.nombre,
+        }
+        if sol.proyecto_id
+        else None,
+        "cliente": {"id": sol.cliente_id, "nombre": sol.cliente.nombre} if sol.cliente_id else None,
+        "solicitante": (sol.solicitante.get_full_name() or sol.solicitante.username),
+        "fecha_requerida": sol.fecha_requerida.isoformat() if sol.fecha_requerida else None,
+        "numero_servicio": sol.numero_servicio,
+        "numero_cotizacion_interna": sol.numero_cotizacion_interna,
+        "tipos": {
+            c: getattr(sol, c)
+            for c in ("tipo_material", "tipo_herramientas", "tipo_equipo_seguridad", "tipo_cotizacion")
+        },
+        "elementos": [
+            {
+                "material": e.material_id,
+                "codigo": e.material.codigo,
+                "nombre": e.material.nombre,
+                "unidad": e.material.unidad,
+                "unidad_nombre": e.material.unidad_nombre,
+                "cantidad": str(e.cantidad),
+                "observacion": e.observacion,
+            }
+            for e in sol.elementos.select_related("material").order_by("orden", "id")
+        ],
+        "actividades": list(sol.actividades.order_by("orden", "id").values_list("descripcion", flat=True)),
+        "observaciones": sol.observaciones,
+        "tecnicos": sol.tecnicos,
+        "auxiliares": sol.auxiliares,
+        "horas": str(sol.horas) if sol.horas is not None else None,
+        "dias": sol.dias,
+        "horario": sol.horario,
+        "vehiculo_empresa": sol.vehiculo_empresa,
+        "viaticos": sol.viaticos,
+    }
+
+
+def huella(contenido):
+    return hashlib.sha256(json.dumps(contenido, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 def requisitos(sol, al_enviar=False):
     """Lo mínimo para que la solicitud siga su camino (AUD-05). Un borrador puede estar incompleto; desde que se
     envía, toda transición la revalida: nada llega a autorización ni a almacén sin proyecto, fecha y elementos.
@@ -244,14 +293,24 @@ def _firma(sol, usuario, imagen):
     perfil = perfil_de(usuario)
     if not puede(usuario, "solicitud.firmar") or perfil not in (LIDER, DIRECTOR):
         raise PermissionDenied("Solo la líder de servicios o el director firman la autorización.")
-    a = Autorizacion(solicitud=sol, tipo=perfil, usuario=usuario, sha256=hashlib.sha256(imagen).hexdigest())
+    contenido = contenido_comercial(sol)
+    a = Autorizacion(
+        solicitud=sol,
+        tipo=perfil,
+        usuario=usuario,
+        sha256=hashlib.sha256(imagen).hexdigest(),
+        contenido=contenido,
+        contenido_sha256=huella(contenido),
+        version_firmada=sol.version,  # la que vio quien firma: _version() ya la comprobó (AUD-15)
+    )
     a.imagen.save(f"{sol.pk}-{perfil.lower()}.png", ContentFile(imagen), save=False)
     a.save()
     registrar(
         Registro.Accion.FIRMAR,
         usuario=usuario,
         objeto=sol,
-        cambios={"firma_sha256": a.sha256},  # permite comprobar después que la imagen no cambió
+        # Permiten comprobar después que ni la imagen ni el contenido firmado cambiaron (AUD-16)
+        cambios={"firma_sha256": a.sha256, "contenido_sha256": a.contenido_sha256, "version": a.version_firmada},
         detalle=f"Autorizó como {a.get_tipo_display()}",
     )
     return a
@@ -351,6 +410,11 @@ def editar(usuario, sol, datos, version=None, request=None, fecha_dispositivo=No
             request=request,
             fecha_dispositivo=fecha_dispositivo,
         )
+    # AUD-15: una edición de la líder (o del solicitante en una devuelta) también cambia lo que ven las demás
+    # pantallas abiertas: se refrescan y quien tenga un formulario o una firma a medias recibe el aviso. Un borrador
+    # que nunca se envió solo lo ve su autor; no hace falta avisar a nadie.
+    if sol.estado != E.EN_ELABORACION:
+        avisar_cambio(sol)
     return sol
 
 

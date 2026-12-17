@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, blobUrl } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
@@ -8,32 +8,76 @@ import { fmtFecha } from '../util.js'
 import Elementos from './Elementos.jsx'
 import { aPayload, desdeApi } from './formulario.js'
 import InfoOperativa from './InfoOperativa.jsx'
-import { CAMPOS_REVISION, mensajeError, NOMBRES_CAMPO, valorTexto } from './revisionDatos.js'
+import { CAMPOS_REVISION, camposCambiados, mensajeError, NOMBRES_CAMPO, valorTexto } from './revisionDatos.js'
 
 // Revisión de la líder (#34) y autorización con firma (#35). Todo requiere conexión (D11): no entra a la cola.
 // La API vuelve a revisar perfil, estado y versión; la pantalla solo muestra los botones que le manda (`acciones`).
+//
+// AUD-15 / AUD-20: cada diálogo y el formulario guardan la versión que la persona vio al abrirlos (`base`) y la
+// mandan tal cual. Si la solicitud cambia mientras están abiertos (aviso en vivo o respuesta 409), no se manda nada
+// con la versión nueva: se avisa, se conserva lo escrito y la persona decide. Una firma nunca se aplica a un
+// contenido distinto del que revisó.
+
+const esConflicto = (e) => e?.codigo === 'version' || e?.codigo === 'estado'
+
+// Lo que la persona vio al abrir (inmutable mientras el diálogo o el formulario sigan abiertos)
+function useBase(s) {
+  const base = useRef(s)
+  const actual = s
+  const cambio = actual.id === base.current.id && actual.version !== base.current.version
+  return { base: base.current, cambio }
+}
 
 function useEnviar(onHecho) {
   const { avisar } = useApp()
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  const [conflicto, setConflicto] = useState(false)
+  const [listo, setListo] = useState(false) // ya se guardó: el cambio de versión que sigue es el propio
+  const vivo = useRef(true)
+  useEffect(
+    () => () => {
+      vivo.current = false
+    },
+    [],
+  )
   async function enviar(fn, ok) {
     setEnviando(true)
     setError('')
     try {
       const r = await fn()
+      setListo(true)
       avisar(typeof ok === 'function' ? ok(r) : ok, 'ok')
       onHecho(r)
       return true
     } catch (e) {
+      if (!vivo.current) return false
       setError(mensajeError(e))
-      if (e.codigo === 'version' || e.codigo === 'estado') onHecho(null)
+      // Conflicto: no se cierra nada ni se reintenta con otra versión; la persona decide (AUD-20)
+      if (esConflicto(e)) setConflicto(true)
       return false
     } finally {
-      setEnviando(false)
+      if (vivo.current) setEnviando(false)
     }
   }
-  return { enviar, enviando, error, setError }
+  return { enviar, enviando, error, setError, conflicto, listo }
+}
+
+// Aviso dentro de un diálogo cuando la solicitud cambió mientras estaba abierto (AUD-15)
+function AvisoCambio({ base, s, accion, onVerActual }) {
+  return (
+    <div className="msg-error stack-sm" role="alert">
+      <p>
+        <Icono n="alerta" size={18} />
+        La solicitud cambió mientras tenías esto abierto (versión {base.version} → {s.version}
+        {s.estado !== base.estado ? `, ahora «${s.estado_nombre}»` : ''}). No se puede {accion} sobre lo que ya no es lo
+        que revisaste.
+      </p>
+      <button type="button" className="btn btn-sec" onClick={onVerActual}>
+        Cerrar y revisar la versión actual
+      </button>
+    </div>
+  )
 }
 
 function Fallo({ texto }) {
@@ -62,13 +106,19 @@ function RecuadroFirma({ pad }) {
 
 // ---------------------------------------------------------------- devolver (#34)
 
-function DialogoDevolver({ s, onCerrar, onHecho }) {
+function DialogoDevolver({ s, onCerrar, onHecho, onRecargar }) {
   const [motivo, setMotivo] = useState('')
-  const { enviar, enviando, error, setError } = useEnviar(onHecho)
+  const { enviar, enviando, error, setError, conflicto, listo } = useEnviar(onHecho)
+  const { base, cambio } = useBase(s)
+  const bloqueado = (cambio || conflicto) && !listo
+  const verActual = () => {
+    onCerrar()
+    onRecargar()
+  }
   async function confirmar() {
     if (!motivo.trim()) return setError('Escribe el motivo: el solicitante lo verá para corregir.')
     const ok = await enviar(
-      () => api.post(`/solicitudes/${s.id}/devolver/`, { comentario: motivo.trim(), version: s.version }),
+      () => api.post(`/solicitudes/${base.id}/devolver/`, { comentario: motivo.trim(), version: base.version }),
       `Solicitud ${s.numero_mostrado} devuelta para corrección`,
     )
     if (ok) onCerrar()
@@ -82,12 +132,16 @@ function DialogoDevolver({ s, onCerrar, onHecho }) {
           <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={4} maxLength={2000} />
         </label>
         <p className="ayuda">{s.solicitante_nombre} recibe el aviso y ve este motivo al abrir la solicitud.</p>
-        <Fallo texto={error} />
+        {bloqueado ? (
+          <AvisoCambio base={base} s={s} accion="devolver" onVerActual={verActual} />
+        ) : (
+          <Fallo texto={error} />
+        )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
             Cancelar
           </button>
-          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando}>
+          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando || bloqueado}>
             {enviando ? 'Devolviendo…' : 'Devolver'}
           </button>
         </div>
@@ -99,10 +153,16 @@ function DialogoDevolver({ s, onCerrar, onHecho }) {
 // ---------------------------------------------------------------- aprobar y firmar (#35)
 
 // modo: 'aprobar' (revisión: con firma o sin ella) o 'firmar' (pendiente de autorización: firma obligatoria)
-function DialogoFirma({ s, modo, onCerrar, onHecho }) {
+function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
   const { user } = useApp()
   const pad = usePadFirma()
-  const { enviar, enviando, error, setError } = useEnviar(onHecho)
+  const { enviar, enviando, error, setError, conflicto, listo } = useEnviar(onHecho)
+  const { base, cambio } = useBase(s)
+  const bloqueado = (cambio || conflicto) && !listo
+  const verActual = () => {
+    onCerrar()
+    onRecargar()
+  }
   const aprobar = modo === 'aprobar'
 
   async function confirmar(conFirma) {
@@ -110,7 +170,10 @@ function DialogoFirma({ s, modo, onCerrar, onHecho }) {
     const firma = conFirma ? { firma: pad.imagen() } : {}
     const ok = await enviar(
       () =>
-        api.post(`/solicitudes/${s.id}/${aprobar ? 'aprobar-revision' : 'firmar'}/`, { version: s.version, ...firma }),
+        api.post(`/solicitudes/${base.id}/${aprobar ? 'aprobar-revision' : 'firmar'}/`, {
+          version: base.version,
+          ...firma,
+        }),
       (r) => `Solicitud ${s.numero_mostrado}: ${r.estado_nombre}`,
     )
     if (ok) onCerrar()
@@ -137,7 +200,11 @@ function DialogoFirma({ s, modo, onCerrar, onHecho }) {
               : 'Con tu firma queda autorizada para almacén. Sin firmar, pasa al director para que la firme.'
             : 'Al firmar queda autorizada para almacén y se avisa al equipo de almacén.'}
         </p>
-        <Fallo texto={error} />
+        {bloqueado ? (
+          <AvisoCambio base={base} s={s} accion="aprobar ni firmar" onVerActual={verActual} />
+        ) : (
+          <Fallo texto={error} />
+        )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={pad.limpiar} disabled={enviando}>
             Limpiar
@@ -146,11 +213,21 @@ function DialogoFirma({ s, modo, onCerrar, onHecho }) {
             Cancelar
           </button>
           {aprobar && (
-            <button type="button" className="btn btn-sec" onClick={() => confirmar(false)} disabled={enviando}>
+            <button
+              type="button"
+              className="btn btn-sec"
+              onClick={() => confirmar(false)}
+              disabled={enviando || bloqueado}
+            >
               Aprobar sin firmar
             </button>
           )}
-          <button type="button" className="btn btn-pri" onClick={() => confirmar(true)} disabled={enviando}>
+          <button
+            type="button"
+            className="btn btn-pri"
+            onClick={() => confirmar(true)}
+            disabled={enviando || bloqueado}
+          >
             {enviando ? 'Guardando…' : aprobar ? 'Aprobar y firmar' : 'Firmar y autorizar'}
           </button>
         </div>
@@ -159,12 +236,18 @@ function DialogoFirma({ s, modo, onCerrar, onHecho }) {
   )
 }
 
-function DialogoCliente({ s, onCerrar, onHecho }) {
+function DialogoCliente({ s, onCerrar, onHecho, onRecargar }) {
   const [nota, setNota] = useState('')
-  const { enviar, enviando, error } = useEnviar(onHecho)
+  const { enviar, enviando, error, conflicto, listo } = useEnviar(onHecho)
+  const { base, cambio } = useBase(s)
+  const bloqueado = (cambio || conflicto) && !listo
+  const verActual = () => {
+    onCerrar()
+    onRecargar()
+  }
   async function confirmar() {
     const ok = await enviar(
-      () => api.post(`/solicitudes/${s.id}/aprobacion-cliente/`, { nota: nota.trim(), version: s.version }),
+      () => api.post(`/solicitudes/${base.id}/aprobacion-cliente/`, { nota: nota.trim(), version: base.version }),
       (r) => `Aprobación del cliente marcada. Solicitud ${s.numero_mostrado}: ${r.estado_nombre}`,
     )
     if (ok) onCerrar()
@@ -184,12 +267,16 @@ function DialogoCliente({ s, onCerrar, onHecho }) {
             ? 'Ya tiene firma: queda autorizada para almacén.'
             : 'Aún no tiene firma: queda pendiente de autorización.'}
         </p>
-        <Fallo texto={error} />
+        {bloqueado ? (
+          <AvisoCambio base={base} s={s} accion="marcar la aprobación del cliente" onVerActual={verActual} />
+        ) : (
+          <Fallo texto={error} />
+        )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
             Cancelar
           </button>
-          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando}>
+          <button type="button" className="btn btn-pri" onClick={confirmar} disabled={enviando || bloqueado}>
             {enviando ? 'Guardando…' : 'Marcar aprobada'}
           </button>
         </div>
@@ -200,13 +287,19 @@ function DialogoCliente({ s, onCerrar, onHecho }) {
 
 // ---------------------------------------------------------------- cancelar (#36, D7)
 
-function DialogoCancelar({ s, onCerrar, onHecho }) {
+function DialogoCancelar({ s, onCerrar, onHecho, onRecargar }) {
   const [motivo, setMotivo] = useState('')
-  const { enviar, enviando, error, setError } = useEnviar(onHecho)
+  const { enviar, enviando, error, setError, conflicto, listo } = useEnviar(onHecho)
+  const { base, cambio } = useBase(s)
+  const bloqueado = (cambio || conflicto) && !listo
+  const verActual = () => {
+    onCerrar()
+    onRecargar()
+  }
   async function confirmar() {
     if (!motivo.trim()) return setError('Escribe el motivo de la cancelación.')
     const ok = await enviar(
-      () => api.post(`/solicitudes/${s.id}/cancelar/`, { motivo: motivo.trim(), version: s.version }),
+      () => api.post(`/solicitudes/${base.id}/cancelar/`, { motivo: motivo.trim(), version: base.version }),
       `Solicitud ${s.numero_mostrado} cancelada`,
     )
     if (ok) onCerrar()
@@ -223,12 +316,16 @@ function DialogoCancelar({ s, onCerrar, onHecho }) {
           No se puede deshacer. Sigue visible en el historial con el motivo y su número no se vuelve a usar.
           {s.estado === 'AUTORIZADA' ? ' Se avisa a almacén.' : ''}
         </p>
-        <Fallo texto={error} />
+        {bloqueado ? (
+          <AvisoCambio base={base} s={s} accion="cancelar" onVerActual={verActual} />
+        ) : (
+          <Fallo texto={error} />
+        )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
             Volver
           </button>
-          <button type="button" className="btn btn-bad" onClick={confirmar} disabled={enviando}>
+          <button type="button" className="btn btn-bad" onClick={confirmar} disabled={enviando || bloqueado}>
             {enviando ? 'Cancelando…' : 'Cancelar la solicitud'}
           </button>
         </div>
@@ -239,7 +336,7 @@ function DialogoCancelar({ s, onCerrar, onHecho }) {
 
 // ---------------------------------------------------------------- botones
 
-export function AccionesRevision({ s, onHecho, onModificar }) {
+export function AccionesRevision({ s, onHecho, onModificar, onRecargar, editando = false }) {
   const { online } = useApp()
   const [abierto, setAbierto] = useState(null)
   const a = s.acciones || []
@@ -257,27 +354,52 @@ export function AccionesRevision({ s, onHecho, onModificar }) {
           Sin conexión: revisar, devolver, firmar y cancelar necesitan señal.
         </p>
       )}
+      {editando && (
+        <p className="ayuda" role="status">
+          Guarda o descarta los cambios antes de aprobar, devolver o cancelar.
+        </p>
+      )}
       <div className="fila-botones">
         {revisar && (
           <>
-            <button type="button" className="btn btn-sec" onClick={onModificar} disabled={!online}>
+            <button type="button" className="btn btn-sec" onClick={onModificar} disabled={!online || editando}>
               Modificar
             </button>
-            <button type="button" className="btn btn-sec" onClick={() => setAbierto('devolver')} disabled={!online}>
+            <button
+              type="button"
+              className="btn btn-sec"
+              onClick={() => setAbierto('devolver')}
+              disabled={!online || editando}
+            >
               Devolver para corrección
             </button>
-            <button type="button" className="btn btn-pri" onClick={() => setAbierto('aprobar')} disabled={!online}>
+            <button
+              type="button"
+              className="btn btn-pri"
+              onClick={() => setAbierto('aprobar')}
+              disabled={!online || editando}
+            >
               Aprobar
             </button>
           </>
         )}
         {a.includes('aprobacion_cliente') && (
-          <button type="button" className="btn btn-pri" onClick={() => setAbierto('cliente')} disabled={!online}>
+          <button
+            type="button"
+            className="btn btn-pri"
+            onClick={() => setAbierto('cliente')}
+            disabled={!online || editando}
+          >
             Marcar aprobación del cliente
           </button>
         )}
         {a.includes('firmar') && (
-          <button type="button" className="btn btn-pri" onClick={() => setAbierto('firmar')} disabled={!online}>
+          <button
+            type="button"
+            className="btn btn-pri"
+            onClick={() => setAbierto('firmar')}
+            disabled={!online || editando}
+          >
             Firmar autorización
           </button>
         )}
@@ -286,17 +408,21 @@ export function AccionesRevision({ s, onHecho, onModificar }) {
             type="button"
             className="btn btn-sec txt-bad"
             onClick={() => setAbierto('cancelar')}
-            disabled={!online}
+            disabled={!online || editando}
           >
             Cancelar solicitud
           </button>
         )}
       </div>
-      {abierto === 'devolver' && <DialogoDevolver s={s} onCerrar={cerrar} onHecho={onHecho} />}
-      {abierto === 'aprobar' && <DialogoFirma s={s} modo="aprobar" onCerrar={cerrar} onHecho={onHecho} />}
-      {abierto === 'firmar' && <DialogoFirma s={s} modo="firmar" onCerrar={cerrar} onHecho={onHecho} />}
-      {abierto === 'cliente' && <DialogoCliente s={s} onCerrar={cerrar} onHecho={onHecho} />}
-      {abierto === 'cancelar' && <DialogoCancelar s={s} onCerrar={cerrar} onHecho={onHecho} />}
+      {abierto === 'devolver' && <DialogoDevolver s={s} onCerrar={cerrar} onHecho={onHecho} onRecargar={onRecargar} />}
+      {abierto === 'aprobar' && (
+        <DialogoFirma s={s} modo="aprobar" onCerrar={cerrar} onHecho={onHecho} onRecargar={onRecargar} />
+      )}
+      {abierto === 'firmar' && (
+        <DialogoFirma s={s} modo="firmar" onCerrar={cerrar} onHecho={onHecho} onRecargar={onRecargar} />
+      )}
+      {abierto === 'cliente' && <DialogoCliente s={s} onCerrar={cerrar} onHecho={onHecho} onRecargar={onRecargar} />}
+      {abierto === 'cancelar' && <DialogoCancelar s={s} onCerrar={cerrar} onHecho={onHecho} onRecargar={onRecargar} />}
     </section>
   )
 }
@@ -304,26 +430,116 @@ export function AccionesRevision({ s, onHecho, onModificar }) {
 // ---------------------------------------------------------------- modificar (#34)
 
 export function EditarRevision({ s, onHecho, onCancelar }) {
-  const { maestros, online } = useApp()
+  const { maestros, online, avisar } = useApp()
   const catalogo = maestros.catalogo || []
+  // Lo que se vio al empezar a editar: su versión es la que se manda (AUD-15) y sirve para saber qué cambió cada uno
+  const [base, setBase] = useState(s)
   const [form, setForm] = useState(() => desdeApi(s, catalogo))
   const [actividades, setActividades] = useState(() => (s.actividades || []).join('\n'))
-  const { enviar, enviando, error, setError } = useEnviar(onHecho)
+  const [choque, setChoque] = useState(null) // { actual, mios, otros, ambos }
+  const [enviando, setEnviando] = useState(false)
+  const [error, setError] = useState('')
+  const vivo = useRef(true)
+  useEffect(
+    () => () => {
+      vivo.current = false
+    },
+    [],
+  )
   const cambiar = (c) => setForm((f) => ({ ...f, ...c }))
+  const cambioEnVivo = s.id === base.id && s.version > base.version && !choque
+
+  const datosDe = (f, acts) => {
+    const todo = aPayload({ ...f, actividades: acts.split('\n') })
+    return Object.fromEntries(CAMPOS_REVISION.map((k) => [k, todo[k]]))
+  }
+  const datosApi = (x) => datosDe(desdeApi(x, catalogo), (x.actividades || []).join('\n'))
 
   async function guardar() {
     if (!form.elementos.length) return setError('Debe quedar al menos un elemento.')
     if (!form.fecha_requerida) return setError('Falta la fecha requerida.')
-    const todo = aPayload({ ...form, actividades: actividades.split('\n') })
-    const datos = Object.fromEntries(CAMPOS_REVISION.map((k) => [k, todo[k]]))
-    await enviar(
-      () => api.patch(`/solicitudes/${s.id}/`, { ...datos, version: s.version }),
-      'Cambios guardados. Quedan en la bitácora con el valor anterior y el nuevo.',
-    )
+    setEnviando(true)
+    setError('')
+    try {
+      const r = await api.patch(`/solicitudes/${base.id}/`, { ...datosDe(form, actividades), version: base.version })
+      avisar('Cambios guardados. Quedan en la bitácora con el valor anterior y el nuevo.', 'ok')
+      onHecho(r)
+    } catch (e) {
+      if (!vivo.current) return
+      if (esConflicto(e)) await conflicto()
+      else setError(mensajeError(e))
+    } finally {
+      if (vivo.current) setEnviando(false)
+    }
+  }
+
+  // Otra persona guardó antes (AUD-20): nada se pierde ni se sobrescribe sin que la persona lo decida
+  async function conflicto() {
+    setError('')
+    let actual
+    try {
+      actual = await api.get(`/solicitudes/${base.id}/`)
+    } catch (e) {
+      return setError(mensajeError(e))
+    }
+    const antes = datosApi(base)
+    const mios = camposCambiados(antes, datosDe(form, actividades))
+    const otros = camposCambiados(antes, datosApi(actual))
+    setChoque({ actual, mios, otros, ambos: mios.filter((c) => otros.includes(c)) })
+  }
+
+  // Sobre la versión actual pone solo lo que esta persona cambió; luego ella revisa y guarda (no es automático)
+  function llevarMisCambios() {
+    const { actual, mios } = choque
+    const nuevo = desdeApi(actual, catalogo)
+    for (const c of mios) if (c !== 'actividades') nuevo[c] = form[c]
+    setForm(nuevo)
+    if (!mios.includes('actividades')) setActividades((actual.actividades || []).join('\n'))
+    setBase(actual)
+    setChoque(null)
   }
 
   return (
     <div className="stack">
+      {cambioEnVivo && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          Otra persona cambió esta solicitud mientras editabas (versión {base.version} → {s.version}). Tus cambios
+          siguen aquí; al guardar vas a poder compararlos con la versión actual.
+        </p>
+      )}
+      {choque && (
+        <section className="card stack-sm" role="alert" aria-labelledby="choque-titulo">
+          <h2 id="choque-titulo">No se guardó: otra persona cambió la solicitud antes</h2>
+          <p>
+            Versión que tenías: {base.version}. Versión actual: {choque.actual.version} ({choque.actual.estado_nombre}).
+          </p>
+          <p>
+            <strong>Tú cambiaste:</strong> {choque.mios.map((c) => NOMBRES_CAMPO[c] || c).join(', ') || 'nada'}.{' '}
+            <strong>La otra persona cambió:</strong>{' '}
+            {choque.otros.map((c) => NOMBRES_CAMPO[c] || c).join(', ') || 'otros datos o el estado'}.
+          </p>
+          {choque.ambos.length > 0 && (
+            <p className="msg-error">
+              Los dos cambiaron: {choque.ambos.map((c) => NOMBRES_CAMPO[c] || c).join(', ')}. Si llevas tus cambios, tu
+              valor reemplaza el de la otra persona en esos campos.
+            </p>
+          )}
+          <div className="fila-botones">
+            <button type="button" className="btn btn-sec" onClick={() => onHecho(null)}>
+              Descartar mis cambios y ver la versión actual
+            </button>
+            {choque.actual.estado === 'EN_REVISION' && choque.actual.acciones?.includes('editar') && (
+              <button type="button" className="btn btn-pri" onClick={llevarMisCambios}>
+                Llevar mis cambios a la versión actual
+              </button>
+            )}
+          </div>
+          {choque.actual.estado !== 'EN_REVISION' && (
+            <p className="ayuda">Ya no está en revisión: tus cambios no se pueden guardar.</p>
+          )}
+        </section>
+      )}
       <section className="card stack" aria-labelledby="rev-editar">
         <h2 id="rev-editar">Modificar en la revisión</h2>
         <p className="ayuda">Cada cambio queda en la bitácora con el valor anterior y el nuevo.</p>
@@ -353,7 +569,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
         <button type="button" className="btn btn-sec" onClick={onCancelar} disabled={enviando}>
           Descartar cambios
         </button>
-        <button type="button" className="btn btn-pri" onClick={guardar} disabled={enviando || !online}>
+        <button type="button" className="btn btn-pri" onClick={guardar} disabled={enviando || !online || !!choque}>
           {enviando ? 'Guardando…' : 'Guardar cambios'}
         </button>
       </div>
