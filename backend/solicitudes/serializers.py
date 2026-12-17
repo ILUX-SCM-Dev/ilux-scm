@@ -96,6 +96,9 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
     proyecto_nombre = serializers.SerializerMethodField()
     cliente_nombre = serializers.SerializerMethodField()
     solicitante_nombre = serializers.SerializerMethodField()
+    # Bandeja de almacén (#39). Solo en el listado (la vista los prepara sin una consulta por fila)
+    total_elementos = serializers.SerializerMethodField()
+    firmas = serializers.SerializerMethodField()
 
     class Meta:
         model = Solicitud
@@ -116,6 +119,8 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
             "creada_en",
             "enviada_en",
             "version",
+            "total_elementos",
+            "firmas",
         ]
 
     def get_numero_mostrado(self, o):
@@ -133,8 +138,20 @@ class SolicitudListaSerializer(serializers.ModelSerializer):
     def get_solicitante_nombre(self, o):
         return _nombre(o.solicitante)
 
+    def get_total_elementos(self, o):
+        return getattr(o, "total_elementos", None)
+
+    def get_firmas(self, o):
+        # Quién firmó la autorización y cuándo; nunca la imagen (D1)
+        return [
+            {"usuario_nombre": _nombre(a.usuario), "tipo": a.tipo, "fecha": a.fecha} for a in o.autorizaciones.all()
+        ]
+
 
 class SolicitudSerializer(SolicitudListaSerializer):
+    # El detalle ya trae los elementos y las autorizaciones completos: los resúmenes del listado sobran
+    total_elementos = None
+    firmas = None
     elementos = serializers.SerializerMethodField()
     actividades = serializers.SerializerMethodField()
     devoluciones = serializers.SerializerMethodField()
@@ -143,7 +160,7 @@ class SolicitudSerializer(SolicitudListaSerializer):
     acciones = serializers.SerializerMethodField()
 
     class Meta(SolicitudListaSerializer.Meta):
-        fields = SolicitudListaSerializer.Meta.fields + [
+        fields = [f for f in SolicitudListaSerializer.Meta.fields if f not in ("total_elementos", "firmas")] + [
             "numero_cotizacion_interna",
             "tipo_material",
             "tipo_herramientas",

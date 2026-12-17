@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Prefetch, Q
 from django.http import FileResponse, HttpResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, status, viewsets
@@ -13,7 +13,7 @@ from cuentas.permisos import puede
 from sincronizacion.idempotencia import idempotente
 
 from . import documentos, servicios
-from .models import Solicitud
+from .models import Autorizacion, Solicitud
 from .serializers import (
     ComentarioSerializer,
     EntradaSolicitudSerializer,
@@ -95,6 +95,14 @@ class SolicitudViewSet(
                 | Q(solicitante__first_name__icontains=q)
                 | Q(solicitante__last_name__icontains=q)
             )
+        if self.action == "list":
+            # Bandeja de almacén (#39): cuántos elementos y quién firmó, sin una consulta por fila
+            qs = qs.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
+                Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha"))
+            )
+            # La bandeja ordena por lo que hay que despachar primero: fecha requerida más cercana (#39)
+            if p.get("orden") == "requerida":
+                qs = qs.order_by("fecha_requerida", "numero")
         return qs
 
     def _responder(self, sol, codigo=status.HTTP_200_OK):

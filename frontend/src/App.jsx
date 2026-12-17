@@ -14,6 +14,7 @@ import Inicio from './paginas/Inicio.jsx'
 import NuevaSolicitud from './paginas/NuevaSolicitud.jsx'
 import MisSolicitudes from './paginas/MisSolicitudes.jsx'
 import DetalleSolicitud from './paginas/DetalleSolicitud.jsx'
+import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
@@ -53,6 +54,16 @@ export default function App() {
               element={
                 <RequiereConexion>
                   <PanelSolicitudes />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {puede('solicitud.ver_autorizadas') && (
+            <Route
+              path="/bandeja"
+              element={
+                <RequiereConexion>
+                  <BandejaAlmacen />
                 </RequiereConexion>
               }
             />

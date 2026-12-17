@@ -29,11 +29,11 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/catalogo/elementos/?q=&tipo=&activo=` | GET POST PATCH | Buscador y panel | #29 #67 |
 | `/api/catalogo/importar/` | POST (vista previa) · POST `?confirmar=1` | Importador | #67 |
 | `/api/clientes/` · `/api/proyectos/?q=&archivado=` | GET POST PATCH | Listas con búsqueda | #65 |
-| `/api/solicitudes/?estado=&numero=&proyecto=&mias=1` | GET POST | Mis solicitudes, panel de la líder | #27 #32 #33 |
+| `/api/solicitudes/?estado=&numero=&proyecto=&mias=1&orden=requerida` | GET POST | Mis solicitudes, panel de la líder, bandeja de almacén (`estado=AUTORIZADA,EN_PROCESO_DESPACHO&orden=requerida`: la fecha requerida más cercana primero). Cada fila trae `total_elementos` y `firmas` (quién firmó y cuándo, nunca la imagen) | #27 #32 #33 #39 |
 | `/api/solicitudes/{id}/` | GET PATCH | Detalle y edición | #27 #34 |
 | `/api/solicitudes/{id}/enviar/` · `devolver/` · `aprobar-revision/` · `aprobacion-cliente/` · `firmar/` · `cancelar/` | POST | Transiciones (ver [02](02-estados.md)) | #31 #34 #35 #36 |
 | `/api/solicitudes/{id}/pdf/` · `excel/` · `historial/` | GET | Documentos e historial | #37 #54 |
-| `/api/remisiones/?estado=&solicitud=&numero=` | GET POST | Bandeja de almacén; crear en preparación | #39 #40 |
+| `/api/remisiones/?estado=&solicitud=&numero=` | GET POST | Remisiones; crear en preparación | #40 |
 | `/api/remisiones/{id}/` | GET PATCH | Detalle; editar en preparación | #40 |
 | `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
 | `/api/remisiones/{id}/pdf/?version=` | GET | PDF oficial guardado | #45 |
