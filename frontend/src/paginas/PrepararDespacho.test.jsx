@@ -215,4 +215,35 @@ describe('Preparar el despacho (#40)', () => {
     await userEvent.click(within(d).getByRole('button', { name: 'Generar' }))
     expect(api.post).toHaveBeenCalledWith('/despachos/r1/generar/', { version: 2, es_ultima: true })
   })
+
+  it('despachar (#43): conductor obligatorio, sugiere los ya usados y queda en la remisión', async () => {
+    const generada = prep({
+      estado: 'GENERADA',
+      estado_nombre: 'Generada',
+      numero: 5121,
+      numero_texto: '5121',
+      acciones: ['despachar'],
+      version: 4,
+    })
+    api.get.mockImplementation(async (r) => (r.startsWith('/despachos/conductores/') ? ['Juan Pérez'] : generada))
+    api.post.mockResolvedValue({
+      ...generada,
+      estado: 'DESPACHADA',
+      estado_nombre: 'Despachada',
+      acciones: [],
+      conductor: 'Juan Pérez',
+      despachada_en: '2030-01-05T08:00:00Z',
+      despachada_por_nombre: 'Andrés',
+    })
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Despachar' }))
+    expect(await screen.findByText('Escribe el nombre de quien lleva la remisión.')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText(/Conductor/), 'Ju')
+    await userEvent.click(await screen.findByRole('option', { name: 'Juan Pérez' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Despachar' }))
+    expect(api.post).toHaveBeenCalledWith('/despachos/r1/despachar/', { version: 4, conductor: 'Juan Pérez' })
+    expect(await screen.findByText(/con Juan Pérez el/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Despachar' })).toBeNull()
+  })
 })

@@ -12,6 +12,7 @@ TEXTOS = {
     "solicitud.en_despacho": "Almacén empezó a despachar tu solicitud",
     "solicitud.remisionada": "Solicitud remisionada completamente",
     "remision.generada": "Almacén generó una remisión de tu solicitud",
+    "remision.despachada": "Una remisión de tu solicitud salió para la obra",
 }
 
 

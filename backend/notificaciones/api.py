@@ -10,6 +10,8 @@ from .models import Notificacion
 from .serializers import NotificacionSerializer
 
 MAXIMO = 50
+# Avisos de remisiones que apuntan a la solicitud (la campana lleva a su detalle)
+DE_SOLICITUD = {"remision.generada", "remision.despachada"}
 
 
 def _numeros(notifs):
@@ -17,7 +19,7 @@ def _numeros(notifs):
     from solicitudes.models import Solicitud
 
     # remision.generada apunta a la solicitud (la campana lleva al detalle de la solicitud, #41)
-    ids = {n.objeto_id for n in notifs if n.tipo.startswith("solicitud.") or n.tipo == "remision.generada"}
+    ids = {n.objeto_id for n in notifs if n.tipo.startswith("solicitud.") or n.tipo in DE_SOLICITUD}
     validos = []
     for i in ids:
         try:

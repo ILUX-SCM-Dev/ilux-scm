@@ -51,6 +51,10 @@ class CerrarEntrada(VersionEntrada):
     motivo = serializers.CharField(max_length=1000, allow_blank=True, required=False, default="")
 
 
+class DespacharEntrada(VersionEntrada):
+    conductor = serializers.CharField(max_length=300, allow_blank=True)
+
+
 class GenerarEntrada(VersionEntrada):
     es_ultima = serializers.BooleanField(default=False)
 
@@ -60,6 +64,7 @@ class RemisionLista(serializers.ModelSerializer):
     solicitud_numero = serializers.CharField(source="solicitud.numero", read_only=True)
     creada_por_nombre = serializers.SerializerMethodField()
     generada_por_nombre = serializers.SerializerMethodField()
+    despachada_por_nombre = serializers.SerializerMethodField()
     numero_texto = serializers.CharField(read_only=True)
     total_elementos = serializers.IntegerField(read_only=True)
 
@@ -79,6 +84,9 @@ class RemisionLista(serializers.ModelSerializer):
             "es_ultima",
             "generada_en",
             "generada_por_nombre",
+            "conductor",
+            "despachada_en",
+            "despachada_por_nombre",
             "total_elementos",
             "version",
         ]
@@ -88,6 +96,9 @@ class RemisionLista(serializers.ModelSerializer):
 
     def get_generada_por_nombre(self, o):
         return _nombre(o.generada_por)
+
+    def get_despachada_por_nombre(self, o):
+        return _nombre(o.despachada_por)
 
 
 class RemisionDetalle(RemisionLista):
@@ -153,8 +164,12 @@ class RemisionDetalle(RemisionLista):
 
     def get_acciones(self, o):
         u = self.context["request"].user
-        if o.estado == Remision.Estado.EN_PREPARACION and puede(u, "remision.preparar"):
+        if not puede(u, "remision.preparar"):
+            return []
+        if o.estado == Remision.Estado.EN_PREPARACION:
             return ["editar", "descartar", "generar"]
+        if o.estado == Remision.Estado.GENERADA:
+            return ["despachar"]
         return []
 
 
@@ -166,7 +181,12 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         if not puede(self.request.user, "remision.ver_todas"):
             raise PermissionDenied("Tu perfil no ve los despachos.")
         qs = Remision.objects.select_related(
-            "solicitud__proyecto", "solicitud__cliente", "solicitud__solicitante", "creada_por", "generada_por"
+            "solicitud__proyecto",
+            "solicitud__cliente",
+            "solicitud__solicitante",
+            "creada_por",
+            "generada_por",
+            "despachada_por",
         )
         p = self.request.query_params
         if p.get("solicitud"):
@@ -264,3 +284,21 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             request,
         )
         return Response({"solicitud": str(sol.pk), "estado": sol.estado, "version": sol.version})
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def despachar(self, request, pk=None):
+        """Despachar (#43): nombre de quien la lleva, obligatorio (D15). La remisión pasa a Despachada."""
+        e = DespacharEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        rem = despacho.despachar(
+            request.user, self._rem(pk), e.validated_data["conductor"], e.validated_data["version"], request
+        )
+        return self._responder(rem)
+
+    @action(detail=False, methods=["get"])
+    def conductores(self, request):
+        """Nombres de conductores ya usados, para sugerir (D15). Solo almacén los necesita."""
+        if not puede(request.user, "remision.preparar"):
+            raise PermissionDenied("Solo almacén despacha.")
+        return Response(despacho.conductores(request.query_params.get("q", "")))
