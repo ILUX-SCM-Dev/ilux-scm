@@ -260,6 +260,8 @@ erDiagram
         text motivo "obligatorio desde la 2"
         json contenido "foto comercial al generar"
         string contenido_sha256
+        bytes pdf_oficial "D25, #45"
+        string pdf_sha256
         int creada_por FK
         datetime creada_en
     }
@@ -278,6 +280,7 @@ erDiagram
 - `pendiente` = lo pedido en la solicitud menos lo enviado en todas las remisiones generadas hasta esa, calculado una vez al generar (el documento oficial no cambia aunque luego haya otra remisión).
 - **Versión vigente (AUD-41):** cada remisión tiene exactamente una versión con `vigente = true` (restricción única parcial). Es la única que suma al saldo y a los conteos. Una versión nueva (#44) apaga la anterior, que se conserva tal cual (elementos, columna P, foto y, cuando exista, su firma de recepción).
 - **Foto comercial (AUD-36):** al generar se guarda en la versión `contenido` (número, solicitud, proyecto y cliente heredados, y cada elemento con código, nombre y unidad del catálogo de ese momento, enviado y pendiente) y su huella `contenido_sha256`, que también va a la bitácora. La pantalla y los documentos (#45) de una remisión generada salen de ahí, aunque después cambien el catálogo o el proyecto. Las remisiones generadas antes de la foto no la tienen: se muestran con los datos actuales y la API lo dice (`origen = "actual"`); no se inventa el pasado. El despacho (conductor) y la recepción son hechos posteriores y se guardan aparte.
+- **PDF oficial (#45, D25):** al generar o modificar se arma el PDF de esa versión desde su foto y se guarda en `pdf_oficial` con su huella; nunca se sobrescribe. El PDF de consulta (con lo que pasó después) se arma cuando se pide y no se guarda. Tabla del formato OP-I-F-01: Cant (lo pedido) · Und · Material · E · R · P · D, sin valores.
 - La columna D (devolución) queda vacía en V1 (D10).
 - Sugerencias de conductor: `DISTINCT conductor` de remisiones recientes, sin tabla aparte (D15).
 - `Devolucion` e `ItemRemision.devolver_antes_de` del prototipo salen con #46 (devoluciones fuera de V1).

@@ -241,7 +241,7 @@ class Remision(models.Model):
     @property
     def vigente(self):
         """La versión que vale (AUD-41): la única marcada `vigente`. En preparación es siempre la 1."""
-        return self.versiones.get(vigente=True)
+        return self.versiones.defer("pdf_oficial").get(vigente=True)
 
 
 class VersionRemision(models.Model):
@@ -260,6 +260,9 @@ class VersionRemision(models.Model):
     motivo = models.TextField(blank=True)
     contenido = models.JSONField(null=True, blank=True)
     contenido_sha256 = models.CharField(max_length=64, blank=True)
+    # #45 (D25): PDF oficial de esta versión, armado al generarla o modificarla; nunca se sobrescribe
+    pdf_oficial = models.BinaryField(null=True, blank=True, editable=False)
+    pdf_sha256 = models.CharField(max_length=64, blank=True)
     creada_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     creada_en = models.DateTimeField(auto_now_add=True)
 

@@ -29,6 +29,7 @@ from notificaciones.eventos import publicar
 from solicitudes import servicios as sol_servicios
 from solicitudes.models import Solicitud
 
+from . import documentos
 from .models import ElementoRemision, Remision, VersionRemision
 
 R = Remision.Estado
@@ -116,6 +117,7 @@ def contenido_remision(rem, version, sol):
     proyecto y cliente heredados (D21), y cada elemento con el código, el nombre y la unidad del catálogo de ese
     momento, lo enviado (columna E) y lo que seguía faltando (columna P). No incluye el despacho (conductor) ni la
     recepción: son hechos posteriores que se guardan aparte."""
+    pedido = {mid: p for mid, (_, p, _) in pendientes(sol).items()}
     return {
         "numero": rem.numero,
         "numero_texto": rem.numero_texto,
@@ -138,6 +140,7 @@ def contenido_remision(rem, version, sol):
         "elementos": [
             {
                 "material": e.material_id,
+                "pedido": str(pedido.get(e.material_id, CERO)),  # columna Cant del formato (#45)
                 "codigo": e.material.codigo,
                 "nombre": e.material.nombre,
                 "unidad": e.material.unidad,
@@ -360,6 +363,7 @@ def generar(usuario, rem, es_ultima=False, version=None, request=None):
     v.contenido = contenido_remision(rem, v, sol)
     v.contenido_sha256 = sol_servicios.huella(v.contenido)
     v.save(update_fields=["contenido", "contenido_sha256"])
+    documentos.guardar_oficial(rem, v, request)  # #45, D25
     cambios = {
         "numero": rem.numero_texto,
         "solicitud": sol.numero,
@@ -590,6 +594,7 @@ def modificar(usuario, rem, elementos, motivo, version=None, request=None):
     nueva.contenido = contenido_remision(rem, nueva, sol)
     nueva.contenido_sha256 = sol_servicios.huella(nueva.contenido)
     nueva.save(update_fields=["contenido", "contenido_sha256"])
+    documentos.guardar_oficial(rem, nueva, request)  # #45, D25
     rem.version += 1
     rem.save(update_fields=["version", "actualizada_en"])
     registrar(

@@ -7,6 +7,7 @@ import Detalle from './paginas/Detalle.jsx'
 import Herramientas from './paginas/Herramientas.jsx'
 import Panel from './paginas/Panel.jsx'
 import Gestion from './paginas/Gestion.jsx'
+import AbrirQr from './paginas/AbrirQr.jsx'
 import Pendientes from './paginas/Pendientes.jsx'
 import Verificar from './paginas/Verificar.jsx'
 import Componentes from './paginas/Componentes.jsx'
@@ -110,6 +111,7 @@ export default function App() {
               }
             />
           )}
+          <Route path="/r/:token" element={<AbrirQr />} />
           <Route path="/pendientes" element={<Pendientes />} />
           <Route
             path="/mi-clave"

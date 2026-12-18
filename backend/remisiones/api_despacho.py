@@ -7,6 +7,7 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import HttpResponse
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -17,8 +18,10 @@ from catalogo.models import Material
 from cuentas.permisos import puede
 from solicitudes.views import visibles
 
-from . import despacho
+from . import despacho, documentos
 from .models import Remision
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _nombre(u):
@@ -245,8 +248,9 @@ class RemisionDetalle(RemisionLista):
                 "creada_por_nombre": _nombre(v.creada_por),
                 "contenido_sha256": v.contenido_sha256 or None,
                 "elementos": (v.contenido or {}).get("elementos"),
+                "pdf_oficial": bool(v.pdf_sha256),
             }
-            for v in o.versiones.select_related("creada_por").order_by("-numero")
+            for v in o.versiones.select_related("creada_por").defer("pdf_oficial").order_by("-numero")
         ]
 
     def get_anulada_por_nombre(self, o):
@@ -421,3 +425,57 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             request.user, self._rem(pk), e.validated_data["motivo"], e.validated_data["version"], request
         )
         return self._responder(rem)
+
+    # ------------------------------------------------------------------ #45: documentos y QR
+
+    def _version_pedida(self, rem):
+        n = self.request.query_params.get("version")
+        if not n:
+            return None
+        v = rem.versiones.filter(numero=n).first() if str(n).isdigit() else None
+        if v is None:
+            raise NotFound("No existe esa versión.")
+        return v
+
+    def _generada(self, pk):
+        rem = self._rem(pk)
+        if rem.estado == Remision.Estado.EN_PREPARACION:
+            raise NotFound("Una preparación no tiene documento: se genera al generar la remisión.")
+        return rem
+
+    @action(detail=True, methods=["get"])
+    def pdf(self, request, pk=None):
+        """Sin `version`: PDF de consulta de la vigente, con lo que ha pasado después. Con `version=N`: el PDF oficial
+        de esa versión, guardado al emitirla (D25); si es de antes del #45, se arma y se guarda la primera vez."""
+        rem = self._generada(pk)
+        v = self._version_pedida(rem)
+        if v is None:
+            contenido = documentos.generar_pdf(rem, request=request)
+            nombre = documentos.nombre_archivo(rem, "pdf")
+        else:
+            with transaction.atomic():
+                v = rem.versiones.select_for_update().get(pk=v.pk)
+                documentos.guardar_oficial(rem, v, request)
+            contenido = bytes(v.pdf_oficial)
+            nombre = documentos.nombre_archivo(rem, "pdf", v.numero)
+        resp = HttpResponse(contenido, content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        return resp
+
+    @action(detail=True, methods=["get"])
+    def excel(self, request, pk=None):
+        rem = self._generada(pk)
+        v = self._version_pedida(rem)
+        resp = HttpResponse(documentos.generar_excel(rem, v), content_type=XLSX)
+        nombre = documentos.nombre_archivo(rem, "xlsx", v.numero if v else None)
+        resp["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        return resp
+
+    @action(detail=False, methods=["get"], url_path=r"qr/(?P<token>[^/]+)")
+    def qr(self, request, token=None):
+        """El QR del PDF: con sesión y permiso, dice qué remisión es. Sin sesión no responde nada (401)."""
+        rid = documentos.remision_de_token(token)
+        rem = self.get_queryset().filter(pk=rid).first() if rid else None
+        if rem is None:
+            raise NotFound("Ese código no corresponde a una remisión.")
+        return Response({"id": str(rem.pk), "numero_texto": rem.numero_texto, "estado": rem.estado})
