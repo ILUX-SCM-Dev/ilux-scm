@@ -57,6 +57,12 @@ export default function Layout() {
                 </span>
               </NavLink>
             )}
+            {puede('remision.recibir') && (
+              <NavLink to="/recibir">
+                <Icono n="scan" />
+                <span>Recibir</span>
+              </NavLink>
+            )}
             {puede('solicitud.ver_todas') && (
               <NavLink to="/panel-solicitudes">
                 <Icono n="lista" />

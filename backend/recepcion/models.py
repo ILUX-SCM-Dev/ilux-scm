@@ -1,0 +1,49 @@
+"""Recepción de una remisión en la obra (#48, #49, #50; D16, D10, D11, P2, P7).
+
+Quien escanea el QR con su sesión (Operativo/Ingeniería) confirma cada elemento (recibido o con novedad, con la
+cantidad real) y firma. La primera firma que llega gana (P2): `remision` es única. Una recepción firmada no se
+modifica; las correcciones van por una versión nueva de la remisión (D7, #44) y la recepción queda ligada a la
+versión que se firmó.
+"""
+
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+
+class Recepcion(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # se crea en el celular (D11)
+    remision = models.OneToOneField("remisiones.Remision", on_delete=models.PROTECT, related_name="recepcion")
+    version = models.ForeignKey(
+        "remisiones.VersionRemision", on_delete=models.PROTECT, related_name="recepciones", help_text="La que se firmó"
+    )
+    # La remisión se modificó mientras el receptor estaba sin señal: se acepta lo que firmó y se avisa (05-sin-conexion)
+    version_desactualizada = models.BooleanField(default=False)
+    receptor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recepciones")
+    firma = models.FileField(upload_to="recepciones/%Y/%m/")
+    firma_sha256 = models.CharField(max_length=64)
+    firmada_en_dispositivo = models.DateTimeField(null=True, blank=True)
+    recibida_en = models.DateTimeField(auto_now_add=True)
+    con_novedades = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"Recepción de {self.remision}"
+
+
+class RecepcionElemento(models.Model):
+    class Resultado(models.TextChoices):
+        RECIBIDO = "RECIBIDO", "Recibido"
+        NOVEDAD = "NOVEDAD", "Recibido con novedad"
+
+    recepcion = models.ForeignKey(Recepcion, on_delete=models.CASCADE, related_name="elementos")
+    elemento = models.ForeignKey("remisiones.ElementoRemision", on_delete=models.PROTECT, related_name="+")
+    resultado = models.CharField(max_length=10, choices=Resultado.choices)
+    recibido = models.DecimalField(max_digits=12, decimal_places=2)  # columna R (P7)
+    novedad = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["recepcion", "elemento"], name="un_resultado_por_elemento")]
+
+    def __str__(self):
+        return f"{self.get_resultado_display()} · {self.elemento_id}"

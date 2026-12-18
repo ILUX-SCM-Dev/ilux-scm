@@ -25,7 +25,14 @@ export function AppProvider({ children }) {
   const userRef = useRef(user)
   userRef.current = user
   // Catálogo, proyectos, unidades y receptores: copia local en IndexedDB (#25). Se llena al abrir.
-  const [maestros, setMaestros] = useState({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
+  const [maestros, setMaestros] = useState({
+    catalogo: [],
+    proyectos: [],
+    clientes: [],
+    empleados: [],
+    unidades: [],
+    remisiones: [],
+  })
   // Nombre, logo y color de la empresa (#63). Se guardan para mostrarlos sin señal
   const [empresa, setEmpresa] = useState(() => leer('scm_empresa', null))
   const cargarEmpresa = useCallback(async () => {
@@ -83,7 +90,7 @@ export function AppProvider({ children }) {
         const u = leer('ilux_user', null)
         if (u) await migrarDesdeLocalStorage((p, creada) => accionRemision(p, u.id, creada))
         const paquete = await leerDato('paquete')
-        if (paquete) setMaestros({ clientes: [], ...paquete })
+        if (paquete) setMaestros({ clientes: [], remisiones: [], ...paquete })
       } catch {
         /* navegador sin IndexedDB (modo privado antiguo): se trabaja solo con señal */
       }
@@ -219,6 +226,7 @@ export function AppProvider({ children }) {
         clientes: p.clientes || [],
         empleados: p.empleados,
         unidades: p.unidades,
+        remisiones: p.remisiones || [], // en camino, para recibir sin señal (#48, D11)
       }
       await guardarDato('paquete', paquete).catch(() => {})
       await guardarDato('paquete_generado', p.generado).catch(() => {})
@@ -453,6 +461,8 @@ export function AppProvider({ children }) {
     // Las pantallas abiertas escuchan 'ilux:aviso' y vuelven a pedir lo suyo a la API
     window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: m }))
     if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') cargarMaestros()
+    // Quien recibe guarda en el celular las remisiones en camino: se actualizan cuando una cambia (#48)
+    else if (m.tipo.startsWith('remision.') && user?.permisos?.includes('remision.recibir')) cargarMaestros()
     else if (!m.tipo.endsWith('.cambio')) cargarNotificaciones() // un aviso dirigido a esta persona
   }
   // AUD-10: ¿esta cuenta ya tuvo una conexión antes? Se recuerda aunque el efecto se rehaga al perder y volver la

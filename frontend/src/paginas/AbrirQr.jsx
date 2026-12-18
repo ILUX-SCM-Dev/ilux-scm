@@ -3,17 +3,23 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
+import RecibirRemision from '../recepcion/RecibirRemision.jsx'
 
-// QR del PDF de la remisión (#45): un identificador firmado que solo se abre con sesión. Quien ve los despachos va a
-// la remisión; recibir desde aquí llega con el #48
+// QR del PDF de la remisión (#45): un identificador firmado que solo se abre con sesión. Quien recibe (Operativo e
+// Ingeniería, D16) llega a recibirla (#48); quien ve los despachos va a la remisión
 export default function AbrirQr() {
   const { token } = useParams()
   const { puede } = useApp()
+  if (puede('remision.recibir')) return <RecibirRemision token={token} />
+  return <AbrirDespacho token={token} puede={puede} />
+}
+
+function AbrirDespacho({ token, puede }) {
   const nav = useNavigate()
   const [error, setError] = useState('')
   useEffect(() => {
     if (!puede('remision.ver_todas')) {
-      setError('Recibir una remisión escaneando su QR llega en la próxima versión.')
+      setError('Tu perfil no recibe ni ve remisiones.')
       return
     }
     api
