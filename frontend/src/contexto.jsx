@@ -29,7 +29,6 @@ export function AppProvider({ children }) {
     catalogo: [],
     proyectos: [],
     clientes: [],
-    empleados: [],
     unidades: [],
     remisiones: [],
   })
@@ -135,7 +134,7 @@ export function AppProvider({ children }) {
     await borrarAlSalir(yo?.id).catch(() => {})
     guardar('ilux_user', null)
     guardar('ilux_borrador_actual', null)
-    setMaestros({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
+    setMaestros({ catalogo: [], proyectos: [], clientes: [], unidades: [], remisiones: [] })
     setNotificaciones({ no_leidas: 0, results: [] })
     setUser(null)
     await leerCola()
@@ -159,7 +158,7 @@ export function AppProvider({ children }) {
       const u = leer('ilux_user', null)
       if (userRef.current?.id !== u?.id) {
         nuevaSesionLocal()
-        if (!u) setMaestros({ catalogo: [], proyectos: [], clientes: [], empleados: [], unidades: [] })
+        if (!u) setMaestros({ catalogo: [], proyectos: [], clientes: [], unidades: [], remisiones: [] })
       }
       setUser(u)
       leerCola()
@@ -203,7 +202,7 @@ export function AppProvider({ children }) {
     }
   }, [])
 
-  // ---- catálogo, proyectos y empleados (se guardan en el dispositivo para trabajar sin señal)
+  // ---- catálogo, proyectos y remisiones en camino (se guardan en el dispositivo para trabajar sin señal)
   // Si ya hay una descarga del paquete en camino, se reutiliza (AUD-10: al volver la red la piden a la vez el
   // efecto de "online" y la reconexión del canal; no hace falta pedirlo dos veces)
   const paqueteEnCamino = useRef(null)
@@ -224,7 +223,6 @@ export function AppProvider({ children }) {
         catalogo: p.catalogo,
         proyectos: p.proyectos, // con cliente y cliente_nombre (#65): al elegir el proyecto, el cliente se llena solo
         clientes: p.clientes || [],
-        empleados: p.empleados,
         unidades: p.unidades,
         remisiones: p.remisiones || [], // en camino, para recibir sin señal (#48, D11)
       }
@@ -245,20 +243,7 @@ export function AppProvider({ children }) {
     if (user && online) cargarMaestros()
   }, [user, online, cargarMaestros])
 
-  const porCodigo = useMemo(() => {
-    const m = new Map()
-    maestros.catalogo.forEach((x) => m.set(String(x.codigo).toUpperCase(), x))
-    return m
-  }, [maestros.catalogo])
-
-  // ---- cola de acciones hechas sin señal (#25). Hoy: remisiones firmadas; luego solicitudes y recepciones
-  const encolar = useCallback(
-    async (payload) => {
-      await colaGuardar(accionRemision(payload, user?.id))
-      await leerCola()
-    },
-    [user, leerCola],
-  )
+  // ---- cola de acciones hechas sin señal (#25): solicitudes y recepciones (ejecutarAccion, más abajo)
 
   // Envía lo pendiente en orden. `forzar` ignora la espera entre reintentos (botón "Reintentar ahora").
   // Si ya se está enviando, se anota otra vuelta al terminar (lo que llegó mientras tanto no espera 30 s).
@@ -518,13 +503,11 @@ export function AppProvider({ children }) {
     salir,
     maestros,
     cargarMaestros,
-    porCodigo,
     online,
     cola,
     colaAjena,
     pendientes,
     sesionVencidaSinSenal,
-    encolar,
     enviarCola,
     ejecutarAccion,
     recuperarCadena,

@@ -16,7 +16,8 @@ from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa, Unidad
 from cuentas.permisos import PERFILES
 from proyectos.models import Cliente, Proyecto
-from remisiones.models import ItemRemisionPrototipo, RemisionPrototipo
+from recepcion.models import RecepcionElemento
+from remisiones.models import ElementoRemision, Remision
 from reportes.excel_seguro import agregar_fila
 
 
@@ -103,47 +104,92 @@ def exportar_todo():
             for u in usuarios
         ],
     )
-    remisiones = RemisionPrototipo.objects.select_related(
-        "proyecto", "recibida_por", "entregada_por", "firma"
-    ).order_by("creada_en")
+    # Remisiones (#40–#50; desde el #46 ya no las del prototipo): una fila por remisión y una por elemento de su
+    # versión vigente, con lo recibido y la novedad
+    remisiones = (
+        Remision.objects.exclude(estado=Remision.Estado.EN_PREPARACION)
+        .select_related("solicitud", "proyecto", "cliente", "generada_por", "recepcion__receptor")
+        .order_by("generada_en")
+    )
+    nombre = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
     _hoja(
         wb,
         "Remisiones",
-        ["ID", "Número", "Estado", "Proyecto", "Entregó", "Recibió", "Firmó", "Creada", "Firmada", "Anulada", "Motivo"],
+        [
+            "ID",
+            "Número",
+            "Estado",
+            "Solicitud",
+            "Proyecto",
+            "Cliente",
+            "Generada",
+            "Generó",
+            "Última",
+            "Conductor",
+            "Despachada",
+            "Recibió",
+            "Recibida",
+            "Con novedades",
+            "Anulada",
+            "Motivo de anulación",
+        ],
         [
             (
                 str(r.id),
                 formato_remision(r.numero, e),
                 r.get_estado_display(),
+                r.solicitud.numero,
                 r.proyecto.nombre,
-                r.entregada_por.get_username(),
-                r.recibida_por.nombre,
-                getattr(getattr(r, "firma", None), "nombre", ""),
-                r.creada_en,
-                r.firmada_en,
+                r.cliente.nombre if r.cliente_id else "",
+                r.generada_en,
+                nombre(r.generada_por),
+                r.es_ultima,
+                r.conductor,
+                r.despachada_en,
+                nombre(r.recepcion.receptor) if hasattr(r, "recepcion") else "",
+                r.recepcion.recibida_en if hasattr(r, "recepcion") else None,
+                r.recepcion.con_novedades if hasattr(r, "recepcion") else None,
                 r.anulada_en,
                 r.motivo_anulacion,
             )
             for r in remisiones
         ],
     )
+    recibido = {x.elemento_id: x for x in RecepcionElemento.objects.select_related("recepcion").all()}
     _hoja(
         wb,
         "Ítems de remisión",
-        ["ID remisión", "Número", "Código", "Elemento", "Cantidad", "Unidad", "Observación"],
+        [
+            "ID remisión",
+            "Número",
+            "Versión",
+            "Código",
+            "Elemento",
+            "Unidad",
+            "Enviado",
+            "Pendiente",
+            "Recibido",
+            "Novedad",
+            "Observación",
+        ],
         [
             (
-                str(i.remision_id),
-                formato_remision(i.remision.numero, e),
+                str(i.version.remision_id),
+                formato_remision(i.version.remision.numero, e),
+                i.version.numero,
                 i.material.codigo,
                 i.material.nombre,
-                float(i.cantidad),
                 i.material.unidad,
+                float(i.cantidad),
+                float(i.pendiente) if i.pendiente is not None else None,
+                float(recibido[i.pk].recibido) if i.pk in recibido else None,
+                recibido[i.pk].novedad if i.pk in recibido else "",
                 i.observacion,
             )
-            for i in ItemRemisionPrototipo.objects.select_related("remision", "material").order_by(
-                "remision__creada_en"
-            )
+            for i in ElementoRemision.objects.filter(version__vigente=True)
+            .exclude(version__remision__estado=Remision.Estado.EN_PREPARACION)
+            .select_related("version__remision", "material")
+            .order_by("version__remision__generada_en", "orden")
         ],
     )
     _hoja(

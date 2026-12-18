@@ -15,8 +15,6 @@ from configuracion.models import Empresa, Unidad
 from proyectos.models import Cliente, Proyecto
 from proyectos.serializers import ProyectoCompactoSerializer
 from recepcion.api import paquete as paquete_recepcion
-from remisiones.models import Empleado
-from remisiones.serializers import EmpleadoSerializer
 
 
 class PaqueteView(APIView):
@@ -34,8 +32,6 @@ class PaqueteView(APIView):
                     Proyecto.objects.filter(archivado=False).select_related("cliente"), many=True
                 ).data,
                 "clientes": list(Cliente.objects.filter(archivado=False).values("id", "nombre")),
-                # Receptores del prototipo (se van con #46)
-                "empleados": EmpleadoSerializer(Empleado.objects.filter(activo=True), many=True).data,
                 # Remisiones en camino para recibir sin señal (perfil Operativo, #48, D11)
                 "remisiones": paquete_recepcion(request.user),
             }

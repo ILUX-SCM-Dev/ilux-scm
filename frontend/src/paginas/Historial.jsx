@@ -1,71 +1,82 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, descargar } from '../api.js'
-import { useApp } from '../contexto.jsx'
-import Estado from '../componentes/Estado.jsx'
+import { api } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
+import { useConsultaVigente } from '../consultaVigente.js'
+import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
+import { useAviso } from '../vivo/useAviso.js'
+
+// Historial de remisiones (#46): las remisiones nuevas (#40–#50), ya generadas. Cada fila abre su detalle, con el
+// PDF, el Excel, las versiones y la recepción. Reemplaza el historial de la remisión del prototipo
+const ESTADOS = [
+  ['GENERADA', 'Generadas'],
+  ['DESPACHADA', 'Despachadas'],
+  ['PENDIENTE_ENTREGA', 'Pendientes de entrega'],
+  ['RECIBIDA', 'Recibidas'],
+  ['RECIBIDA_NOVEDADES', 'Recibidas con novedades'],
+  ['ANULADA', 'Anuladas'],
+]
+const VACIO = { q: '', estado: '', proyecto: '', desde: '', hasta: '' }
 
 export default function Historial() {
-  const { maestros, version, avisar } = useApp()
-  const [f, setF] = useState({ q: '', estado: '', proyecto: '', mias: '', desde: '', hasta: '' })
+  const { maestros } = useApp()
+  const [f, setF] = useState(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
   const [cargando, setCargando] = useState(true)
   const [verFiltros, setVerFiltros] = useState(false)
   const [error, setError] = useState('')
+  const consulta = useConsultaVigente()
 
-  const consulta = useCallback(
-    (extra = {}) => {
-      const p = new URLSearchParams()
-      Object.entries({ ...f, ...extra }).forEach(([k, v]) => v && p.set(k, v))
-      return p.toString()
-    },
-    [f],
-  )
+  const parametros = useCallback(() => {
+    const p = new URLSearchParams({ generadas: '1' })
+    Object.entries(f).forEach(([k, v]) => v && p.set(k, v))
+    return p.toString()
+  }, [f])
 
-  useEffect(() => {
+  const cargar = useCallback(async () => {
+    const turno = consulta.nueva()
     setCargando(true)
     setError('')
-    const t = setTimeout(() => {
-      api
-        .get('/remisiones/?' + consulta())
-        .then(setDatos)
-        .catch((e) => setError(e.message))
-        .finally(() => setCargando(false))
-    }, 250)
+    try {
+      const r = await api.get('/despachos/?' + parametros())
+      if (consulta.vigente(turno)) setDatos(r.results ? r : { results: r, count: r.length, next: null })
+    } catch (e) {
+      if (consulta.vigente(turno)) setError(e.message)
+    } finally {
+      if (consulta.vigente(turno)) setCargando(false)
+    }
+  }, [parametros, consulta])
+
+  useEffect(() => {
+    const t = setTimeout(cargar, 250)
     return () => clearTimeout(t)
-  }, [consulta, version])
+  }, [cargar])
+  useAviso(['remision.'], () => cargar())
 
   async function mas() {
     if (!datos.next) return
-    const url = new URL(datos.next)
-    const r = await api.get('/remisiones/' + url.search)
-    setDatos((d) => ({ ...r, results: [...d.results, ...r.results] }))
+    const turno = consulta.nueva()
+    const r = await api.get('/despachos/' + new URL(datos.next).search)
+    if (!consulta.vigente(turno)) return
+    setDatos((d) => {
+      const ya = new Set(d.results.map((x) => x.id))
+      return { ...r, results: [...d.results, ...r.results.filter((x) => !ya.has(x.id))] }
+    })
   }
 
-  const set = (k) => (e) =>
-    setF({ ...f, [k]: e.target.type === 'checkbox' ? (e.target.checked ? '1' : '') : e.target.value })
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
 
   return (
     <div className="stack">
-      <div className="fila-titulo">
-        <div className="cab-pagina">
-          <h1>Historial de remisiones</h1>
-          <p className="muted">
-            Busca por número, proyecto o receptor. Abre una remisión para ver su firma y descargarla.
-          </p>
-        </div>
-        <button
-          className="btn btn-sec"
-          onClick={() => descargar('/remisiones/exportar/?' + consulta()).catch((e) => avisar(e.message, 'error'))}
-        >
-          <Icono n="excel" /> Exportar Excel
-        </button>
+      <div className="cab-pagina">
+        <h1>Historial de remisiones</h1>
+        <p className="muted">Busca por número, solicitud, proyecto o conductor. Abre una para ver sus documentos.</p>
       </div>
       <section className="card filtros">
         <label>
           Buscar
-          <input value={f.q} onChange={set('q')} placeholder="Número, proyecto o receptor" />
+          <input value={f.q} onChange={set('q')} placeholder="Número, solicitud, proyecto o conductor" />
         </label>
         <button
           type="button"
@@ -80,9 +91,11 @@ export default function Historial() {
             Estado
             <select value={f.estado} onChange={set('estado')}>
               <option value="">Todos</option>
-              <option value="FIRMADA">Firmadas</option>
-              <option value="BORRADOR">Borradores</option>
-              <option value="ANULADA">Anuladas</option>
+              {ESTADOS.map(([v, t]) => (
+                <option key={v} value={v}>
+                  {t}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -97,15 +110,12 @@ export default function Historial() {
             </select>
           </label>
           <label>
-            Desde
+            Generada desde
             <input type="date" value={f.desde} onChange={set('desde')} />
           </label>
           <label>
             Hasta
             <input type="date" value={f.hasta} onChange={set('hasta')} />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={!!f.mias} onChange={set('mias')} /> Solo mis remisiones
           </label>
         </div>
       </section>
@@ -123,30 +133,35 @@ export default function Historial() {
         </div>
       )}
       {datos.results.length > 0 && (
-        <div className="lista" aria-busy={cargando}>
-          <div className="lista-cab" aria-hidden="true">
-            <span>Número</span>
-            <span>Proyecto</span>
-            <span>Recibe</span>
-            <span className="c-items">Ítems</span>
-            <span>Fecha</span>
-            <span>Estado</span>
-          </div>
-          {datos.results.map((r) => (
-            <Link key={r.id} to={`/remisiones/${r.id}`} className="fila-rem" data-testid="fila-rem">
-              <div className="fila-rem-num">{r.numero_formato ? `No. ${r.numero_formato}` : 'Sin número'}</div>
-              <div className="fila-rem-proy">{r.proyecto_nombre}</div>
-              <div className="fila-rem-meta">
-                <span className="fila-rem-recibe">
-                  <span className="oculto-visual">Recibe </span>
-                  {r.recibida_por_nombre}
-                </span>
-                <span className="fila-rem-items">{r.total_items} ítem(s)</span>
-                <span className="fila-rem-fecha">{fmtFecha(r.firmada_en || r.creada_en)}</span>
-              </div>
-              <Estado estado={r.estado} />
-            </Link>
-          ))}
+        <div className="tabla-scroll" role="region" aria-label="Remisiones" tabIndex={0} aria-busy={cargando}>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Número</th>
+                <th>Solicitud</th>
+                <th>Proyecto</th>
+                <th>Generada</th>
+                <th>Conductor</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.results.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <Link to={`/despachos/${r.id}`}>{r.numero_texto}</Link>
+                  </td>
+                  <td>{r.solicitud_numero}</td>
+                  <td>{r.proyecto_nombre}</td>
+                  <td>{fmtFecha(r.generada_en)}</td>
+                  <td>{r.conductor || '—'}</td>
+                  <td>
+                    <span className="pill pill-gray">{r.estado_nombre}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
       {datos.next && (

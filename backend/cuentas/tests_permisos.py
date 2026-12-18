@@ -78,7 +78,8 @@ class ApiPorPerfilTests(TestCase):
         for perfil in PERFILES:
             esperado = 403 if perfil == OPERATIVO else 200
             c = self.cliente(perfil)
-            for ruta in ("/api/remisiones/", "/api/resumen/", "/api/herramientas/pendientes/"):
+            # #46: las remisiones son las del despacho nuevo; resumen y herramientas se conservan (fase 2)
+            for ruta in ("/api/despachos/", "/api/resumen/", "/api/herramientas/pendientes/"):
                 with self.subTest(perfil=perfil, ruta=ruta):
                     self.assertEqual(c.get(ruta).status_code, esperado)
 
@@ -86,9 +87,7 @@ class ApiPorPerfilTests(TestCase):
         for perfil in PERFILES:
             esperado = 400 if perfil == ALMACEN else 403  # 400 = pasó el permiso y falló la validación
             with self.subTest(perfil=perfil):
-                self.assertEqual(
-                    self.cliente(perfil).post("/api/remisiones/guardar/", {}, format="json").status_code, esperado
-                )
+                self.assertEqual(self.cliente(perfil).post("/api/despachos/", {}, format="json").status_code, esperado)
 
     def test_catalogo_lo_leen_todos_y_lo_editan_lider_y_admin(self):
         for perfil in PERFILES:
@@ -109,4 +108,4 @@ class ApiPorPerfilTests(TestCase):
         c = APIClient()
         c.force_authenticate(usuario("nadie"))
         self.assertEqual(c.get("/api/auth/yo/").json()["permisos"], [])
-        self.assertEqual(c.get("/api/remisiones/").status_code, 403)
+        self.assertEqual(c.get("/api/despachos/").status_code, 403)

@@ -1,6 +1,7 @@
 """Configuración de la empresa y unidades (#63)."""
 
 from io import BytesIO
+from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -122,20 +123,33 @@ class LogoTests(Base):
         self.assertEqual(APIClient().delete("/api/configuracion/logo/").status_code, 401)
 
     def test_el_pdf_usa_nombre_y_logo_de_la_empresa(self):
-        from proyectos.pruebas import proyecto
-        from remisiones.models import Empleado, RemisionPrototipo
-        from remisiones.services.pdf import generar_pdf
+        from remisiones import documentos
 
         self.admin.patch("/api/configuracion/", {"nombre": "Empresa Demo", "version": 0}, format="json")
         self.admin.put("/api/configuracion/logo/", {"logo": imagen()}, format="multipart")
-        r = RemisionPrototipo.objects.create(
-            proyecto=proyecto("P"),
-            entregada_por=usuario("al", ALMACEN),
-            recibida_por=Empleado.objects.create(nombre="E", cedula="1"),
-        )
-        pdf = generar_pdf(r, "http://x/verificar/1")
+        rem = mock.MagicMock()
+        with (
+            mock.patch.object(documentos, "vista", return_value=VISTA),
+            mock.patch.object(documentos, "url_qr", return_value="x"),
+        ):
+            pdf = documentos.generar_pdf(rem, oficial=True)
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertIn(b"Empresa Demo", pdf)  # autor del documento
+
+
+VISTA = {
+    "numero_texto": "0001",
+    "version": 1,
+    "vigente": True,
+    "origen": "generada",
+    "proyecto": {"codigo": "", "nombre": "P"},
+    "cliente": None,
+    "solicitud": {"numero": "SOL-2030-0001"},
+    "solicitante": "Oscar",
+    "generada_en": None,
+    "generada_por": "Andrés",
+    "elementos": [],
+}
 
 
 class UnidadesTests(Base):

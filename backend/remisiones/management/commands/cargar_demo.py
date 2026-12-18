@@ -9,7 +9,6 @@ from catalogo.models import Material
 from catalogo.services import importar
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO, PERFILES, perfil_de
 from proyectos.models import Cliente, Proyecto
-from remisiones.models import Empleado
 
 CLAVE_DEMO = "Ilux2026*"
 USUARIOS_DEMO = [
@@ -25,16 +24,10 @@ PROYECTOS = {
     "Cliente Demo Energía": ["Mantenimiento subestación Sabaneta", "Sistema solar fotovoltaico – Planta Envigado"],
     "Cliente Demo Oficinas": ["Redes y cableado estructurado – Oficinas El Poblado"],
 }
-EMPLEADOS = [
-    ("Carlos Andrés Restrepo", "1017000001"),
-    ("Luis Fernando Zapata", "1017000002"),
-    ("Andrés Felipe Gómez", "1017000003"),
-    ("Jeniffer Correa", "43000004"),
-]
 
 
 class Command(BaseCommand):
-    help = "Crea usuarios, proyectos y empleados de demostración y carga el catálogo si está vacío."
+    help = "Crea usuarios y proyectos de demostración y carga el catálogo si está vacío."
 
     def add_arguments(self, parser):
         parser.add_argument("--catalogo", default=str(Path(settings.BASE_DIR) / "data" / "BASE_DE_DATOS_MATERIAL.xls"))
@@ -55,8 +48,6 @@ class Command(BaseCommand):
             c, _ = Cliente.objects.get_or_create(nombre=cliente)
             for n in proyectos:
                 Proyecto.objects.get_or_create(cliente=c, nombre=n)
-        for nombre, cc in EMPLEADOS:
-            Empleado.objects.get_or_create(cedula=cc, defaults={"nombre": nombre})
         if not Material.objects.exists():
             ruta = Path(catalogo)
             if ruta.exists():

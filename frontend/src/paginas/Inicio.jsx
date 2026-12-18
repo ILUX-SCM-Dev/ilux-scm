@@ -10,7 +10,6 @@ export default function Inicio() {
     ['remision.recibir', '/recibir', 'Recibir una remisión'],
     ['solicitud.ver_todas', '/panel-solicitudes', 'Solicitudes'],
     ['remision.ver_todas', '/remisiones', 'Historial de remisiones'],
-    ['reportes.ver', '/panel', 'Panel'],
     ['catalogo.gestionar', '/gestion', 'Gestión de catálogo y proyectos'],
   ].filter(([accion]) => puede(accion))
   return (

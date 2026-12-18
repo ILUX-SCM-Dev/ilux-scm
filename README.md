@@ -10,7 +10,7 @@ Aplicación web (PWA) para **ILUX Ingeniería S.A.S.**, su primer cliente. El fl
 
 Funciona sin señal dentro del alcance de D11 y avisa en vivo.
 
-Proyecto de Sistemas de Información (EAFIT, 2026-2). **La versión que hay hoy en `main` es el prototipo de remisiones**; la V1 se construye por fases según [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md).
+Proyecto de Sistemas de Información (EAFIT, 2026-2). La V1 se construye por fases según [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md). Desde el #46 ya no queda el prototipo de remisiones: el flujo es solicitud → autorización → despacho → remisión → recepción con QR y firma.
 
 | Capa | Tecnología |
 |---|---|

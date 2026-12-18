@@ -14,8 +14,6 @@ export default function Gestion() {
     ['catalogo', 'Catálogo', 'catalogo.gestionar'],
     ['proyectos', 'Proyectos y clientes', 'proyectos.gestionar'],
     ['usuarios', 'Usuarios', 'usuarios.gestionar'],
-    // Receptores del prototipo de remisiones: desaparecen con #46, cuando recibe quien escanea (D16)
-    ['empleados', 'Receptores (prototipo)', 'usuarios.gestionar'],
     ['empresa', 'Empresa', 'configuracion.gestionar'],
     ['unidades', 'Unidades', 'configuracion.gestionar'],
   ].filter(([, , accion]) => puede(accion))
@@ -51,15 +49,6 @@ export default function Gestion() {
       {tab === 'empresa' && <ConfigEmpresa />}
       {tab === 'unidades' && <Unidades />}
       {tab === 'proyectos' && <Proyectos />}
-      {tab === 'empleados' && (
-        <Simple
-          ruta="/empleados/"
-          campos={[
-            ['nombre', 'Nombre completo'],
-            ['cedula', 'Cédula'],
-          ]}
-        />
-      )}
     </div>
   )
 }
@@ -416,89 +405,6 @@ function Catalogo() {
             Cargar más
           </button>
         )}
-      </section>
-    </>
-  )
-}
-
-function Simple({ ruta, campos }) {
-  const { avisar, cargarMaestros } = useApp()
-  const [lista, setLista] = useState([])
-  const [form, setForm] = useState({})
-  const cargar = useCallback(
-    () =>
-      api
-        .get(ruta + '?todos=1')
-        .then(setLista)
-        .catch((e) => avisar(e.message, 'error')),
-    [ruta, avisar],
-  )
-  useEffect(() => {
-    cargar()
-  }, [cargar])
-
-  async function crear(e) {
-    e.preventDefault()
-    try {
-      await api.post(ruta, form)
-      setForm({})
-      avisar('Creado.')
-      cargar()
-      cargarMaestros()
-    } catch (err) {
-      avisar(err.message, 'error')
-    }
-  }
-  async function alternar(x) {
-    try {
-      await api.patch(`${ruta}${x.id}/`, { activo: !x.activo })
-      cargar()
-      cargarMaestros()
-    } catch (err) {
-      avisar(err.message, 'error')
-    }
-  }
-  return (
-    <>
-      <section className="card">
-        <form onSubmit={crear} className="grid-form">
-          {campos.map(([k, t]) => (
-            <label key={k}>
-              {t}
-              <input value={form[k] || ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} required />
-            </label>
-          ))}
-          <button className="btn btn-pri">Agregar</button>
-        </form>
-      </section>
-      <section className="card tabla-scroll" role="region" aria-label="Listado" tabIndex={0}>
-        <table className="tabla">
-          <thead>
-            <tr>
-              {campos.map(([k, t]) => (
-                <th key={k}>{t}</th>
-              ))}
-              <th>Activo</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lista.map((x) => (
-              <tr key={x.id} className={x.activo ? '' : 'inactivo'}>
-                {campos.map(([k]) => (
-                  <td key={k}>{x[k]}</td>
-                ))}
-                <td>
-                  <input
-                    type="checkbox"
-                    checked={x.activo}
-                    onChange={() => alternar(x)}
-                    aria-label={`Activo ${x.nombre}`}
-                  />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </section>
     </>
   )
