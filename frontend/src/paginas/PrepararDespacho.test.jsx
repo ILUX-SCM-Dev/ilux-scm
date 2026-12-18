@@ -20,8 +20,11 @@ const catalogo = [
 ]
 const app = { maestros: { catalogo }, avisar: vi.fn(), online: true, puede: () => true }
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
-const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() } }))
-vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
+const { api, descargar } = vi.hoisted(() => ({
+  api: { get: vi.fn(), patch: vi.fn(), post: vi.fn() },
+  descargar: vi.fn(),
+}))
+vi.mock('../api.js', async (orig) => ({ ...(await orig()), api, descargar }))
 const { default: PrepararDespacho } = await import('./PrepararDespacho.jsx')
 
 const prep = (extra = {}) => ({
@@ -468,6 +471,42 @@ describe('Preparar el despacho (#40)', () => {
       api.post.mockResolvedValueOnce(generada({ version: 8, acciones: [] }))
       await userEvent.click(screen.getByRole('button', { name: 'Despachar' }))
       expect(api.post).toHaveBeenLastCalledWith('/despachos/r1/despachar/', { version: 7, conductor: 'Ana' })
+    })
+
+    it('#45: PDF de consulta, Excel y el PDF oficial de cada versión', async () => {
+      descargar.mockResolvedValue()
+      api.get.mockResolvedValue(
+        generada({
+          version_vigente: 2,
+          versiones: [
+            {
+              numero: 2,
+              vigente: true,
+              motivo: 'Faltó cable',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-04T10:00:00Z',
+              pdf_oficial: true,
+            },
+            {
+              numero: 1,
+              vigente: false,
+              motivo: '',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-03T10:00:00Z',
+              pdf_oficial: true,
+              elementos: [],
+            },
+          ],
+        }),
+      )
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'PDF' }))
+      expect(descargar).toHaveBeenCalledWith('/despachos/r1/pdf/')
+      await userEvent.click(screen.getByRole('button', { name: 'Excel' }))
+      expect(descargar).toHaveBeenCalledWith('/despachos/r1/excel/')
+      await userEvent.click(screen.getByText(/Versión 1 · original/))
+      await userEvent.click(screen.getByRole('button', { name: 'PDF oficial de la versión 1' }))
+      expect(descargar).toHaveBeenCalledWith('/despachos/r1/pdf/?version=1')
     })
   })
 })

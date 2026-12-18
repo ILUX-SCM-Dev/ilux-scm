@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../api.js'
+import { api, descargar } from '../api.js'
 import Campo from '../componentes/campos/Campo.jsx'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
@@ -14,6 +14,8 @@ import { aEnvio, aFilas, iguales } from './filas.js'
 // anterior se conserva); anular y "no llegó" piden motivo. Todo con señal (D11) y con la versión que se vio al
 // empezar (AUD-35): si otra persona la cambió, se avisa y no se confirma.
 export default function AccionesRemision({ d, catalogo, online, onHecho, onVerActual }) {
+  const { avisar } = useApp()
+  const avisarError = (m) => avisar(m, 'error')
   const [abierto, setAbierto] = useState(null) // 'modificar' | 'anular' | 'no_entregada'
   const a = d.acciones
   const cerrar = () => setAbierto(null)
@@ -21,9 +23,19 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
     setAbierto(null)
     onHecho(r)
   }
+  const bajar = (ruta) => descargar(`/despachos/${d.id}/${ruta}`).catch((e) => avisarError(e.message))
   return (
     <>
       <EstadoEspecial d={d} />
+      {/* #45: PDF de consulta (con lo que pasó después) y Excel; el oficial de cada versión va en Versiones */}
+      <div className="fila-izq">
+        <button type="button" className="btn btn-sec" onClick={() => bajar('pdf/')} disabled={!online}>
+          <Icono n="pdf" size={18} /> PDF
+        </button>
+        <button type="button" className="btn btn-sec" onClick={() => bajar('excel/')} disabled={!online}>
+          <Icono n="excel" size={18} /> Excel
+        </button>
+      </div>
       {(a.includes('modificar') || a.includes('anular') || a.includes('no_entregada')) && abierto !== 'modificar' && (
         <div className="fila-botones">
           {a.includes('modificar') && (
@@ -88,7 +100,7 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
           onVerActual={onVerActual}
         />
       )}
-      <Historial d={d} />
+      <Historial d={d} online={online} onError={avisarError} />
     </>
   )
 }
@@ -242,22 +254,39 @@ function DialogoMotivo({ d, titulo, ruta, boton, texto, peligro, onCerrar, onHec
 }
 
 // Versiones anteriores (D7): cada una con su motivo, fecha y lo que llevaba (de su foto)
-function Historial({ d }) {
-  const anteriores = (d.versiones || []).filter((v) => !v.vigente)
-  if (!anteriores.length) return null
+function Historial({ d, online, onError }) {
+  const versiones = d.versiones || []
+  const anteriores = versiones.filter((v) => !v.vigente)
+  const oficial = (n) => descargar(`/despachos/${d.id}/pdf/?version=${n}`).catch((e) => onError(e.message))
+  if (!versiones.length) return null
+  if (!anteriores.length)
+    return (
+      <p className="ayuda">
+        PDF oficial de la versión {d.version_vigente} (lo emitido, sin cambios posteriores):{' '}
+        <button type="button" className="btn-link" onClick={() => oficial(d.version_vigente)} disabled={!online}>
+          descargar
+        </button>
+      </p>
+    )
   return (
     <section className="card stack-sm" aria-labelledby="versiones-titulo">
       <h2 id="versiones-titulo">Versiones</h2>
       <p>
         Vigente: versión {d.version_vigente}
         {d.versiones[0].motivo && ` · motivo: ${d.versiones[0].motivo}`} · {d.versiones[0].creada_por_nombre},{' '}
-        {fmtFecha(d.versiones[0].creada_en)}
+        {fmtFecha(d.versiones[0].creada_en)} ·{' '}
+        <button type="button" className="btn-link" onClick={() => oficial(d.version_vigente)} disabled={!online}>
+          PDF oficial
+        </button>
       </p>
       {anteriores.map((v) => (
         <details key={v.numero}>
           <summary>
             Versión {v.numero} · {v.motivo || 'original'} · {v.creada_por_nombre}, {fmtFecha(v.creada_en)}
           </summary>
+          <button type="button" className="btn-link" onClick={() => oficial(v.numero)} disabled={!online}>
+            PDF oficial de la versión {v.numero}
+          </button>
           {v.elementos ? (
             <ul>
               {v.elementos.map((e) => (
