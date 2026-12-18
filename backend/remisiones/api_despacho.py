@@ -55,6 +55,14 @@ class DespacharEntrada(VersionEntrada):
     conductor = serializers.CharField(max_length=300, allow_blank=True)
 
 
+class MotivoEntrada(VersionEntrada):
+    motivo = serializers.CharField(max_length=2000, allow_blank=True)
+
+
+class ModificarEntrada(MotivoEntrada):
+    elementos = ElementoEntrada(many=True, allow_empty=True)
+
+
 class GenerarEntrada(VersionEntrada):
     es_ultima = serializers.BooleanField(default=False)
 
@@ -109,6 +117,9 @@ class RemisionDetalle(RemisionLista):
     acciones = serializers.SerializerMethodField()
     origen = serializers.SerializerMethodField()
     contenido_sha256 = serializers.SerializerMethodField()
+    versiones = serializers.SerializerMethodField()
+    anulada_por_nombre = serializers.SerializerMethodField()
+    no_entregada_por_nombre = serializers.SerializerMethodField()
 
     class Meta(RemisionLista.Meta):
         fields = [f for f in RemisionLista.Meta.fields if f != "total_elementos"] + [
@@ -118,7 +129,20 @@ class RemisionDetalle(RemisionLista):
             "acciones",
             "origen",
             "contenido_sha256",
+            "versiones",
+            "version_vigente",
+            "anulada_en",
+            "anulada_por_nombre",
+            "motivo_anulacion",
+            "no_entregada_en",
+            "no_entregada_por_nombre",
+            "motivo_no_entrega",
         ]
+
+    version_vigente = serializers.SerializerMethodField()
+
+    def get_version_vigente(self, o):
+        return self._vigente(o).numero
 
     def _vigente(self, o):
         # Una sola consulta por remisión para la versión vigente (la usan elementos, origen y los nombres)
@@ -194,13 +218,42 @@ class RemisionDetalle(RemisionLista):
 
     def get_acciones(self, o):
         u = self.context["request"].user
-        if not puede(u, "remision.preparar"):
-            return []
         if o.estado == Remision.Estado.EN_PREPARACION:
-            return ["editar", "descartar", "generar"]
-        if o.estado == Remision.Estado.GENERADA:
-            return ["despachar"]
-        return []
+            return ["editar", "descartar", "generar"] if puede(u, "remision.preparar") else []
+        acciones = []
+        if puede(u, "remision.preparar"):
+            if o.estado in despacho.DESPACHABLES:
+                acciones.append("despachar")
+            if o.estado in despacho.MODIFICABLES:
+                acciones.append("modificar")
+        if o.estado == Remision.Estado.DESPACHADA and puede(u, "remision.pendiente_entrega"):
+            acciones.append("no_entregada")
+        if o.estado in despacho.ANULABLES and puede(u, "remision.anular"):
+            acciones.append("anular")
+        return acciones
+
+    def get_versiones(self, o):
+        """#44: todas las versiones, la más nueva primero, con lo que llevaba cada una (de su foto)."""
+        if o.estado == Remision.Estado.EN_PREPARACION:
+            return []
+        return [
+            {
+                "numero": v.numero,
+                "vigente": v.vigente,
+                "motivo": v.motivo,
+                "creada_en": v.creada_en,
+                "creada_por_nombre": _nombre(v.creada_por),
+                "contenido_sha256": v.contenido_sha256 or None,
+                "elementos": (v.contenido or {}).get("elementos"),
+            }
+            for v in o.versiones.select_related("creada_por").order_by("-numero")
+        ]
+
+    def get_anulada_por_nombre(self, o):
+        return _nombre(o.anulada_por)
+
+    def get_no_entregada_por_nombre(self, o):
+        return _nombre(o.no_entregada_por)
 
 
 class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -217,6 +270,8 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             "creada_por",
             "generada_por",
             "despachada_por",
+            "anulada_por",
+            "no_entregada_por",
         )
         p = self.request.query_params
         if p.get("solicitud"):
@@ -334,3 +389,35 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         if not puede(request.user, "remision.preparar"):
             raise PermissionDenied("Solo almacén despacha.")
         return Response(despacho.conductores(request.query_params.get("q", "")))
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def modificar(self, request, pk=None):
+        """#44 (D7): versión nueva con motivo; la anterior se conserva."""
+        e = ModificarEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        d = e.validated_data
+        rem = despacho.modificar(request.user, self._rem(pk), d["elementos"], d["motivo"], d["version"], request)
+        return self._responder(rem)
+
+    @action(detail=True, methods=["post"])
+    @transaction.atomic
+    def anular(self, request, pk=None):
+        """#44 (D7): con motivo; el número no se reutiliza."""
+        e = MotivoEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        rem = despacho.anular(
+            request.user, self._rem(pk), e.validated_data["motivo"], e.validated_data["version"], request
+        )
+        return self._responder(rem)
+
+    @action(detail=True, methods=["post"], url_path="no-entregada")
+    @transaction.atomic
+    def no_entregada(self, request, pk=None):
+        """#44 (D29): Despachada → Pendiente de entrega, con motivo."""
+        e = MotivoEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        rem = despacho.no_entregada(
+            request.user, self._rem(pk), e.validated_data["motivo"], e.validated_data["version"], request
+        )
+        return self._responder(rem)

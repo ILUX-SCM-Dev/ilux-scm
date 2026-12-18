@@ -11,7 +11,13 @@ from .serializers import NotificacionSerializer
 
 MAXIMO = 50
 # Avisos de remisiones que apuntan a la solicitud (la campana lleva a su detalle)
-DE_SOLICITUD = {"remision.generada", "remision.despachada"}
+DE_SOLICITUD = {
+    "remision.generada",
+    "remision.despachada",
+    "remision.modificada",
+    "remision.anulada",
+    "remision.pendiente_entrega",
+}
 
 
 def _numeros(notifs):

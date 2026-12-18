@@ -24,7 +24,7 @@ from auditoria.servicios import registrar
 from configuracion.consecutivos import siguiente_remision
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
-from cuentas.permisos import ALMACEN, OPERATIVO, puede
+from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
 from solicitudes import servicios as sol_servicios
 from solicitudes.models import Solicitud
@@ -35,6 +35,10 @@ R = Remision.Estado
 S = Solicitud.Estado
 PREPARABLES = {S.AUTORIZADA, S.EN_PROCESO_DESPACHO}
 ENVIADAS = {R.GENERADA, R.DESPACHADA, R.PENDIENTE_ENTREGA, R.RECIBIDA, R.RECIBIDA_NOVEDADES}
+# #44 (D7): se modifica desde Generada en adelante (también recibida, cuando exista la recepción del #48)
+MODIFICABLES = ENVIADAS
+ANULABLES = {R.GENERADA, R.DESPACHADA, R.PENDIENTE_ENTREGA}
+DESPACHABLES = {R.GENERADA, R.PENDIENTE_ENTREGA}  # desde Pendiente de entrega: volver a despachar (Q4, propuesta)
 MAX_ELEMENTOS = 300
 CERO = Decimal("0.00")
 
@@ -116,6 +120,10 @@ def contenido_remision(rem, version, sol):
         "numero": rem.numero,
         "numero_texto": rem.numero_texto,
         "version": version.numero,
+        # #44/#45: una versión nueva lleva su motivo y su fecha; la 1 no tiene motivo
+        "motivo": version.motivo,
+        "version_creada_en": version.creada_en.isoformat() if version.creada_en else None,
+        "version_creada_por": version.creada_por.get_full_name() or version.creada_por.username,
         "solicitud": {"id": str(sol.pk), "numero": sol.numero},
         "solicitante": sol.solicitante.get_full_name() or sol.solicitante.username,
         "proyecto": {
@@ -474,8 +482,10 @@ def despachar(usuario, rem, conductor, version=None, request=None):
     _exigir(usuario)
     rem = _bloquear(rem)
     _version(rem, version)
-    if rem.estado != R.GENERADA:
+    if rem.estado not in DESPACHABLES:
         raise EstadoRemision(rem, "despachar")
+    estado_antes = rem.get_estado_display()
+    conductor_antes = rem.conductor or None
     conductor = limpiar_nombre(conductor)
     if not conductor:
         raise ValidationError({"conductor": ["Escribe el nombre de quien lleva la remisión."]})
@@ -490,7 +500,7 @@ def despachar(usuario, rem, conductor, version=None, request=None):
         usuario=usuario,
         objeto=rem,
         objeto_texto=f"Remisión {rem.numero_texto}",
-        cambios={"estado": ["Generada", "Despachada"], "conductor": [None, rem.conductor]},
+        cambios={"estado": [estado_antes, "Despachada"], "conductor": [conductor_antes, rem.conductor]},
         request=request,
     )
     # Al solicitante, en su campana (lleva a su solicitud); refresco para almacén y para los operativos, que son
@@ -516,3 +526,166 @@ def conductores(q="", limite=10):
         if len(nombres) >= limite:
             break
     return nombres
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# #44 (D7, D29): modificar con versión nueva, anular y marcar "pendiente de entrega". Todo con motivo y con señal
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def _motivo(motivo):
+    motivo = " ".join((motivo or "").split())
+    if not motivo:
+        raise ValidationError({"motivo": ["Escribe el motivo: queda en la bitácora y en la remisión."]})
+    return motivo[:1000]
+
+
+def _receptor(rem):
+    """Quien recibió (cuando exista la recepción del #48): también se le avisa de una modificación."""
+    rec = getattr(rem, "recepcion", None)
+    return getattr(rec, "receptor_id", None)
+
+
+@transaction.atomic
+def modificar(usuario, rem, elementos, motivo, version=None, request=None):
+    """Versión nueva de una remisión ya generada (D7). La anterior queda intacta con su foto, su columna P y, cuando
+    exista, su firma de recepción: ya no cuenta para el saldo. El número de la remisión no cambia.
+
+    Pendiente con ILUX: si con el cambio vuelve a faltar algo en una solicitud Remisionada, la solicitud NO se reabre
+    (propuesta de la matriz del #44); el saldo lo muestra."""
+    _exigir(usuario)
+    sol = sol_servicios._bloquear(rem.solicitud)
+    rem = _bloquear(rem)
+    _version(rem, version)
+    if rem.estado not in MODIFICABLES:
+        raise EstadoRemision(rem, "modificar")
+    motivo = _motivo(motivo)
+    if not elementos:
+        raise ValidationError(
+            {"elementos": ["Una versión no puede quedar vacía: si ya no va nada, anula la remisión."]}
+        )
+    anterior = rem.vigente
+    _validar(elementos, {e.material_id for e in anterior.elementos.all()})
+    antes = _foto(anterior)
+    nuevos = [(el["material"], el["cantidad"], el.get("observacion", "")) for el in elementos]
+    if [_texto(m, c, o) for m, c, o in nuevos] == antes:
+        raise ValidationError({"elementos": ["No cambiaste nada: la versión nueva sería igual a la vigente."]})
+    anterior.vigente = False
+    anterior.save(update_fields=["vigente"])
+    nueva = VersionRemision.objects.create(
+        remision=rem, numero=anterior.numero + 1, motivo=motivo, creada_por=usuario, vigente=True
+    )
+    filas = ElementoRemision.objects.bulk_create(
+        [
+            ElementoRemision(version=nueva, material=m, cantidad=c, observacion=o, orden=i)
+            for i, (m, c, o) in enumerate(nuevos)
+        ]
+    )
+    # Columna P de la versión nueva: lo que falta con esta versión en lugar de la anterior
+    faltan = {mid: pendiente for mid, (_, _, pendiente) in pendientes(sol).items()}
+    for e in filas:
+        e.pendiente = faltan.get(e.material_id, CERO)
+    ElementoRemision.objects.bulk_update(filas, ["pendiente"])
+    nueva.refresh_from_db()
+    nueva.contenido = contenido_remision(rem, nueva, sol)
+    nueva.contenido_sha256 = sol_servicios.huella(nueva.contenido)
+    nueva.save(update_fields=["contenido", "contenido_sha256"])
+    rem.version += 1
+    rem.save(update_fields=["version", "actualizada_en"])
+    registrar(
+        Registro.Accion.MODIFICAR,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={
+            "version": [anterior.numero, nueva.numero],
+            "elementos": [antes, _foto(nueva)],
+            "contenido_sha256": nueva.contenido_sha256,
+        },
+        detalle=motivo,
+        request=request,
+    )
+    destinatarios = [u for u in {sol.solicitante_id, _receptor(rem)} if u]
+    publicar("remision.modificada", sol.pk, usuarios=destinatarios)
+    _avisar_cambio_remision(rem)
+    _tocar_solicitud(sol)
+    return rem
+
+
+@transaction.atomic
+def anular(usuario, rem, motivo, version=None, request=None):
+    """Generada, Despachada o Pendiente de entrega → Anulada (D7). Deja de sumar al saldo; el número no se reutiliza
+    y todas sus versiones se conservan.
+
+    Pendiente con ILUX: si era la última de una solicitud Remisionada, la solicitud sigue Remisionada (no se reabre
+    sola); la pantalla lo advierte antes de confirmar."""
+    if not puede(usuario, "remision.anular"):
+        raise PermissionDenied("Tu perfil no anula remisiones.")
+    sol = sol_servicios._bloquear(rem.solicitud)
+    rem = _bloquear(rem)
+    _version(rem, version)
+    if rem.estado not in ANULABLES:
+        raise EstadoRemision(rem, "anular")
+    motivo = _motivo(motivo)
+    estado_antes = rem.get_estado_display()
+    rem.estado = R.ANULADA
+    rem.anulada_en = timezone.now()
+    rem.anulada_por = usuario
+    rem.motivo_anulacion = motivo
+    rem.version += 1
+    rem.save()
+    registrar(
+        Registro.Accion.ANULAR,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={"estado": [estado_antes, "Anulada"], "numero": rem.numero_texto, "es_ultima": rem.es_ultima},
+        detalle=motivo,
+        request=request,
+    )
+    publicar("remision.anulada", sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN])
+    _avisar_cambio_remision(rem)
+    _tocar_solicitud(sol)
+    return rem
+
+
+@transaction.atomic
+def no_entregada(usuario, rem, motivo, version=None, request=None):
+    """Despachada → Pendiente de entrega (D29): siniestro, no entrega u otra causa. Sigue sumando al saldo (el
+    material salió de bodega, propuesta). Desde ahí se vuelve a despachar (Q4), se modifica, se anula o se recibe
+    (#48)."""
+    if not puede(usuario, "remision.pendiente_entrega"):
+        raise PermissionDenied("Tu perfil no marca remisiones como no entregadas.")
+    rem = _bloquear(rem)
+    _version(rem, version)
+    if rem.estado != R.DESPACHADA:
+        raise EstadoRemision(rem, "marcar como no entregada")
+    motivo = _motivo(motivo)
+    rem.estado = R.PENDIENTE_ENTREGA
+    rem.no_entregada_en = timezone.now()
+    rem.no_entregada_por = usuario
+    rem.motivo_no_entrega = motivo
+    rem.version += 1
+    rem.save()
+    registrar(
+        Registro.Accion.CAMBIAR_ESTADO,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={"estado": ["Despachada", "Pendiente de entrega"], "conductor": rem.conductor},
+        detalle=motivo,
+        request=request,
+    )
+    publicar(
+        "remision.pendiente_entrega",
+        rem.solicitud_id,
+        usuarios=[rem.solicitud.solicitante_id],
+        perfiles=[ALMACEN, LIDER],
+    )
+    _avisar_cambio_remision(rem)
+    sol_servicios.avisar_cambio(rem.solicitud)
+    return rem
+
+
+def _avisar_cambio_remision(rem):
+    publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])

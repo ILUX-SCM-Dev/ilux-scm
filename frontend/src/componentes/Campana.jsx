@@ -28,9 +28,10 @@ export default function Campana() {
   function abrir(x) {
     if (!x.leida_en) marcarLeidas([x.id])
     setAbierta(false)
-    // Lleva al detalle de la solicitud (#32, #33); la API decide si esa persona la puede ver
+    // Lleva al detalle de la solicitud (#32, #33); la API decide si esa persona la puede ver. Los avisos de remisiones
+    // guardados también apuntan a su solicitud (#41–#44)
     if (
-      x.tipo.startsWith('solicitud.') &&
+      (x.tipo.startsWith('solicitud.') || x.tipo.startsWith('remision.')) &&
       ['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede)
     )
       nav(`/solicitudes/${x.objeto_id}`)

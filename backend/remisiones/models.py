@@ -211,6 +211,17 @@ class Remision(models.Model):
     despachada_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones_despachadas"
     )
+    # #44 (D7, D29): anulación y "pendiente de entrega" con su motivo. El número de una anulada no se reutiliza
+    anulada_en = models.DateTimeField(null=True, blank=True)
+    anulada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="remisiones_anuladas"
+    )
+    motivo_anulacion = models.TextField(blank=True)
+    no_entregada_en = models.DateTimeField(null=True, blank=True)
+    no_entregada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    motivo_no_entrega = models.TextField(blank=True)
     creada_en = models.DateTimeField(auto_now_add=True)
     actualizada_en = models.DateTimeField(auto_now=True)
     version = models.PositiveIntegerField(default=1)  # control de cambios simultáneos (AUD-07)

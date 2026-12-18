@@ -88,9 +88,9 @@ stateDiagram-v2
 | cerrar el despacho (solicitud → Remisionada) | Almacén | Solicitud En proceso de despacho con al menos una remisión generada y ninguna preparación abierta. Si falta algo, motivo obligatorio; el saldo que quedó va a la bitácora (#42). La `version` de la solicitud protege también el saldo: preparar, descartar y generar la suben, así que un cierre confirmado sobre un saldo viejo choca (409, AUD-38) | `solicitud.remisionada` → solicitante y LIDER |
 | despachar | Almacén | Con señal (D11). Generada; conductor obligatorio, texto libre, solo el nombre (D15, P5), con sugerencias de los nombres ya usados sin obligar a elegir. Sin asignación (D16). El nombre queda en la remisión y en la bitácora (#43). No cambia el saldo: no sube la versión de la solicitud, pero sí avisa (`solicitud.cambio`) para que el detalle abierto se actualice (AUD-38) | `remision.despachada` → solicitante (en su campana, lleva a la solicitud); `remision.cambio` → ALMACEN y OPERATIVO (cualquiera puede recibirla, P2) |
 | recibir | Operativo/Ingeniería que escanea (D16, Q5) | Despachada o Pendiente de entrega; la primera firma gana (P2); también sin señal | `remision.recibida` → ALMACEN, LIDER, solicitante |
-| pendiente de entrega | Almacén o Líder | Despachada; motivo obligatorio (D29) | `remision.pendiente_entrega` → ALMACEN, LIDER, solicitante |
-| modificar (versión nueva) | Almacén | Generada en adelante, sin Anulada; motivo obligatorio; la versión anterior, su PDF y la recepción quedan intactos (D7) | `remision.modificada` → receptor (si ya se recibió) y solicitante |
-| anular | Almacén o Líder | Generada, Despachada o Pendiente de entrega; motivo obligatorio; el número no se reutiliza | `remision.anulada` → solicitante, ALMACEN |
+| pendiente de entrega | Almacén o Líder | Despachada; motivo obligatorio (D29). Sigue sumando al saldo (propuesta: el material salió de bodega). Desde ahí se vuelve a despachar con conductor (Q4, propuesta; la bitácora guarda el conductor anterior), se modifica o se anula (#44) | `remision.pendiente_entrega` → ALMACEN, LIDER, solicitante |
+| modificar (versión nueva) | Almacén | Generada en adelante, sin Anulada; motivo obligatorio; la versión anterior, su PDF y la recepción quedan intactos (D7). No puede quedar vacía (para eso se anula) ni igual a la vigente. Recalcula la columna P de la versión nueva y guarda su foto; sube la versión de la solicitud. Si con el cambio vuelve a faltar algo en una solicitud Remisionada, **no se reabre** (pendiente con ILUX) (#44) | `remision.modificada` → receptor (si ya se recibió) y solicitante |
+| anular | Almacén, Líder o Administrador (`remision.anular`) | Generada, Despachada o Pendiente de entrega; motivo obligatorio; el número no se reutiliza. Deja de sumar al saldo. Si era la última de una solicitud Remisionada, la solicitud **sigue Remisionada** (pendiente con ILUX); la pantalla lo advierte (#44) | `remision.anulada` → solicitante, ALMACEN |
 
 Recepción ≠ estado propio: es la tabla `Recepcion` (ver [01](01-modelo-de-datos.md)). El estado de la remisión pasa a Recibida o Recibida con novedades en la misma transacción en que se guarda la recepción.
 
@@ -107,7 +107,7 @@ Invariantes que ya cumple el código y prueban `remisiones/tests_auditoria4.py` 
 7. Un número de remisión usado no se reutiliza (anular no lo libera; la serie bloquea su fila).
 8. Las firmas de recepción (#48) deberán apuntar a una versión, no a la remisión, para quedar con lo que se firmó.
 
-Matriz preparatoria del #44 (propuesta; lo marcado **pendiente** no se implementa sin respuesta de ILUX):
+Matriz del #44 (implementada en el #44 salvo lo marcado **pendiente**, que se dejó en la opción conservadora: la solicitud no cambia de estado sola):
 
 | Escenario | Quién | Estado inicial → final | Motivo | Saldo | Solicitud | Versiones | Aviso | Firmas | Decisión |
 |---|---|---|---|---|---|---|---|---|---|
