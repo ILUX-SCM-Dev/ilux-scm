@@ -13,9 +13,11 @@ class _Base(
     mixins.RetrieveModelMixin,
     mixins.CreateModelMixin,
     mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
     viewsets.GenericViewSet,
 ):
-    """Sin borrar: lo que tenga historial se archiva (D21). Leer puede cualquiera con sesión."""
+    """Lo que tenga historial se archiva (D21); solo se elimina lo creado por error que nada usa (18 dic).
+    Leer puede cualquiera con sesión."""
 
     permission_classes = [PuedeEscribir("proyectos.gestionar")]
     pagination_class = None
@@ -25,6 +27,9 @@ class _Base(
 
     def perform_update(self, serializer):
         servicios.guardar(self.request.user, serializer, self.request, version=self.request.data.get("version"))
+
+    def perform_destroy(self, instance):
+        servicios.eliminar(self.request.user, instance, self.request)
 
     def filtrar_archivado(self, qs):
         p = self.request.query_params

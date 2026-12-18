@@ -33,15 +33,15 @@ export default function Layout() {
               {online ? (enVivo ? 'En línea · en vivo' : 'En línea') : 'Sin conexión'}
             </span>
             <span className="usuario-nombre">{user.nombre}</span>
-            <span className={'pill ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
+            <span className={'pill perfil-usuario ' + (user.perfil === 'ADMIN' ? 'pill-amber' : 'pill-gray')}>
               {user.perfil_nombre || 'Sin perfil'}
             </span>
             <Campana />
             <Link to="/mi-clave" className="btn-salir" aria-label="Cambiar mi contraseña" title="Cambiar mi contraseña">
               <Icono n="llave" size={18} />
             </Link>
-            <button className="btn-salir" onClick={salir}>
-              <Icono n="salir" size={18} /> Salir
+            <button className="btn-salir" onClick={salir} aria-label="Salir">
+              <Icono n="salir" size={18} /> <span className="solo-escritorio">Salir</span>
             </button>
           </div>
         </div>

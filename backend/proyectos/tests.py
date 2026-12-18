@@ -7,6 +7,7 @@ from rest_framework.test import APIClient, APITestCase
 from auditoria.models import Registro
 from cuentas.permisos import ADMIN, ALMACEN, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
+from solicitudes.models import Solicitud
 
 from .models import Cliente, Proyecto
 from .pruebas import proyecto
@@ -85,8 +86,8 @@ class ProyectosTests(APITestCase):
     def test_archivar_en_vez_de_borrar(self):
         p = proyecto("Obra vieja", cliente="Cliente Uno")
         c = self.como(self.lider)
-        self.assertEqual(c.delete(f"/api/proyectos/{p.id}/").status_code, 405)
-        self.assertEqual(c.delete(f"/api/clientes/{self.cli.id}/").status_code, 405)
+        # Con historial no se elimina (18 dic: solo lo que nada usa); el cliente tiene un proyecto
+        self.assertEqual(c.delete(f"/api/clientes/{self.cli.id}/").json()["codigo"], "con_historial")
         r = c.patch(f"/api/proyectos/{p.id}/", {"archivado": True, "version": 1}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertNotIn(p.id, [x["id"] for x in c.get("/api/proyectos/").json()])
@@ -175,3 +176,23 @@ class ProyectosTests(APITestCase):
         )
         with self.assertRaises(ProtectedError):
             p.delete()
+
+    def test_eliminar_solo_lo_que_nada_usa(self):
+        """Ajustes 18 dic: un proyecto o cliente creado por error se elimina; uno usado se archiva."""
+        c = self.como(self.lider)
+        cli = Cliente.objects.create(nombre="Cliente por error")
+        nuevo = proyecto("Obra por error", cliente="Cliente por error")
+        self.assertEqual(self.como(self.op).delete(f"/api/proyectos/{nuevo.id}/").status_code, 403)
+        self.assertEqual(c.delete(f"/api/clientes/{cli.id}/").status_code, 409)  # tiene un proyecto
+        self.assertEqual(c.delete(f"/api/proyectos/{nuevo.id}/").status_code, 204)
+        self.assertEqual(c.delete(f"/api/clientes/{cli.id}/").status_code, 204)
+        self.assertFalse(Proyecto.objects.filter(pk=nuevo.pk).exists())
+        reg = Registro.objects.get(accion=Registro.Accion.ELIMINAR, objeto_id=str(nuevo.pk))
+        self.assertEqual(reg.cambios["nombre"], "Obra por error")
+        # Usado en una solicitud: no se elimina
+        usado = proyecto("Obra usada", cliente="Cliente Uno")
+        Solicitud.objects.create(proyecto=usado, solicitante=self.op)
+        r = c.delete(f"/api/proyectos/{usado.id}/")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "con_historial"))
+        self.assertIn("Archívalo", r.json()["detail"])
+        self.assertTrue(Proyecto.objects.filter(pk=usado.pk).exists())

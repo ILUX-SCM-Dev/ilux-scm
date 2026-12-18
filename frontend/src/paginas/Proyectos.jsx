@@ -106,6 +106,11 @@ export default function Proyectos() {
     if (await ejecutar(api.patch(`/${tipo}s/${id}/`, datos), 'Cambios guardados.')) setEditando(null)
   }
 
+  // Solo lo creado por error que nada usa (18 dic). Si ya se usó, el servidor responde y se sugiere archivar
+  const eliminar = (tipo, x) =>
+    window.confirm(`¿Eliminar «${x.nombre}»? Solo se puede si nunca se usó; si ya se usó, archívalo.`) &&
+    ejecutar(api.del(`/${tipo}s/${x.id}/`), 'Eliminado.')
+
   const archivar = (tipo, x) =>
     ejecutar(
       api.patch(`/${tipo}s/${x.id}/`, { archivado: !x.archivado, version: x.version }),
@@ -255,6 +260,9 @@ export default function Proyectos() {
                       <button type="button" className="btn btn-sec" onClick={() => archivar('proyecto', p)}>
                         {p.archivado ? 'Reactivar' : 'Archivar'}
                       </button>
+                      <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar('proyecto', p)}>
+                        Eliminar
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -332,6 +340,15 @@ export default function Proyectos() {
                         }
                       >
                         {c.archivado ? 'Reactivar' : 'Archivar'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sec txt-bad"
+                        onClick={() => eliminar('cliente', c)}
+                        disabled={c.proyectos_activos > 0}
+                        title={c.proyectos_activos > 0 ? 'Tiene proyectos: no se puede eliminar' : undefined}
+                      >
+                        Eliminar
                       </button>
                     </div>
                   </td>

@@ -2188,6 +2188,35 @@ fieldset.grupo-solicitud {
   border-radius: 0.5rem;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
+/* Cabecera en el celular (ajustes 18 dic): marca, perfil, campana, clave y Salir no cabían en 360 px y toda la página
+   quedaba más ancha que la pantalla (por eso la campana se veía corrida y cortada). En pantallas angostas el perfil se
+   oculta (se ve en Inicio) y Salir queda solo con su ícono */
+@media (max-width: 480px) {
+  .usuario {
+    gap: var(--s2);
+    min-width: 0;
+  }
+  .usuario .perfil-usuario {
+    display: none;
+  }
+}
+
+/* En el celular la campana no queda en el borde derecho: el panel, pegado a ella, se salía por la izquierda.
+   Se centra en la pantalla, debajo de la cabecera, con margen a los dos lados */
+@media (max-width: 640px) {
+  .campana-panel {
+    position: fixed;
+    left: 50%;
+    right: auto;
+    top: calc(3.75rem + env(safe-area-inset-top));
+    transform: translateX(-50%);
+    width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 9rem - env(safe-area-inset-bottom)); /* sin quedar debajo del menú inferior */
+  }
+  .campana-lista button {
+    overflow-wrap: anywhere;
+  }
+}
 .campana-lista {
   list-style: none;
   margin: 0;

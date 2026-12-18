@@ -3,7 +3,7 @@
 Una sección por módulo de D23. Los diagramas usan Mermaid (GitHub los dibuja). Convenciones para todas las tablas:
 
 - **Identificadores:** las tablas que se crean en el celular sin señal (solicitud, recepción, acciones de la cola) usan UUID generado en el cliente, para reenviar sin duplicar (D11). Las demás usan entero autoincremental.
-- **Nada se borra:** usuarios, elementos del catálogo, proyectos y clientes se desactivan o archivan (`activo`, `archivado`), porque los documentos viejos los referencian (D19, D21, D26). Las llaves foráneas a ellos son `PROTECT`.
+- **Nada con historial se borra:** usuarios, elementos del catálogo, proyectos y clientes se desactivan o archivan (`activo`, `archivado`), porque los documentos viejos los referencian (D19, D21, D26). Las llaves foráneas a ellos son `PROTECT`. Lo creado por error que nada referencia se puede eliminar (D30, `auditoria.servicios.tiene_historial`).
 - **Fechas** en UTC con zona; la pantalla las muestra en hora de Colombia.
 - **Concurrencia:** las tablas que dos personas pueden editar a la vez (solicitud, remisión, configuración) llevan `version` (entero) para detectar choques (ver [04](04-api-y-eventos.md)).
 - **Nada propio de ILUX** en el código: unidades, prefijos, formato y logo salen de `configuracion` (D20).
@@ -40,7 +40,7 @@ erDiagram
 
 - Se mantiene el `User` de Django (cambiar `AUTH_USER_MODEL` a mitad de proyecto es riesgoso). Cada usuario tiene **un** perfil, que es un grupo de Django (#19). El perfil Conductor no existe (D15).
 - `Firma` es una tabla aparte (D25) y nunca se modifica. La usan la autorización de la solicitud y la recepción.
-- Sin cédula ni teléfono en V1 (Q7, Ley 1581). `Empleado` y `Remision.recibida_por` del prototipo desaparecen con #20 y #46.
+- Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. `Empleado` y `Remision.recibida_por` del prototipo desaparecen con #46; hasta entonces, un usuario con cédula queda como `Empleado` (receptor) activo mientras el usuario esté activo.
 
 ## Configuración (`configuracion`)
 

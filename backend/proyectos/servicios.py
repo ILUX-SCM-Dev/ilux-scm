@@ -4,7 +4,7 @@ from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from auditoria.models import Registro
-from auditoria.servicios import diferencias, instantanea, registrar
+from auditoria.servicios import diferencias, instantanea, registrar, tiene_historial
 from configuracion.servicios import Conflicto
 from cuentas.permisos import exigir
 from notificaciones.eventos import publicar
@@ -66,3 +66,24 @@ def guardar(usuario, serializer, request=None, version=None):
         registrar(Registro.Accion.MODIFICAR, usuario=usuario, objeto=obj, cambios=cambios, request=request)
     publicar("proyectos.cambio", "*", todos=True)  # los celulares refrescan su copia (D22)
     return obj
+
+
+@transaction.atomic
+def eliminar(usuario, obj, request=None):
+    """Ajustes 18 dic: borra un proyecto o cliente creado por error que nada usa. Con historial (solicitudes,
+    remisiones, proyectos de un cliente) no se borra: 409 y se ofrece archivarlo (D21)."""
+    exigir(usuario, "proyectos.gestionar")
+    modelo = type(obj)
+    obj = modelo.objects.select_for_update().get(pk=obj.pk)
+    if tiene_historial(obj):
+        que = "proyecto" if modelo is Proyecto else "cliente"
+        raise Conflicto(
+            f"Este {que} ya se usó (tiene solicitudes, remisiones o proyectos). "
+            "Archívalo: así se conserva su historial.",
+            code="con_historial",
+        )
+    registrar(
+        Registro.Accion.ELIMINAR, usuario=usuario, objeto=obj, cambios=instantanea(obj, CAMPOS[modelo]), request=request
+    )
+    obj.delete()
+    publicar("proyectos.cambio", "*", todos=True)

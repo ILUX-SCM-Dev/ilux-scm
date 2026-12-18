@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import gestion
+from .models import ficha_de
 from .permisos import PERFILES, Puede, perfil_de
 
 User = get_user_model()
@@ -23,7 +24,17 @@ def datos(u):
         "perfil_nombre": PERFILES.get(perfil, "Sin perfil"),
         "activo": u.is_active,
         "ultimo_ingreso": u.last_login,
+        # Solo para quienes gestionan usuarios (esta API exige usuarios.gestionar)
+        "cedula": _cedula(u),
+        "eliminable": gestion.eliminable(u),
     }
+
+
+def _cedula(u):
+    try:
+        return u.ficha.cedula
+    except Exception:  # sin ficha todavía
+        return ficha_de(u).cedula
 
 
 def _perfil_aunque_inactivo(u):
@@ -35,7 +46,12 @@ class UsuariosView(APIView):
     permission_classes = [Puede("usuarios.gestionar")]
 
     def get(self, request):
-        qs = User.objects.filter(is_superuser=False).prefetch_related("groups").order_by("-is_active", "first_name")
+        qs = (
+            User.objects.filter(is_superuser=False)
+            .select_related("ficha")
+            .prefetch_related("groups")
+            .order_by("-is_active", "first_name")
+        )
         return Response([datos(u) for u in qs])
 
     def post(self, request):
@@ -46,6 +62,7 @@ class UsuariosView(APIView):
             first_name=d.get("first_name"),
             last_name=d.get("last_name", ""),
             perfil=d.get("perfil"),
+            cedula=d.get("cedula", ""),
             request=request,
         )
         return Response({**datos(u), "clave_temporal": clave}, status=status.HTTP_201_CREATED)
@@ -63,9 +80,15 @@ class UsuarioView(APIView):
             first_name=d.get("first_name"),
             last_name=d.get("last_name"),
             perfil=d.get("perfil"),
+            cedula=d.get("cedula"),
             request=request,
         )
         return Response(datos(u))
+
+    def delete(self, request, pk):
+        u = get_object_or_404(User, pk=pk, is_superuser=False)
+        gestion.eliminar(request.user, u, request)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class EstadoView(APIView):
