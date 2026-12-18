@@ -153,18 +153,6 @@ class ProyectosTests(APITestCase):
         )
         self.assertEqual(d["clientes"], [{"id": self.cli.id, "nombre": "Cliente Uno"}])
 
-    def test_una_remision_no_acepta_un_proyecto_archivado(self):
-        from rest_framework.exceptions import ValidationError
-
-        from remisiones.serializers import GuardarRemisionSerializer
-
-        campo = GuardarRemisionSerializer().fields["proyecto"]
-        activo = proyecto("Activo", cliente="Cliente Uno")
-        viejo = proyecto("Viejo", cliente="Cliente Uno", archivado=True)
-        self.assertEqual(campo.to_internal_value(activo.id), activo)
-        with self.assertRaises(ValidationError):
-            campo.to_internal_value(viejo.id)
-
     def test_proyecto_con_historial_no_se_puede_borrar_en_la_base(self):
         from django.db.models import ProtectedError
 

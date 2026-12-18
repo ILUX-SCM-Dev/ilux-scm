@@ -7,7 +7,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 - Base `/api/`, JSON, sesión con cookie y CSRF en todo lo que no sea `GET` (#62). Sin versión en la URL mientras haya un solo cliente (la PWA se publica junto con el servidor).
 - Nombres en español y en plural: `/api/solicitudes/`, `/api/remisiones/`.
 - Las transiciones de estado son acciones `POST` aparte, nunca un `PATCH` al campo `estado`: `POST /api/solicitudes/{id}/enviar/`.
-- Las remisiones nuevas viven en `/api/despachos/` mientras `/api/remisiones/` sea del prototipo (y de la cola de los celulares); se unifican en #46.
+- Las remisiones viven en `/api/despachos/`. Al retirar el prototipo (#46) se dejó ese nombre: `/api/remisiones/` queda libre y no se reutiliza, para que una acción vieja de la cola de un celular no caiga en otra ruta.
 - Listas paginadas de 50 (ya configurado) con `?page=`; filtros por parámetros (`?estado=`, `?numero=`, `?proyecto=`, `?q=`).
 - **Errores** (formato que ya usa el prototipo):
   ```json
@@ -40,10 +40,6 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/despachos/{id}/despachar/` · `/api/despachos/conductores/?q=` | POST · GET | Despachar una remisión generada (`version` + `conductor`, texto libre). Nombres de conductores ya usados, sin repetir, para sugerir (solo almacén) | #43 |
 | `/api/despachos/{id}/modificar/` · `anular/` · `no-entregada/` | POST | Modificar con versión nueva (`version`, `motivo`, `elementos`); anular (`version`, `motivo`); Despachada → Pendiente de entrega (`version`, `motivo`). El detalle trae `versiones` (cada una con motivo, autor, fecha y sus elementos de la foto), `version_vigente`, y los datos de anulación y de no entrega | #44 |
 | `/api/despachos/{id}/pdf/` · `pdf/?version=N` · `excel/` · `/api/despachos/qr/{token}/` | GET | PDF de consulta de la vigente (con conductor, no entrega y anulación) · PDF oficial de la versión N, guardado al emitirla y nunca sobrescrito (D25) · Excel individual · el QR del PDF: identificador firmado que solo responde con sesión (abre `/r/{token}` en la app) | #45 |
-| `/api/remisiones/{id}/generar/` · `despachar/` · `pendiente-entrega/` · `anular/` · `versiones/` | POST | Transiciones y versión nueva (D7) | #41 #43 #44 |
-| `/api/remisiones/{id}/pdf/?version=` | GET | PDF oficial guardado | #45 |
-| `/api/remisiones/qr/{token}/` | GET | Resuelve el QR firmado a la remisión (exige sesión) | #48 |
-| `/api/conductores/sugerencias/?q=` | GET | Nombres ya usados (D15) | #43 |
 | `/api/recepciones/` | POST | Recibir y firmar (también desde la cola, con Idempotency-Key): `id` (UUID del celular), `remision`, `version` escaneada, `firmada_en`, `elementos` (`RECIBIDO` o `NOVEDAD` con `recibido` y `novedad`), `firma` (PNG). Solo Operativo/Ingeniería (D16, Q5). La primera firma gana (409 `ya_recibida`); anulada → 409 `anulada`; firmada sobre una versión vieja: se acepta y queda marcada | #48 #49 #50 |
 | `/api/recepciones/remision/{token}/` | GET | La remisión del QR para recibirla (versión vigente, nombres de su foto, conductor y la recepción si ya la hay). Sin sesión: 401 | #48 |
 | `/api/recepciones/{id}/pdf/` | GET | Soporte de recepción | #51 |
@@ -53,7 +49,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/reportes/consolidado/` | GET | Excel consolidado con filtros | #53 |
 | `/api/exportar/` | GET | Exportación completa (administrador) | #67 |
 
-Las rutas del prototipo (`/api/empleados/`, `/api/verificar/`, `/api/herramientas/…`, `/api/items/…/devolver/`, `/api/resumen/`) se retiran en #46.
+Retiradas en #46: la remisión del prototipo (`/api/remisiones/…`), sus receptores (`/api/empleados/`) y la verificación pública del QR (`/api/verificar/`, §14: el QR no da acceso libre). `/api/herramientas/…`, `/api/items/…/devolver/` y `/api/resumen/` siguen en el código para la fase 2, pero la app no los muestra. El listado `/api/despachos/` acepta `generadas=1`, `q` (número, solicitud, proyecto o conductor), `proyecto`, `desde` y `hasta` para el historial.
 
 Ejemplo, recibir una remisión:
 

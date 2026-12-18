@@ -75,30 +75,10 @@ export default function Layout() {
                 <span>Bandeja</span>
               </NavLink>
             )}
-            {puede('remision.preparar') && (
-              <NavLink to="/" end>
-                <Icono n="scan" />
-                <span>
-                  Nueva<span className="solo-escritorio"> remisión</span>
-                </span>
-              </NavLink>
-            )}
             {puede('remision.ver_todas') && (
-              <>
-                <NavLink to="/remisiones">
-                  <Icono n="lista" />
-                  <span>Historial</span>
-                </NavLink>
-                <NavLink to="/herramientas">
-                  <Icono n="llave" />
-                  <span>Herramientas</span>
-                </NavLink>
-              </>
-            )}
-            {puede('reportes.ver') && (
-              <NavLink to="/panel">
-                <Icono n="grafica" />
-                <span>Panel</span>
+              <NavLink to="/remisiones">
+                <Icono n="lista" />
+                <span>Historial</span>
               </NavLink>
             )}
             {gestiona && (

@@ -120,3 +120,27 @@ class DocumentosTests(Ayudas, APITestCase):
         r = self.como(self.alm).get(f"/api/despachos/qr/{t}/")
         self.assertEqual(r.json()["numero_texto"], g["numero_texto"])
         self.assertEqual(self.como(self.alm).get("/api/despachos/qr/inventado/").status_code, 404)
+
+
+class HistorialTests(Ayudas, APITestCase):
+    """#46: el historial de remisiones es el de las nuevas, con búsqueda y filtros."""
+
+    def test_busca_por_numero_solicitud_o_proyecto_y_excluye_preparaciones(self):
+        s = self.autorizada()
+        g = self.remision(s, [{"material": self.cable.id, "cantidad": "1"}])
+        self.abrir(s)  # una preparación abierta
+        c = self.como(self.alm)
+
+        def lista(q):
+            r = c.get("/api/despachos/?generadas=1" + q).json()
+            return [x["id"] for x in r.get("results", r)]
+
+        self.assertEqual(lista(""), [g["id"]])
+        self.assertEqual(lista(f"&q={g['numero']}"), [g["id"]])
+        self.assertEqual(lista(f"&q={s['numero'][-4:]}"), [g["id"]])
+        self.assertEqual(lista("&q=Obra"), [g["id"]])
+        self.assertEqual(lista("&q=nada"), [])
+        self.assertEqual(lista(f"&proyecto={self.p.id}"), [g["id"]])
+        self.assertEqual(lista("&desde=2099-01-01"), [])
+        fila = (lambda x: x.get("results", x))(c.get("/api/despachos/?generadas=1").json())[0]
+        self.assertEqual(fila["proyecto_nombre"], "Obra")

@@ -31,20 +31,21 @@ function menu(lista) {
 }
 
 describe('menú por perfil', () => {
-  it('almacén: remisiones, historial, herramientas y panel', () => {
-    expect(menu(['remision.preparar', 'remision.ver_todas', 'reportes.ver', 'herramientas.devolver'])).toEqual([
-      'Nueva remisión',
-      'Historial',
-      'Herramientas',
-      'Panel',
-    ])
+  it('almacén: bandeja e historial; sin la remisión vieja, herramientas ni panel (#46, fase 2)', () => {
+    expect(
+      menu([
+        'solicitud.ver_autorizadas',
+        'remision.preparar',
+        'remision.ver_todas',
+        'reportes.ver',
+        'herramientas.devolver',
+      ]),
+    ).toEqual(['Bandeja', 'Historial'])
   })
 
-  it('líder: además, gestión; sin nueva remisión', () => {
+  it('líder: además, gestión', () => {
     expect(menu(['remision.ver_todas', 'reportes.ver', 'catalogo.gestionar', 'proyectos.gestionar'])).toEqual([
       'Historial',
-      'Herramientas',
-      'Panel',
       'Gestión',
     ])
   })

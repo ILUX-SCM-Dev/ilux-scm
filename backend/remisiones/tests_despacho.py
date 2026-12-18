@@ -212,12 +212,6 @@ class PrepararTests(Base, APITestCase):
         lista = self.como(self.alm).get(f"/api/despachos/?solicitud={s['id']}").json()["results"]
         self.assertEqual([(x["id"], x["total_elementos"]) for x in lista], [(d["id"], 2)])
 
-    def test_el_prototipo_sigue_funcionando(self):
-        from remisiones.models import RemisionPrototipo
-
-        self.assertEqual(RemisionPrototipo._meta.db_table, "remisiones_remisionprototipo")
-        self.assertEqual(self.como(self.alm).get("/api/remisiones/").status_code, 200)
-
 
 class PrepararALaVezTests(Base, TransactionTestCase):
     def setUp(self):

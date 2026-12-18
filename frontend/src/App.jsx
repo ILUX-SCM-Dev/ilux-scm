@@ -1,16 +1,11 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './componentes/Layout.jsx'
 import Login from './paginas/Login.jsx'
-import NuevaRemision from './paginas/NuevaRemision.jsx'
 import Historial from './paginas/Historial.jsx'
-import Detalle from './paginas/Detalle.jsx'
-import Herramientas from './paginas/Herramientas.jsx'
-import Panel from './paginas/Panel.jsx'
 import Gestion from './paginas/Gestion.jsx'
 import AbrirQr from './paginas/AbrirQr.jsx'
 import Recibir from './paginas/Recibir.jsx'
 import Pendientes from './paginas/Pendientes.jsx'
-import Verificar from './paginas/Verificar.jsx'
 import Componentes from './paginas/Componentes.jsx'
 import Inicio from './paginas/Inicio.jsx'
 import NuevaSolicitud from './paginas/NuevaSolicitud.jsx'
@@ -31,7 +26,6 @@ export default function App() {
   )
   return (
     <Routes>
-      <Route path="/verificar/:id" element={<Verificar />} />
       {!user ? (
         <Route path="*" element={<Login />} />
       ) : sesionVencidaSinSenal ? (
@@ -43,7 +37,8 @@ export default function App() {
       ) : (
         <Route element={<Layout />}>
           {/* Cada perfil solo tiene las rutas que puede usar (#19); el resto lleva a su inicio */}
-          <Route path="/" element={puede('remision.preparar') ? <NuevaRemision /> : <Inicio />} />
+          {/* #46: la remisión vieja se retiró; almacén empieza en su bandeja */}
+          <Route path="/" element={puede('remision.preparar') ? <Navigate to="/bandeja" replace /> : <Inicio />} />
           {/* Sin RequiereConexion: se llena sin señal con la copia local (D11) */}
           {puede('solicitud.crear') && (
             <>
@@ -85,23 +80,9 @@ export default function App() {
           {['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede) && (
             <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
           )}
-          {puede('remision.ver_todas') && (
-            <>
-              <Route path="/remisiones" element={<Historial />} />
-              <Route path="/remisiones/:id" element={<Detalle />} />
-              <Route path="/herramientas" element={<Herramientas />} />
-            </>
-          )}
-          {puede('reportes.ver') && (
-            <Route
-              path="/panel"
-              element={
-                <RequiereConexion>
-                  <Panel />
-                </RequiereConexion>
-              }
-            />
-          )}
+          {puede('remision.ver_todas') && <Route path="/remisiones" element={<Historial />} />}
+          {/* #46: Herramientas, devoluciones y el panel de indicadores son de la fase 2: su código se conserva
+              (paginas/Herramientas.jsx y paginas/Panel.jsx) pero la app no los muestra */}
           {gestiona && (
             <Route
               path="/gestion"

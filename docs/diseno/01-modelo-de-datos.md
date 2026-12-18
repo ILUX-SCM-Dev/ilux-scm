@@ -40,7 +40,7 @@ erDiagram
 
 - Se mantiene el `User` de Django (cambiar `AUTH_USER_MODEL` a mitad de proyecto es riesgoso). Cada usuario tiene **un** perfil, que es un grupo de Django (#19). El perfil Conductor no existe (D15).
 - `Firma` es una tabla aparte (D25) y nunca se modifica. La usan la autorización de la solicitud y la recepción.
-- Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. `Empleado` y `Remision.recibida_por` del prototipo desaparecen con #46; hasta entonces, un usuario con cédula queda como `Empleado` (receptor) activo mientras el usuario esté activo.
+- Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. Desde el #46 recibe el usuario con sesión (`Recepcion.receptor`, D16). `Empleado` y las tablas del prototipo (`RemisionPrototipo`, `ItemRemisionPrototipo`, su `Firma` y `Devolucion`) ya no se usan ni se llenan; se conservan solo porque el código de Herramientas (fase 2) las lee. Se borran cuando la fase 2 se rehaga sobre la remisión nueva.
 
 ## Configuración (`configuracion`)
 
@@ -283,7 +283,7 @@ erDiagram
 - **PDF oficial (#45, D25):** al generar o modificar se arma el PDF de esa versión desde su foto y se guarda en `pdf_oficial` con su huella; nunca se sobrescribe. El PDF de consulta (con lo que pasó después) se arma cuando se pide y no se guarda. Tabla del formato OP-I-F-01: Cant (lo pedido) · Und · Material · E · R · P · D, sin valores.
 - La columna D (devolución) queda vacía en V1 (D10).
 - Sugerencias de conductor: `DISTINCT conductor` de remisiones recientes, sin tabla aparte (D15).
-- `Devolucion` e `ItemRemision.devolver_antes_de` del prototipo salen con #46 (devoluciones fuera de V1).
+- `Devolucion` e `ItemRemision.devolver_antes_de` del prototipo quedan sin uso desde el #46 (devoluciones fuera de V1, fase 2).
 
 ## Recepción (`recepcion`)
 

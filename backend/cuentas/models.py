@@ -12,8 +12,7 @@ class Ficha(models.Model):
     # entrar: hasta hacerlo, la API solo le deja usar /api/auth/. Así la clave temporal nadie la sigue conociendo.
     debe_cambiar_clave = models.BooleanField(default=False)
     clave_cambiada_en = models.DateTimeField(null=True, blank=True)
-    # Cédula (decisión del 18 dic, reemplaza Q7): opcional, la escribe quien gestiona usuarios y solo ellos la ven.
-    # Con ella la persona queda como receptor disponible en la remisión del prototipo (Empleado) hasta el #46
+    # Cédula (D31, reemplaza Q7): opcional, la escribe quien gestiona usuarios y solo ellos la ven
     cedula = models.CharField(max_length=15, blank=True)
 
     class Meta:

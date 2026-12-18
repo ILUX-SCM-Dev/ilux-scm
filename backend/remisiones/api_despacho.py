@@ -73,6 +73,7 @@ class GenerarEntrada(VersionEntrada):
 class RemisionLista(serializers.ModelSerializer):
     estado_nombre = serializers.CharField(source="get_estado_display", read_only=True)
     solicitud_numero = serializers.CharField(source="solicitud.numero", read_only=True)
+    proyecto_nombre = serializers.SerializerMethodField()
     creada_por_nombre = serializers.SerializerMethodField()
     generada_por_nombre = serializers.SerializerMethodField()
     despachada_por_nombre = serializers.SerializerMethodField()
@@ -89,6 +90,7 @@ class RemisionLista(serializers.ModelSerializer):
             "estado_nombre",
             "solicitud",
             "solicitud_numero",
+            "proyecto_nombre",
             "creada_por_nombre",
             "creada_en",
             "actualizada_en",
@@ -104,6 +106,10 @@ class RemisionLista(serializers.ModelSerializer):
 
     def get_creada_por_nombre(self, o):
         return _nombre(o.creada_por)
+
+    def get_proyecto_nombre(self, o):
+        p = o.proyecto if o.proyecto_id else o.solicitud.proyecto
+        return p.nombre if p else ""
 
     def get_generada_por_nombre(self, o):
         return _nombre(o.generada_por)
@@ -278,6 +284,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         qs = Remision.objects.select_related(
             "solicitud__proyecto",
             "solicitud__cliente",
+            "proyecto",
             "solicitud__solicitante",
             "creada_por",
             "generada_por",
@@ -290,6 +297,21 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             qs = qs.filter(solicitud_id=p["solicitud"])
         if p.get("estado"):
             qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
+        # Historial de remisiones (#46): solo las generadas, con búsqueda, proyecto y fechas de generación
+        if p.get("generadas") == "1":
+            qs = qs.exclude(estado=Remision.Estado.EN_PREPARACION)
+        q = (p.get("q") or "").strip()
+        if q:
+            filtro = Q(solicitud__numero__icontains=q) | Q(proyecto__nombre__icontains=q) | Q(conductor__icontains=q)
+            if q.isdigit():
+                filtro |= Q(numero=int(q))
+            qs = qs.filter(filtro)
+        if p.get("proyecto", "").isdigit():
+            qs = qs.filter(proyecto_id=p["proyecto"])
+        if p.get("desde"):
+            qs = qs.filter(generada_en__date__gte=p["desde"])
+        if p.get("hasta"):
+            qs = qs.filter(generada_en__date__lte=p["hasta"])
         if self.action == "list":
             # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
             qs = qs.annotate(
@@ -309,6 +331,8 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
     @transaction.atomic
     def create(self, request):
         """Preparar el despacho de una solicitud (o seguir con la preparación que ya estaba abierta)."""
+        if not puede(request.user, "remision.preparar"):  # el permiso antes que los datos (403, no 400)
+            raise PermissionDenied("Solo almacén prepara despachos.")
         e = PrepararEntrada(data=request.data)
         e.is_valid(raise_exception=True)
         sol = visibles(request.user).filter(pk=e.validated_data["solicitud"]).first()

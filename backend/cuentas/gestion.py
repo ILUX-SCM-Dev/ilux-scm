@@ -5,8 +5,8 @@ Reglas además de la matriz de permisos:
 - Nadie se desactiva ni se cambia el perfil a sí mismo, y no se puede quedar la empresa sin administrador activo.
 - Un usuario con historial (entró, hizo, firmó o recibió algo) no se borra (D26): se desactiva. Al desactivar se
   cierran su sesión y sus conexiones en vivo. Uno creado por error y nunca usado sí se puede eliminar (18 dic).
-- La cédula es opcional (18 dic, reemplaza Q7): solo la ven quienes gestionan usuarios y en la bitácora va
-  enmascarada. Mientras exista el prototipo, deja a la persona como receptor (Empleado) con esa cédula.
+- La cédula es opcional (D31, reemplaza Q7): solo la ven quienes gestionan usuarios y en la bitácora va
+  enmascarada. Desde el #46 recibe el usuario con sesión (D16): la cédula es un dato más de la persona.
 - La V1 no envía correos: la clave temporal se muestra una vez a quien la creó y la persona la cambia al entrar.
 """
 
@@ -66,20 +66,6 @@ def _limpiar_cedula(cedula, u=None):
     return cedula
 
 
-def _sincronizar_receptor(u, cedula_antes=""):
-    """Remisión del prototipo (hasta el #46): el usuario con cédula es un receptor disponible (Empleado). Si la cédula
-    ya estaba como receptor, se reutiliza (no se duplica); si cambió, la anterior deja de ofrecerse."""
-    from remisiones.models import Empleado
-
-    cedula = ficha_de(u).cedula
-    if cedula_antes and cedula_antes != cedula:
-        Empleado.objects.filter(cedula=cedula_antes).update(activo=False)
-    if cedula:
-        Empleado.objects.update_or_create(
-            cedula=cedula, defaults={"nombre": (u.get_full_name() or u.username)[:150], "activo": u.is_active}
-        )
-
-
 def _puede_gestionar(actor, objetivo=None, perfil_nuevo=None):
     exigir(actor, "usuarios.gestionar")
     if perfil_de(actor) == ADMIN:
@@ -136,7 +122,6 @@ def crear(actor, *, username, first_name, last_name="", perfil, cedula="", reque
     f.debe_cambiar_clave = True
     f.cedula = cedula
     f.save()
-    _sincronizar_receptor(u)
     registrar(Registro.Accion.CREAR, usuario=actor, objeto=u, cambios=_foto(u), request=request)
     return u, clave
 
@@ -146,7 +131,6 @@ def editar(actor, u, *, first_name=None, last_name=None, perfil=None, cedula=Non
     _puede_gestionar(actor, objetivo=u, perfil_nuevo=perfil)
     antes = _foto(u)
     f = ficha_de(u)
-    cedula_antes = f.cedula
     if cedula is not None:
         f.cedula = _limpiar_cedula(cedula, u)
         f.save(update_fields=["cedula"])
@@ -163,7 +147,6 @@ def editar(actor, u, *, first_name=None, last_name=None, perfil=None, cedula=Non
             raise ValidationError({"perfil": "Es el único administrador activo: crea otro antes."})
         _poner_perfil(u, perfil)
     u.save()
-    _sincronizar_receptor(u, cedula_antes)
     cambios = diferencias(antes, _foto(u))
     if cambios:
         registrar(Registro.Accion.MODIFICAR, usuario=actor, objeto=u, cambios=cambios, request=request)
@@ -184,7 +167,6 @@ def cambiar_estado(actor, u, activo, request=None):
             raise ValidationError({"is_active": "Es el único administrador activo: crea otro antes."})
     u.is_active = activo
     u.save(update_fields=["is_active"])
-    _sincronizar_receptor(u)  # desactivado deja de ofrecerse como receptor
     registrar(
         Registro.Accion.MODIFICAR, usuario=actor, objeto=u, cambios={"is_active": [not activo, activo]}, request=request
     )
@@ -201,7 +183,6 @@ def eliminable(u):
 def eliminar(actor, u, request=None):
     """Borra un usuario creado por error que nunca se usó. Con historial: 409 y se ofrece desactivarlo."""
     from configuracion.servicios import Conflicto
-    from remisiones.models import Empleado
 
     _puede_gestionar(actor, objetivo=u)
     if u.pk == actor.pk:
@@ -215,11 +196,7 @@ def eliminar(actor, u, request=None):
             "hizo.",
             code="con_historial",
         )
-    foto = _foto(u)
-    cedula = ficha_de(u).cedula
-    registrar(Registro.Accion.ELIMINAR, usuario=actor, objeto=u, cambios=foto, request=request)
-    if cedula:
-        Empleado.objects.filter(cedula=cedula).update(activo=False)
+    registrar(Registro.Accion.ELIMINAR, usuario=actor, objeto=u, cambios=_foto(u), request=request)
     cerrar_sesiones(u)
     u.delete()
 
