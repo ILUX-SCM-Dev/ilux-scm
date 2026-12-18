@@ -296,7 +296,7 @@ class GenerarTests(Base, APITestCase):
         g = r.json()
         self.assertEqual((g["estado"], g["numero"]), ("GENERADA", esperado))
         self.assertEqual(len(g["numero_texto"]), 4)  # D9: cuatro dígitos por defecto
-        self.assertEqual(g["acciones"], ["despachar"])  # #43: lo siguiente es despacharla
+        self.assertEqual(g["acciones"], ["despachar", "modificar", "anular"])  # #43 y #44
         self.assertIsNotNone(g["generada_en"])
         rem = Remision.objects.get(pk=d["id"])
         sol = Solicitud.objects.get(pk=s["id"])
@@ -496,14 +496,14 @@ class DespacharTests(Base, APITestCase):
 
     def test_despachar_con_el_nombre_limpio_y_queda_en_la_bitacora(self):
         s, d = self.generada()
-        self.assertEqual(d["acciones"], ["despachar"])
+        self.assertEqual(d["acciones"], ["despachar", "modificar", "anular"])  # #44
         r = self.despachar(d, "  Juan   Pérez  ")
         self.assertEqual(r.status_code, 200, r.content)
         g = r.json()
         self.assertEqual(
             (g["estado"], g["conductor"], g["despachada_por_nombre"]), ("DESPACHADA", "Juan Pérez", "Andrés")
         )
-        self.assertEqual(g["acciones"], [])
+        self.assertEqual(g["acciones"], ["modificar", "no_entregada", "anular"])  # #44
         reg = Registro.objects.get(modelo="remisiones.Remision", accion="DESPACHAR")
         self.assertEqual(reg.cambios["conductor"], [None, "Juan Pérez"])
         self.assertEqual(Solicitud.objects.get(pk=s["id"]).estado, E.EN_PROCESO_DESPACHO)  # la solicitud no cambia

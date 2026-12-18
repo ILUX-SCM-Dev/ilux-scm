@@ -333,4 +333,141 @@ describe('Preparar el despacho (#40)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     expect(api.patch.mock.calls[1][1]).toEqual({ version: 3, elementos: [] }) // sobre lo recién guardado
   })
+
+  describe('#44: modificar, anular y no llegó', () => {
+    const generada = (extra = {}) =>
+      prep({
+        estado: 'DESPACHADA',
+        estado_nombre: 'Despachada',
+        numero: 5121,
+        numero_texto: '5121',
+        version: 6,
+        version_vigente: 1,
+        conductor: 'Ana',
+        acciones: ['modificar', 'no_entregada', 'anular'],
+        versiones: [
+          { numero: 1, vigente: true, motivo: '', creada_por_nombre: 'Andrés', creada_en: '2030-01-03T10:00:00Z' },
+        ],
+        ...extra,
+      })
+
+    it('modificar: versión nueva con motivo obligatorio y la versión que se vio', async () => {
+      api.get.mockResolvedValue(generada())
+      api.post.mockResolvedValue(generada({ version: 7, version_vigente: 2, acciones: [] }))
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Modificar (versión nueva)' }))
+      const editor = screen.getByRole('region', { name: /Modificar la remisión 5121/ })
+      expect(within(editor).getByRole('button', { name: 'Guardar versión nueva' })).toBeDisabled() // sin cambios
+      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar 200' }))
+      await userEvent.click(within(editor).getByRole('button', { name: 'Guardar versión nueva' }))
+      expect(await within(editor).findByText(/Escribe el motivo/)).toBeInTheDocument()
+      expect(api.post).not.toHaveBeenCalled()
+      await userEvent.type(within(editor).getByLabelText(/Motivo/), 'El tubo no salió')
+      await userEvent.click(within(editor).getByRole('button', { name: 'Guardar versión nueva' }))
+      expect(api.post).toHaveBeenCalledWith('/despachos/r1/modificar/', {
+        version: 6,
+        motivo: 'El tubo no salió',
+        elementos: [{ material: 1, cantidad: '12.5', observacion: '' }],
+      })
+    })
+
+    it('anular avisa si es la última de una solicitud cerrada y pide motivo', async () => {
+      api.get.mockResolvedValue(
+        generada({ es_ultima: true, solicitud_datos: { ...prep().solicitud_datos, estado: 'REMISIONADA' } }),
+      )
+      api.post.mockResolvedValue(
+        generada({
+          estado: 'ANULADA',
+          estado_nombre: 'Anulada',
+          acciones: [],
+          motivo_anulacion: 'Error',
+          anulada_por_nombre: 'Andrés',
+          anulada_en: '2030-01-05T10:00:00Z',
+        }),
+      )
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Anular' }))
+      const dialogo = screen.getByRole('dialog')
+      expect(within(dialogo).getByText(/la solicitud sigue «Remisionada»/)).toBeInTheDocument()
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Anular' }))
+      expect(api.post).not.toHaveBeenCalled()
+      await userEvent.type(within(dialogo).getByLabelText(/Motivo/), 'Error')
+      await userEvent.click(within(dialogo).getByRole('button', { name: 'Anular' }))
+      expect(api.post).toHaveBeenCalledWith('/despachos/r1/anular/', { version: 6, motivo: 'Error' })
+      expect(await screen.findByText(/Anulada por Andrés/)).toBeInTheDocument()
+    })
+
+    it('no llegó: si la remisión cambia con el diálogo abierto, no deja confirmar', async () => {
+      api.get.mockResolvedValue(generada())
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'No llegó a la obra' }))
+      api.get.mockResolvedValue(generada({ version: 7 }))
+      window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id: 'r1' } }))
+      const dialogo = screen.getByRole('dialog')
+      expect(
+        await within(dialogo).findByText(/cambió mientras tenías esto abierto \(versión 6 → 7\)/),
+      ).toBeInTheDocument()
+      expect(within(dialogo).getByRole('button', { name: 'Marcar como pendiente de entrega' })).toBeDisabled()
+    })
+
+    it('muestra las versiones anteriores con su motivo', async () => {
+      api.get.mockResolvedValue(
+        generada({
+          version_vigente: 2,
+          versiones: [
+            {
+              numero: 2,
+              vigente: true,
+              motivo: 'Faltó cable',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-04T10:00:00Z',
+            },
+            {
+              numero: 1,
+              vigente: false,
+              motivo: '',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-03T10:00:00Z',
+              elementos: [{ material: 1, codigo: '100', nombre: 'Cable', unidad: 'MT', cantidad: '20.00' }],
+            },
+          ],
+        }),
+      )
+      montar()
+      expect(await screen.findByText(/Vigente: versión 2 · motivo: Faltó cable/)).toBeInTheDocument()
+      expect(screen.getByText(/Versión 1 · original/)).toBeInTheDocument()
+    })
+
+    it('después de modificar, despachar parte de la versión nueva (no la ve como cambio ajeno)', async () => {
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'GENERADA',
+          estado_nombre: 'Generada',
+          conductor: '',
+          acciones: ['despachar', 'modificar', 'anular'],
+        }),
+      )
+      api.post.mockResolvedValueOnce(
+        generada({
+          estado: 'GENERADA',
+          estado_nombre: 'Generada',
+          conductor: '',
+          version: 7,
+          version_vigente: 2,
+          acciones: ['despachar', 'modificar', 'anular'],
+        }),
+      )
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Modificar (versión nueva)' }))
+      const editor = screen.getByRole('region', { name: /Modificar la remisión 5121/ })
+      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar 200' }))
+      await userEvent.type(within(editor).getByLabelText(/Motivo/), 'x')
+      await userEvent.click(within(editor).getByRole('button', { name: 'Guardar versión nueva' }))
+      await userEvent.type(await screen.findByLabelText(/Conductor/), 'Ana')
+      expect(screen.queryByText(/La remisión cambió mientras la tenías abierta/)).toBeNull()
+      api.post.mockResolvedValueOnce(generada({ version: 8, acciones: [] }))
+      await userEvent.click(screen.getByRole('button', { name: 'Despachar' }))
+      expect(api.post).toHaveBeenLastCalledWith('/despachos/r1/despachar/', { version: 7, conductor: 'Ana' })
+    })
+  })
 })

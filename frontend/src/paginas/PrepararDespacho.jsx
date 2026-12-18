@@ -11,23 +11,8 @@ import Elementos from '../solicitudes/Elementos.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
-
-// De la API a las filas del componente Elementos (cantidades como número)
-const aFilas = (elementos) =>
-  elementos.map((e) => ({
-    material: e.material,
-    codigo: e.codigo,
-    nombre: e.nombre,
-    unidad: e.unidad,
-    admite_decimales: e.admite_decimales,
-    cantidad: Number(e.cantidad),
-    observacion: e.observacion || '',
-  }))
-
-const aEnvio = (filas) =>
-  filas.map((e) => ({ material: e.material, cantidad: String(e.cantidad), observacion: e.observacion || '' }))
-
-const iguales = (a, b) => JSON.stringify(aEnvio(a)) === JSON.stringify(aEnvio(b))
+import { aEnvio, aFilas, iguales } from '../despacho/filas.js'
+import AccionesRemision from '../despacho/AccionesRemision.jsx'
 
 // Preparar el despacho (§7.2, #40, D5): la copia de trabajo de almacén. Cambia cantidades, agrega y quita elementos
 // sin justificar; la solicitud original no se toca (se ve al lado para comparar). Requiere conexión (D11).
@@ -47,6 +32,7 @@ export default function PrepararDespacho() {
   const [cambioAjeno, setCambioAjeno] = useState(false)
   const [descartando, setDescartando] = useState(false)
   const [generando, setGenerando] = useState(false)
+  const [propias, setPropias] = useState(0)
   const consulta = useConsultaVigente()
   const sucio = useRef(false)
   const dActual = useRef(null)
@@ -109,6 +95,7 @@ export default function PrepararDespacho() {
   // Respuesta de una acción propia: vale más que cualquier consulta en curso (que se pidió antes)
   function hecho(r, conFilas = true) {
     consulta.nueva()
+    setPropias((n) => n + 1) // lo que cambió fue obra de esta persona: el despacho parte de la versión nueva
     mostrar(r, conFilas)
   }
 
@@ -251,8 +238,23 @@ export default function PrepararDespacho() {
       ) : (
         <RemisionGenerada d={d} />
       )}
+      {!editable && (
+        <AccionesRemision
+          d={d}
+          catalogo={catalogo}
+          online={online}
+          onHecho={(r) => hecho(r)}
+          onVerActual={() => cargar({ forzar: true })}
+        />
+      )}
       {d.acciones.includes('despachar') && (
-        <Despachar key={d.id} d={d} online={online} onHecho={(r) => hecho(r)} onError={(e) => setError(e)} />
+        <Despachar
+          key={`${d.id}-${propias}`}
+          d={d}
+          online={online}
+          onHecho={(r) => hecho(r)}
+          onError={(e) => setError(e)}
+        />
       )}
 
       {editable && (

@@ -13,6 +13,9 @@ TEXTOS = {
     "solicitud.remisionada": "Solicitud remisionada completamente",
     "remision.generada": "Almacén generó una remisión de tu solicitud",
     "remision.despachada": "Una remisión de tu solicitud salió para la obra",
+    "remision.modificada": "Almacén modificó una remisión de tu solicitud (versión nueva)",
+    "remision.anulada": "Se anuló una remisión",
+    "remision.pendiente_entrega": "Una remisión no llegó a la obra (pendiente de entrega)",
 }
 
 
