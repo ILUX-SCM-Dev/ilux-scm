@@ -22,7 +22,17 @@ from openpyxl import Workbook
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import LETTER
 from reportlab.lib.units import mm
-from reportlab.platypus import BaseDocTemplate, Frame, KeepTogether, PageTemplate, Paragraph, Spacer, Table, TableStyle
+from reportlab.platypus import (
+    BaseDocTemplate,
+    Frame,
+    Image,
+    KeepTogether,
+    PageTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
 
 from configuracion.models import Empresa
 
@@ -53,14 +63,16 @@ SAL_QR = "remisiones.qr"
 
 
 def token_qr(rem):
-    """Identificador firmado de la remisión: no dice nada por sí mismo y no se puede inventar."""
-    return signing.dumps(str(rem.pk), salt=SAL_QR, compress=True)
+    """Identificador firmado de la remisión: `<uuid>:<firma>`. No dice el número ni nada de su contenido y no se
+    puede inventar. Es siempre el mismo para una remisión (#48): sin señal, el celular lo reconoce por el uuid entre
+    las remisiones que tiene descargadas, y el servidor comprueba la firma al sincronizar."""
+    return signing.Signer(salt=SAL_QR).sign(str(rem.pk))
 
 
 def remision_de_token(token):
     """El id de la remisión del token, o None si el token no es válido."""
     try:
-        return signing.loads(token, salt=SAL_QR)
+        return signing.Signer(salt=SAL_QR).unsign(token or "")
     except signing.BadSignature:
         return None
 
@@ -259,6 +271,11 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         ]
     ]
     observaciones = []
+    rec = getattr(rem, "recepcion", None) if not oficial else None
+    recibidos = {}
+    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+        for x in rec.elementos.select_related("elemento"):
+            recibidos[x.elemento.material_id] = x
     for e in d["elementos"]:
         nombre = Paragraph(
             f"{_escape(e['codigo'])} · {_escape(e['nombre'])}"
@@ -275,13 +292,16 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
                 P(e["unidad"]),
                 nombre,
                 Paragraph(f"<b>{_num(e['cantidad'])}</b>", ST["der"]),
-                Paragraph("", ST["der"]),  # R: recepción (#48)
+                Paragraph(_num(recibidos[e["material"]].recibido) if e["material"] in recibidos else "", ST["der"]),
                 Paragraph(_num(e.get("pendiente")), ST["der"]),
                 Paragraph("", ST["der"]),  # D: devolución (fase 2)
             ]
         )
         if e.get("observacion"):
             observaciones.append(f"{e['codigo']}: {e['observacion']}")
+        x = recibidos.get(e["material"])
+        if x is not None and x.novedad:
+            observaciones.append(f"Novedad {e['codigo']}: {x.novedad}")
     tabla = Table(
         filas,
         colWidths=[ancho * w for w in (0.1, 0.09, 0.45, 0.09, 0.09, 0.09, 0.09)],
@@ -347,14 +367,29 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             Spacer(1, 3 * mm),
         ]
 
-    recepcion = [
-        P("Recibido por", "etq"),
-        Spacer(1, 14 * mm),
-        P(
-            "Pendiente de recepción: la firma, las novedades y la fecha se registran al escanear el QR en la obra.",
-            "peq",
-        ),
-    ]
+    if rec is not None:
+        try:
+            with rec.firma.open("rb") as f:
+                img = Image(BytesIO(f.read()), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
+        except Exception:  # noqa: BLE001  (un archivo que falta no impide el documento)
+            img = P("(imagen de la firma no disponible)", "peq")
+        quien = rec.receptor.get_full_name() or rec.receptor.username
+        recepcion = [
+            P("Recibido por", "etq"),
+            img,
+            Paragraph(
+                f"<b>{_escape(quien)}</b> · {_escape(_fecha(rec.firmada_en_dispositivo or rec.recibida_en))}"
+                + (" · <b>con novedades</b>" if rec.con_novedades else " · sin novedades")
+                + (f" · firmó la versión {rec.version.numero}" if rec.version_desactualizada else ""),
+                ST["peq"],
+            ),
+        ]
+    else:
+        recepcion = [
+            P("Recibido por", "etq"),
+            Spacer(1, 14 * mm),
+            P("Pendiente de recepción: la firma, las novedades y la fecha se registran al escanear el QR.", "peq"),
+        ]
     qr = [_qr(url_qr(rem, request)), P("Escanee con su sesión iniciada en el SCM", "peq")]
     firma = Table([[recepcion, qr]], colWidths=[ancho * 0.7, ancho * 0.3])
     firma.setStyle(
@@ -409,6 +444,17 @@ def generar_excel(rem, version=None):
         datos.append(("Motivo de anulación", rem.motivo_anulacion))
     if _origen(d):
         datos.append(("Origen de los datos", _origen(d)))
+    rec = getattr(rem, "recepcion", None)
+    recibidos_excel = {}
+    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+        recibidos_excel = {x.elemento.material_id: x.recibido for x in rec.elementos.select_related("elemento")}
+        quien = rec.receptor.get_full_name() or rec.receptor.username
+        datos.append(("Recibido por", f"{quien} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))
+        datos += [
+            (f"Novedad {x.elemento.material.codigo}", x.novedad)
+            for x in rec.elementos.select_related("elemento__material")
+            if x.novedad
+        ]
     wb = Workbook()
     wb.remove(wb.active)
     _hoja(wb, "Remision", "Remision", ["Dato", "Valor"], datos)
@@ -419,7 +465,7 @@ def generar_excel(rem, version=None):
             e["codigo"],
             e["nombre"],
             Decimal(e["cantidad"]),
-            None,
+            recibidos_excel.get(e["material"]),
             Decimal(e["pendiente"]) if e.get("pendiente") is not None else None,
             None,
             e.get("observacion") or "",

@@ -1,0 +1,169 @@
+"""Recibir una remisión (#48, #49, #50). Toda la regla está aquí; la API solo traduce."""
+
+import hashlib
+from decimal import Decimal
+
+from django.core.files.base import ContentFile
+from django.db import IntegrityError, transaction
+from rest_framework import status
+from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+
+from auditoria.models import Registro
+from auditoria.servicios import registrar
+from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
+from notificaciones.eventos import publicar
+from remisiones.models import Remision
+from solicitudes import servicios as sol_servicios
+
+from .models import Recepcion, RecepcionElemento
+
+R = Remision.Estado
+RECIBIBLES = {R.DESPACHADA, R.PENDIENTE_ENTREGA}  # Pendiente de entrega: aparece y se recibe (Q4)
+N = RecepcionElemento.Resultado
+
+
+class NoRecibible(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "estado"
+
+    def __init__(self, detalle, codigo="estado"):
+        super().__init__({"detail": detalle, "codigo": codigo})
+
+
+def _nombre(u):
+    return u.get_full_name() or u.username
+
+
+def ya_recibida(rem):
+    r = rem.recepcion
+    return NoRecibible(
+        f"Ya la recibió {_nombre(r.receptor)} el {r.recibida_en:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida"
+    )
+
+
+def comprobar_recibible(rem):
+    if hasattr(rem, "recepcion"):
+        raise ya_recibida(rem)
+    if rem.estado == R.ANULADA:
+        raise NoRecibible("Esta remisión fue anulada: no se recibe.", codigo="anulada")
+    if rem.estado not in RECIBIBLES:
+        raise NoRecibible(f"No se puede recibir: la remisión está «{rem.get_estado_display()}».")
+
+
+def _resultados(version, filas):
+    """Cada elemento de la versión escaneada, una sola vez, recibido o con novedad (#49)."""
+    elementos = {e.pk: e for e in version.elementos.select_related("material")}
+    errores, vistos, limpias = {}, set(), []
+    for i, f in enumerate(filas):
+        e = elementos.get(f["elemento"])
+        if e is None:
+            errores[str(i)] = ["Ese elemento no es de esta remisión."]
+            continue
+        if e.pk in vistos:
+            errores[str(i)] = ["Elemento repetido."]
+            continue
+        vistos.add(e.pk)
+        if f["resultado"] == N.RECIBIDO:
+            limpias.append((e, N.RECIBIDO, e.cantidad, ""))
+            continue
+        novedad = " ".join((f.get("novedad") or "").split())
+        recibido = f.get("recibido")
+        if not novedad:
+            errores[str(i)] = [f"{e.material.codigo}: describe la novedad."]
+        elif recibido is None:
+            errores[str(i)] = [f"{e.material.codigo}: escribe la cantidad que llegó (puede ser 0)."]
+        elif not e.material.admite_decimales and recibido != recibido.to_integral_value():
+            errores[str(i)] = [f"{e.material.codigo}: la unidad {e.material.unidad} no admite decimales."]
+        else:
+            limpias.append((e, N.NOVEDAD, recibido, novedad[:1000]))
+    faltan = [e.material.codigo for pk, e in elementos.items() if pk not in vistos]
+    if faltan:
+        errores["faltan"] = [f"Falta confirmar: {', '.join(faltan)}."]
+    if errores:
+        raise ValidationError({"elementos": errores})
+    return limpias
+
+
+@transaction.atomic
+def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, request=None):
+    """Quien escanea con su sesión recibe y firma (D16). La primera firma gana (P2). Con señal o desde la cola (D11):
+    si la remisión se modificó mientras tanto, se acepta lo que se firmó (la versión escaneada) y se avisa."""
+    if not puede(usuario, "remision.recibir"):
+        raise PermissionDenied("Reciben los perfiles Operativo e Ingeniería (D16).")
+    rem = Remision.objects.select_for_update().get(pk=rem.pk)
+    comprobar_recibible(rem)
+    v = rem.versiones.defer("pdf_oficial").filter(numero=version).first()
+    if v is None:
+        raise ValidationError({"version": ["Esa versión de la remisión no existe."]})
+    filas = _resultados(v, elementos)
+    novedades = [f for f in filas if f[1] == N.NOVEDAD]
+    rec = Recepcion(
+        id=id,
+        remision=rem,
+        version=v,
+        version_desactualizada=not v.vigente,
+        receptor=usuario,
+        firma_sha256=hashlib.sha256(firma).hexdigest(),
+        firmada_en_dispositivo=firmada_en,
+        con_novedades=bool(novedades),
+    )
+    rec.firma.save(f"{rem.pk}.png", ContentFile(firma), save=False)
+    try:
+        with transaction.atomic():
+            rec.save(force_insert=True)
+    except IntegrityError:  # otra firma llegó primero (P2)
+        rem.refresh_from_db()
+        raise ya_recibida(Remision.objects.get(pk=rem.pk)) from None
+    RecepcionElemento.objects.bulk_create(
+        RecepcionElemento(recepcion=rec, elemento=e, resultado=r, recibido=c, novedad=n) for e, r, c, n in filas
+    )
+    estado_antes = rem.get_estado_display()
+    rem.estado = R.RECIBIDA_NOVEDADES if novedades else R.RECIBIDA
+    rem.version += 1
+    rem.save(update_fields=["estado", "version", "actualizada_en"])
+    registrar(
+        Registro.Accion.RECIBIR,
+        usuario=usuario,
+        objeto=rem,
+        objeto_texto=f"Remisión {rem.numero_texto}",
+        cambios={
+            "estado": [estado_antes, rem.get_estado_display()],
+            "version_firmada": v.numero,
+            "firma_sha256": rec.firma_sha256,
+            "novedades": [f"{e.material.codigo}: llegó {c} · {n}" for e, _, c, n in novedades] or None,
+            "version_desactualizada": rec.version_desactualizada or None,
+        },
+        fecha_dispositivo=firmada_en,
+        request=request,
+    )
+    sol = rem.solicitud
+    publicar("remision.recibida", sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN, LIDER])
+    publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
+    sol_servicios.avisar_cambio(sol)
+    return rec
+
+
+def resumen(rec):
+    """Lo que se muestra de una recepción (también en el detalle y el PDF de la remisión)."""
+    return {
+        "id": str(rec.pk),
+        "receptor_nombre": _nombre(rec.receptor),
+        "recibida_en": rec.recibida_en,
+        "firmada_en_dispositivo": rec.firmada_en_dispositivo,
+        "version": rec.version.numero,
+        "version_desactualizada": rec.version_desactualizada,
+        "con_novedades": rec.con_novedades,
+        "elementos": [
+            {
+                "elemento": x.elemento_id,
+                "material": x.elemento.material_id,
+                "resultado": x.resultado,
+                "recibido": str(x.recibido),
+                "novedad": x.novedad,
+            }
+            for x in rec.elementos.select_related("elemento")
+        ],
+    }
+
+
+CERO = Decimal("0")

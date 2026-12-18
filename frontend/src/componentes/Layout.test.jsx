@@ -53,8 +53,8 @@ describe('menú por perfil', () => {
     expect(menu(['solicitud.ver_todas'])).toEqual(['Solicitudes'])
   })
 
-  it('operativo: sus solicitudes (#31), nada del prototipo', () => {
-    expect(menu(['solicitud.crear', 'remision.recibir'])).toEqual(['Mis solicitudes'])
+  it('operativo: sus solicitudes (#31) y recibir (#48), nada del prototipo', () => {
+    expect(menu(['solicitud.crear', 'remision.recibir'])).toEqual(['Mis solicitudes', 'Recibir'])
   })
 
   it('muestra el nombre del perfil', () => {

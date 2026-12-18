@@ -8,6 +8,7 @@ import Herramientas from './paginas/Herramientas.jsx'
 import Panel from './paginas/Panel.jsx'
 import Gestion from './paginas/Gestion.jsx'
 import AbrirQr from './paginas/AbrirQr.jsx'
+import Recibir from './paginas/Recibir.jsx'
 import Pendientes from './paginas/Pendientes.jsx'
 import Verificar from './paginas/Verificar.jsx'
 import Componentes from './paginas/Componentes.jsx'
@@ -112,6 +113,7 @@ export default function App() {
             />
           )}
           <Route path="/r/:token" element={<AbrirQr />} />
+          {puede('remision.recibir') && <Route path="/recibir" element={<Recibir />} />}
           <Route path="/pendientes" element={<Pendientes />} />
           <Route
             path="/mi-clave"

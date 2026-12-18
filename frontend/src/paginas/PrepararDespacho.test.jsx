@@ -508,5 +508,29 @@ describe('Preparar el despacho (#40)', () => {
       await userEvent.click(screen.getByRole('button', { name: 'PDF oficial de la versión 1' }))
       expect(descargar).toHaveBeenCalledWith('/despachos/r1/pdf/?version=1')
     })
+
+    it('#48: muestra quién recibió y las novedades', async () => {
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'RECIBIDA_NOVEDADES',
+          estado_nombre: 'Recibida con novedades',
+          acciones: ['modificar'],
+          recepcion: {
+            receptor_nombre: 'Ana Ruiz',
+            recibida_en: '2030-01-06T15:00:00Z',
+            con_novedades: true,
+            version: 1,
+            version_desactualizada: false,
+            elementos: [
+              { elemento: 1, material: 1, resultado: 'RECIBIDO', recibido: '12.50', novedad: '' },
+              { elemento: 2, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' },
+            ],
+          },
+        }),
+      )
+      montar()
+      expect(await screen.findByText(/Recibida por/)).toHaveTextContent('Ana Ruiz')
+      expect(screen.getByText(/200 Tubo: llegó 3 de 4 · Uno roto/)).toBeInTheDocument()
+    })
   })
 })

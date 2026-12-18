@@ -121,6 +121,7 @@ class RemisionDetalle(RemisionLista):
     origen = serializers.SerializerMethodField()
     contenido_sha256 = serializers.SerializerMethodField()
     versiones = serializers.SerializerMethodField()
+    recepcion = serializers.SerializerMethodField()
     anulada_por_nombre = serializers.SerializerMethodField()
     no_entregada_por_nombre = serializers.SerializerMethodField()
 
@@ -134,6 +135,7 @@ class RemisionDetalle(RemisionLista):
             "contenido_sha256",
             "versiones",
             "version_vigente",
+            "recepcion",
             "anulada_en",
             "anulada_por_nombre",
             "motivo_anulacion",
@@ -252,6 +254,12 @@ class RemisionDetalle(RemisionLista):
             }
             for v in o.versiones.select_related("creada_por").defer("pdf_oficial").order_by("-numero")
         ]
+
+    def get_recepcion(self, o):
+        """#48–#50: quién recibió, cuándo, sobre qué versión y las novedades de cada elemento."""
+        from recepcion.servicios import resumen
+
+        return resumen(o.recepcion) if hasattr(o, "recepcion") else None
 
     def get_anulada_por_nombre(self, o):
         return _nombre(o.anulada_por)

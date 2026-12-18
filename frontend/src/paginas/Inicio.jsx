@@ -7,6 +7,7 @@ export default function Inicio() {
   const { user, puede } = useApp()
   const accesos = [
     ['solicitud.crear', '/solicitudes', 'Mis solicitudes'],
+    ['remision.recibir', '/recibir', 'Recibir una remisión'],
     ['solicitud.ver_todas', '/panel-solicitudes', 'Solicitudes'],
     ['remision.ver_todas', '/remisiones', 'Historial de remisiones'],
     ['reportes.ver', '/panel', 'Panel'],

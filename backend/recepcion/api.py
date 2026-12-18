@@ -1,0 +1,129 @@
+"""API de la recepción (#48–#50). `remision/<token>/` abre la remisión del QR; POST `recepciones/` recibe y firma
+(también desde la cola sin señal, con Idempotency-Key)."""
+
+from rest_framework import serializers, status
+from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from cuentas.permisos import puede
+from remisiones.documentos import remision_de_token
+from remisiones.models import Remision
+from remisiones.serializers import FirmaEntradaSerializer
+from sincronizacion.idempotencia import idempotente
+
+from . import servicios
+from .models import RecepcionElemento
+
+
+def para_recibir(rem):
+    """La remisión tal como la ve quien recibe: la versión vigente, con los nombres de su foto (AUD-36)."""
+    v = rem.versiones.defer("pdf_oficial").get(vigente=True)
+    foto = {e["material"]: e for e in (v.contenido or {}).get("elementos", [])}
+    sol = rem.solicitud
+    elementos = []
+    for e in v.elementos.select_related("material").order_by("orden", "id"):
+        f = foto.get(e.material_id, {})
+        elementos.append(
+            {
+                "id": e.pk,
+                "material": e.material_id,
+                "codigo": f.get("codigo", e.material.codigo),
+                "nombre": f.get("nombre", e.material.nombre),
+                "unidad": f.get("unidad", e.material.unidad),
+                "admite_decimales": e.material.admite_decimales,
+                "cantidad": str(e.cantidad),
+                "observacion": e.observacion,
+            }
+        )
+    recepcion = servicios.resumen(rem.recepcion) if hasattr(rem, "recepcion") else None
+    return {
+        "id": str(rem.pk),
+        "numero_texto": rem.numero_texto,
+        "estado": rem.estado,
+        "estado_nombre": rem.get_estado_display(),
+        "version": v.numero,
+        "solicitud_numero": sol.numero,
+        "proyecto_nombre": rem.proyecto.nombre,
+        "cliente_nombre": rem.cliente.nombre if rem.cliente_id else "",
+        "conductor": rem.conductor,
+        "despachada_en": rem.despachada_en,
+        "elementos": elementos,
+        "recepcion": recepcion,
+    }
+
+
+def _puede_ver(u):
+    return puede(u, "remision.recibir") or puede(u, "remision.ver_todas")
+
+
+class RemisionDelQrView(APIView):
+    """Con sesión y perfil que recibe (o que ve los despachos): la remisión del QR. Sin sesión: 401, nada más."""
+
+    def get(self, request, token):
+        if not _puede_ver(request.user):
+            raise PermissionDenied("Tu perfil no recibe remisiones.")
+        rid = remision_de_token(token)
+        rem = (
+            Remision.objects.select_related("solicitud", "proyecto", "cliente").filter(pk=rid).first() if rid else None
+        )
+        if rem is None or rem.estado == Remision.Estado.EN_PREPARACION:
+            raise NotFound("Ese código no corresponde a una remisión.")
+        return Response(para_recibir(rem))
+
+
+class ResultadoEntrada(serializers.Serializer):
+    elemento = serializers.IntegerField()
+    resultado = serializers.ChoiceField(choices=RecepcionElemento.Resultado.choices)
+    recibido = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False, allow_null=True)
+    novedad = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
+
+
+class RecibirEntrada(serializers.Serializer):
+    id = serializers.UUIDField()
+    remision = serializers.UUIDField()
+    version = serializers.IntegerField(min_value=1)
+    firmada_en = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    elementos = ResultadoEntrada(many=True, allow_empty=False)
+    firma = serializers.CharField()
+
+    def validate_firma(self, v):
+        s = FirmaEntradaSerializer(data={"imagen": v})
+        if not s.is_valid():
+            raise serializers.ValidationError(s.errors["imagen"])
+        return s.validated_data["imagen"]
+
+
+class RecepcionesView(APIView):
+    @idempotente  # la cola del celular la reenvía con Idempotency-Key (D11)
+    def post(self, request):
+        e = RecibirEntrada(data=request.data)
+        e.is_valid(raise_exception=True)
+        d = e.validated_data
+        rem = Remision.objects.filter(pk=d["remision"]).first()
+        if rem is None:
+            raise NotFound("Esa remisión no existe.")
+        servicios.recibir(
+            request.user,
+            rem,
+            id=d["id"],
+            version=d["version"],
+            elementos=d["elementos"],
+            firma=d["firma"],
+            firmada_en=d["firmada_en"],
+            request=request,
+        )
+        rem.refresh_from_db()
+        return Response(para_recibir(rem), status=status.HTTP_201_CREATED)
+
+
+def paquete(usuario):
+    """Sin señal (D11, 05-sin-conexion): para el perfil que recibe, las remisiones en camino de proyectos activos."""
+    if not puede(usuario, "remision.recibir"):
+        return []
+    qs = (
+        Remision.objects.filter(estado__in=servicios.RECIBIBLES, proyecto__archivado=False, recepcion__isnull=True)
+        .select_related("solicitud", "proyecto", "cliente")
+        .order_by("-despachada_en")[:200]
+    )
+    return [para_recibir(r) for r in qs]
