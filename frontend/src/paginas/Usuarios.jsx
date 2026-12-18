@@ -15,7 +15,9 @@ const PERFILES = [
   ['ADMIN', 'Administrador'],
 ]
 const RESERVADOS = ['LIDER', 'ADMIN']
-const VACIO = { username: '', first_name: '', last_name: '', perfil: 'OPERATIVO' }
+const VACIO = { username: '', first_name: '', last_name: '', perfil: 'OPERATIVO', cedula: '' }
+const AYUDA_CEDULA =
+  'Opcional. Solo números. Con ella la persona queda como receptor disponible. Solo la ve quien gestiona usuarios.'
 
 function SelectorPerfil({ valor, onCambio, opciones, ...resto }) {
   return (
@@ -70,6 +72,20 @@ export default function Usuarios() {
     }
   }
 
+  async function eliminar(u) {
+    if (
+      !window.confirm(`¿Eliminar a ${u.username}? Nunca entró ni hizo nada en la app, así que no se pierde historial.`)
+    )
+      return
+    try {
+      await api.del(`/usuarios/${u.id}/`)
+      await cargar()
+      avisar('Usuario eliminado.')
+    } catch (err) {
+      avisar(err.message, 'error')
+    }
+  }
+
   async function guardarEdicion(e) {
     e.preventDefault()
     try {
@@ -77,6 +93,7 @@ export default function Usuarios() {
         first_name: editando.first_name,
         last_name: editando.last_name,
         perfil: editando.perfil,
+        cedula: editando.cedula,
       })
       setEditando(null)
       await cargar()
@@ -158,6 +175,17 @@ export default function Usuarios() {
               />
             )}
           </Campo>
+          <Campo etiqueta="Cédula" ayuda={AYUDA_CEDULA}>
+            {(a) => (
+              <input
+                {...a}
+                inputMode="numeric"
+                autoComplete="off"
+                value={nuevo.cedula}
+                onChange={(e) => setNuevo({ ...nuevo, cedula: e.target.value.replace(/[^0-9]/g, '') })}
+              />
+            )}
+          </Campo>
         </div>
         {error && (
           <p className="msg-error" role="alert">
@@ -179,6 +207,7 @@ export default function Usuarios() {
               <th>Nombre</th>
               <th>Usuario</th>
               <th>Perfil</th>
+              <th>Cédula</th>
               <th>Último ingreso</th>
               <th>Acciones</th>
             </tr>
@@ -192,6 +221,7 @@ export default function Usuarios() {
                 </td>
                 <td>{u.username}</td>
                 <td>{u.perfil_nombre}</td>
+                <td>{u.cedula || '—'}</td>
                 <td>{u.ultimo_ingreso ? fmtFecha(u.ultimo_ingreso) : '—'}</td>
                 <td>
                   {puedeTocar(u) && u.id !== user.id && (
@@ -217,6 +247,11 @@ export default function Usuarios() {
                       >
                         {u.activo ? 'Desactivar' : 'Activar'}
                       </button>
+                      {u.eliminable && (
+                        <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar(u)}>
+                          Eliminar
+                        </button>
+                      )}
                     </div>
                   )}
                 </td>
@@ -245,6 +280,17 @@ export default function Usuarios() {
                   {...a}
                   value={editando.last_name}
                   onChange={(e) => setEditando({ ...editando, last_name: e.target.value })}
+                />
+              )}
+            </Campo>
+            <Campo etiqueta="Cédula" ayuda={AYUDA_CEDULA}>
+              {(a) => (
+                <input
+                  {...a}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={editando.cedula || ''}
+                  onChange={(e) => setEditando({ ...editando, cedula: e.target.value.replace(/[^0-9]/g, '') })}
                 />
               )}
             </Campo>

@@ -26,6 +26,7 @@ const api = {
   get: vi.fn((ruta) => Promise.resolve(ruta.startsWith('/clientes/') ? clientes : proyectos)),
   post: vi.fn(() => Promise.resolve({})),
   patch: vi.fn(() => Promise.resolve({})),
+  del: vi.fn(() => Promise.resolve(null)),
 }
 vi.mock('../api.js', () => ({ api }))
 
@@ -55,8 +56,23 @@ describe('Proyectos y clientes', () => {
     const botones = screen.getAllByRole('button', { name: 'Archivar' })
     await userEvent.click(botones[0])
     expect(api.patch).toHaveBeenCalledWith('/proyectos/7/', { archivado: true, version: 3 })
-    expect(screen.queryByRole('button', { name: /Borrar|Eliminar/ })).toBeNull()
     expect(botones[1]).toBeDisabled() // Cliente Uno tiene un proyecto activo
     expect(botones[2]).toBeEnabled()
+  })
+
+  it('eliminar (18 dic): pide confirmar; un cliente con proyectos no se elimina; si ya se usó, avisa', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(<Proyectos />)
+    await screen.findByText('Obra norte')
+    const eliminar = screen.getAllByRole('button', { name: 'Eliminar' })
+    expect(eliminar[1]).toBeDisabled() // Cliente Uno tiene un proyecto
+    api.del.mockRejectedValueOnce(
+      Object.assign(new Error('Este proyecto ya se usó… Archívalo'), { codigo: 'con_historial' }),
+    )
+    await userEvent.click(eliminar[0])
+    expect(api.del).toHaveBeenCalledWith('/proyectos/7/')
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith('Este proyecto ya se usó… Archívalo', 'error'))
+    await userEvent.click(eliminar[2])
+    expect(api.del).toHaveBeenCalledWith('/clientes/2/')
   })
 })

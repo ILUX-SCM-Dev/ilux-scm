@@ -29,7 +29,7 @@ Propuesta del diseño entre paréntesis.
 | Q4 | ¿Una remisión "Pendiente de entrega" (D29) puede recibirse después si aparece? | Sí: se puede recibir o volver a despachar con otro conductor; queda en la bitácora. | ILUX |
 | Q5 | ¿Solo Operativo/Ingeniería recibe, o también la líder o almacén? | Solo Operativo/Ingeniería (D16). | ILUX |
 | Q6 | ¿El administrador puede firmar autorizaciones? | No: las firmas son personales (líder o Diana, D2). El administrador ve y configura todo, pero no firma por otros. | ILUX |
-| Q7 | ¿La firma de recepción sigue pidiendo cédula? | No: quien recibe es el usuario con sesión (D16), así que la cédula sobra (Ley 1581, D26). | Equipo |
+| Q7 | ¿La firma de recepción sigue pidiendo cédula? | ~~No: quien recibe es el usuario con sesión (D16), así que la cédula sobra.~~ **Reemplazada por D31 (18 dic):** el usuario puede tener cédula, opcional; quien recibe sigue siendo el usuario con sesión (D16). | Equipo |
 | Q8 | ¿El número de solicitud reinicia cada año? | Resuelto en #22 como opción de la configuración ("¿El número de solicitud vuelve a 0001 cada año?"), activa por defecto: `SOL-2027-0001`. El de remisión sigue corrido (D9). | Configuración |
 | Q9 | Número de servicio (P10): ¿del proyecto o de cada solicitud? | Se guarda en la solicitud y se sugiere el último usado en ese proyecto, hasta que ILUX responda. | ILUX (P10) |
 | Q10 | ¿Los PDF oficiales caben en la base gestionada? | Con 200+ solicitudes al mes (P8) y sus remisiones son del orden de 1–2 GB al año. Se mide en la Fase 3 con PDF reales; la capa de almacenamiento queda desacoplada (D25). | Equipo |

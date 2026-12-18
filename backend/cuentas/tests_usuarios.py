@@ -158,3 +158,88 @@ class ClaveTests(Base):
 
     def test_la_lider_no_restablece_la_clave_del_admin(self):
         self.assertEqual(self.lider.post(f"/api/usuarios/{self.admin_u.id}/restablecer-clave/").status_code, 403)
+
+
+class EliminarTests(Base):
+    """Ajustes 18 dic: se elimina solo el usuario creado por error que nunca se usó; con historial, se desactiva."""
+
+    def test_eliminar_uno_sin_historial(self):
+        uid = self.crear(self.admin).json()["id"]
+        fila = next(u for u in self.admin.get("/api/usuarios/").json() if u["id"] == uid)
+        self.assertTrue(fila["eliminable"])
+        self.assertEqual(self.admin.delete(f"/api/usuarios/{uid}/").status_code, 204)
+        self.assertFalse(User.objects.filter(pk=uid).exists())
+        reg = Registro.objects.get(accion=Registro.Accion.ELIMINAR, objeto_id=str(uid))
+        self.assertEqual(reg.cambios["username"], "ana.perez")
+
+    def test_con_historial_no_se_elimina(self):
+        uid = self.crear(self.admin).json()["id"]
+        u = User.objects.get(pk=uid)
+        Registro.objects.create(usuario=u, accion=Registro.Accion.INICIAR_SESION)  # ya entró
+        fila = next(x for x in self.admin.get("/api/usuarios/").json() if x["id"] == uid)
+        self.assertFalse(fila["eliminable"])
+        r = self.admin.delete(f"/api/usuarios/{uid}/")
+        self.assertEqual((r.status_code, r.json()["codigo"]), (409, "con_historial"))
+        self.assertTrue(User.objects.filter(pk=uid).exists())
+
+    def test_reglas(self):
+        self.assertEqual(self.admin.delete(f"/api/usuarios/{self.admin_u.id}/").status_code, 400)  # a sí mismo
+        otro_admin = usuario("adm2", ADMIN)
+        self.assertEqual(self.lider.delete(f"/api/usuarios/{otro_admin.id}/").status_code, 403)
+        op = usuario("op9", OPERATIVO)
+        self.assertEqual(self.cliente(op).delete(f"/api/usuarios/{self.lider_u.id}/").status_code, 403)
+
+
+class CedulaTests(Base):
+    """Ajustes 18 dic (reemplaza Q7): cédula opcional al crear; queda como receptor del prototipo."""
+
+    def crear_con(self, cedula, username="ana.perez"):
+        return self.admin.post(
+            "/api/usuarios/",
+            {"username": username, "first_name": "Ana", "last_name": "Pérez", "perfil": OPERATIVO, "cedula": cedula},
+            format="json",
+        )
+
+    def test_con_cedula_queda_como_receptor_y_la_bitacora_la_enmascara(self):
+        from remisiones.models import Empleado
+
+        r = self.crear_con("1.000.000.123")  # sintética
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["cedula"], "1000000123")
+        e = Empleado.objects.get(cedula="1000000123")
+        self.assertEqual((e.nombre, e.activo), ("Ana Pérez", True))
+        reg = Registro.objects.get(accion=Registro.Accion.CREAR, objeto_id=str(r.json()["id"]))
+        self.assertEqual(reg.cambios["cedula"], "••••0123")
+        self.assertNotIn("1000000123", str(reg.cambios))
+        # Desactivar el usuario lo quita de los receptores; activarlo lo devuelve
+        self.admin.post(f"/api/usuarios/{r.json()['id']}/desactivar/")
+        e.refresh_from_db()
+        self.assertFalse(e.activo)
+        self.admin.post(f"/api/usuarios/{r.json()['id']}/activar/")
+        e.refresh_from_db()
+        self.assertTrue(e.activo)
+
+    def test_reutiliza_el_receptor_que_ya_existia_y_no_repite_cedulas(self):
+        from remisiones.models import Empleado
+
+        Empleado.objects.create(nombre="Ana P", cedula="1000000123")
+        self.assertEqual(self.crear_con("1000000123").status_code, 201)
+        self.assertEqual(Empleado.objects.filter(cedula="1000000123").count(), 1)
+        r = self.crear_con("1000000123", username="otra.ana")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("otro usuario", str(r.json()))
+        self.assertEqual(self.crear_con("12ab", username="otra.ana").status_code, 400)
+
+    def test_sin_cedula_sigue_funcionando_y_editar_la_cambia(self):
+        from remisiones.models import Empleado
+
+        r = self.crear_con("")
+        self.assertEqual(r.status_code, 201)
+        uid = r.json()["id"]
+        self.assertEqual(r.json()["cedula"], "")
+        self.admin.patch(f"/api/usuarios/{uid}/", {"cedula": "1000000777"}, format="json")
+        self.assertTrue(Empleado.objects.filter(cedula="1000000777", activo=True).exists())
+        self.admin.patch(f"/api/usuarios/{uid}/", {"cedula": "1000000888"}, format="json")
+        self.assertFalse(Empleado.objects.get(cedula="1000000777").activo)  # la anterior deja de ofrecerse
+        reg = Registro.objects.filter(accion=Registro.Accion.MODIFICAR, objeto_id=str(uid)).order_by("pk").last()
+        self.assertEqual(reg.cambios["cedula"], ["••••0777", "••••0888"])

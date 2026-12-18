@@ -101,3 +101,20 @@ def registrar(
         dispositivo=dispositivo,
         fecha_dispositivo=fecha_dispositivo,
     )
+
+
+def tiene_historial(obj, ignorar=()):
+    """Ajustes 18 dic: ¿algo de la app apunta a `obj` y lo protege? Recorre las relaciones inversas con
+    `on_delete` PROTECT, RESTRICT o SET_NULL (solicitudes, remisiones, bitácora como autor, firmas…). Lo que se
+    borraría en cascada con él (su ficha, sus notificaciones) no cuenta. Solo se elimina lo que no tiene historial
+    (D26: lo demás se desactiva o se archiva)."""
+    from django.db import models as m
+
+    for rel in obj._meta.get_fields(include_hidden=True):
+        if not (rel.auto_created and not rel.concrete and (rel.one_to_many or rel.one_to_one)):
+            continue
+        if rel.related_model in ignorar or rel.on_delete not in (m.PROTECT, m.RESTRICT, m.SET_NULL):
+            continue
+        if rel.related_model._base_manager.filter(**{rel.field.name: obj}).exists():
+            return True
+    return False
