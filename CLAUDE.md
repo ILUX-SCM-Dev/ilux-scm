@@ -25,13 +25,16 @@ docker compose up -d --wait                       # PostgreSQL y Valkey (raíz d
 cd backend && python manage.py runserver          # http://localhost:8000 (API, WebSockets y front compilado)
 cd frontend && npm ci && npm run dev              # http://localhost:5173 con proxy a Django
 ```
-Antes de cada commit (lo mismo que corre el CI):
+Antes de cada commit (arregla el formato y revisa lo mismo que el CI, `.github/workflows/ci.yml`):
 ```bash
 cd backend && ruff format . && ruff check . --fix
 python manage.py makemigrations --check --dry-run --settings=config.settings.test
 python manage.py test --settings=config.settings.test         # una app: ... test remisiones --settings=config.settings.test
+pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940   # el mismo CVE que ignora el CI (ci.yml dice por qué)
 cd ../frontend && npm run format && npm run lint && npm test && npm run build
+npm audit --omit=dev --audit-level=high
 ```
+El CI además corre `check --deploy` con la configuración de producción (necesita `DATABASE_URL` y las variables de `ci.yml`) y construye la imagen Docker.
 Usuarios de demo (clave solo local): `admin`, `almacen`, `lider`, `director`, `operativo`.
 
 ## Reglas que no se negocian
@@ -39,7 +42,7 @@ Usuarios de demo (clave solo local): `admin`, `almacen`, `lider`, `director`, `o
 2. **Permisos por perfil** en `backend/cuentas/permisos.py` (matriz en `docs/diseno/03-permisos.md`). Se revisan en servicio, API y pantalla.
 3. **Nada propio de ILUX en el código:** nombre, logo, colores, prefijos, formato del documento y unidades salen de la configuración (D20). Nada de precios, cédulas, firmas ni catálogo real en el repo (es público).
 4. **La solicitud original no se toca** al preparar el despacho; el despacho se arma aparte (D5). La **remisión se versiona** al modificarla: la versión anterior y su firma quedan intactas (D7). Los números **no se reutilizan** (D7, D9).
-5. **Concurrencia e idempotencia:** toda acción que crea o cambia estado lleva `@idempotente` (cabecera `Idempotency-Key`), bloquea filas con `select_for_update` donde dos personas puedan chocar, y exige la `version` vista (409 si cambió). Consecutivos con `configuracion.Consecutivo`.
+5. **Concurrencia e idempotencia:** toda acción sobre algo que ya existe exige la `version` vista (409 si cambió; catálogo y usuarios aún no la tienen, ver `docs/diseno/04`) y bloquea filas con `select_for_update` donde dos personas puedan chocar. Las que pueden ir en la cola sin conexión (crear, editar y mover solicitudes; recibir) llevan además `@idempotente` (cabecera `Idempotency-Key`, `docs/diseno/04-api-y-eventos.md`). Consecutivos con `configuracion.Consecutivo`.
 6. **Sin conexión (D11, ADR 0006):** solo lo operativo (crear y editar solicitudes, escanear QR de remisiones guardadas, confirmar elementos, novedades y firma). Autorizaciones, administración y despacho piden conexión y la pantalla lo avisa. La copia local se borra al cerrar sesión.
 7. **Avisos en vivo (D22):** el WebSocket solo avisa (tipo de evento e identificador); la fuente de verdad es la API. Cada aviso queda guardado.
 8. **Bitácora solo-agregar** (`auditoria.registrar()`): todo cambio de datos, firma, anulación y cambio de estado se registra; la app nunca actualiza ni borra bitácora.
@@ -49,6 +52,7 @@ Usuarios de demo (clave solo local): `admin`, `almacen`, `lider`, `director`, `o
 
 ## Cómo trabajamos
 - Issue → rama `tipo/N-descripcion` (`feat/`, `fix/`, `docs/`, `chore/`, `test/`) → PR con `Closes #N` (en inglés) → CI en verde → **Squash and merge**. **Nunca push directo a `main`.**
+- La revisión es el CI más la revisión humana en los casos que la piden (`docs/flujo-de-trabajo.md` §3). Todo cambio entra por PR; no se pasan cambios por fuera del repositorio.
 - Un issue = una rama = un PR de **corte vertical** (backend + pantalla + pruebas). Si pasa de unas 400 líneas, se divide.
 - Commits con prefijo (`feat:`, `fix:`, `docs:`, `test:`, `chore:`). Si Claude hace el commit, lleva las líneas de atribución que pida el entorno.
 - **Plan primero:** antes de escribir código, muestra el plan (archivos, modelos, transiciones, pruebas, preguntas) y espera el visto bueno.

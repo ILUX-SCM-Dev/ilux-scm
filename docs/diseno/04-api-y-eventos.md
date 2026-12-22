@@ -24,11 +24,11 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 |---|---|---|---|
 | `/api/auth/csrf/`, `login/`, `logout/`, `yo/` | GET / POST | Sesión (ya existe) | #62 |
 | `/api/usuarios/` · `{id}/` | GET POST · GET PATCH | Panel de usuarios | #20 |
-| `/api/usuarios/{id}/desactivar/` · `activar/` · `restablecer-contrasena/` | POST | | #20 |
+| `/api/usuarios/{id}/desactivar/` · `activar/` · `restablecer-clave/` | POST | | #20 |
 | `/api/configuracion/` · `logo/` | GET PATCH · PUT | Configuración de la empresa | #63 |
 | `/api/unidades/` | GET POST PATCH | Unidades | #63 |
-| `/api/catalogo/elementos/?q=&tipo=&activo=` | GET POST PATCH | Buscador y panel | #29 #67 |
-| `/api/catalogo/importar/` | POST (vista previa) · POST `?confirmar=1` | Importador | #67 |
+| `/api/materiales/?search=&tipo=&grupo=&activo=&todos=` · `catalogo/` · `por-codigo/{codigo}/` | GET POST PATCH | Buscador y panel; `catalogo/` es la copia completa para el celular | #29 #67 |
+| `/api/catalogo/importar/` | POST con `vista_previa=1` · POST sin ella para aplicar (`archivo`, `desactivar_faltantes`, `confirmar_archivar`) | Importador | #67 |
 | `/api/clientes/` · `/api/proyectos/?q=&archivado=` | GET POST PATCH | Listas con búsqueda | #65 |
 | `/api/solicitudes/?estado=&numero=&proyecto=&mias=1&orden=requerida` | GET POST | Mis solicitudes, panel de la líder, bandeja de almacén (`estado=AUTORIZADA,EN_PROCESO_DESPACHO&orden=requerida`: la fecha requerida más cercana primero). Cada fila trae `total_elementos` y `firmas` (quién firmó y cuándo, nunca la imagen) | #27 #32 #33 #39 |
 | `/api/solicitudes/{id}/` | GET PATCH | Detalle y edición | #27 #34 |
@@ -42,11 +42,11 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/despachos/{id}/pdf/` · `pdf/?version=N` · `excel/` · `/api/despachos/qr/{token}/` | GET | PDF de consulta de la vigente (con conductor, no entrega y anulación) · PDF oficial de la versión N, guardado al emitirla y nunca sobrescrito (D25) · Excel individual · el QR del PDF: identificador firmado que solo responde con sesión (abre `/r/{token}` en la app) | #45 |
 | `/api/recepciones/` | POST | Recibir y firmar (también desde la cola, con Idempotency-Key): `id` (UUID del celular), `remision`, `version` escaneada, `firmada_en`, `elementos` (`RECIBIDO` o `NOVEDAD` con `recibido` y `novedad`), `firma` (PNG). Solo Operativo/Ingeniería (D16, Q5). La primera firma gana (409 `ya_recibida`); anulada → 409 `anulada`; firmada sobre una versión vieja: se acepta y queda marcada | #48 #49 #50 |
 | `/api/recepciones/remision/{token}/` | GET | La remisión del QR para recibirla (versión vigente, nombres de su foto, conductor y la recepción si ya la hay). Sin sesión: 401 | #48 |
-| `/api/recepciones/{id}/pdf/` | GET | Soporte de recepción | #51 |
-| `/api/avisos/?desde=` · `leer/` · `no-leidos/` | GET · POST · GET | Bandeja y avisos perdidos | #55 #66 |
-| `/api/bitacora/?modelo=&objeto=&usuario=&desde=&hasta=` | GET | Bitácora con filtros | #21 #54 |
+| `/api/recepciones/{id}/pdf/` | GET | Soporte de recepción. **Pendiente** | #51 |
+| `/api/notificaciones/?no_leidas=1` · `leer/` | GET · POST | Avisos guardados y perdidos (ver «Notificaciones guardadas»). La bandeja completa es del #55 | #55 #66 |
+| `/api/bitacora/?modelo=&objeto=&usuario=&desde=&hasta=` | GET | Bitácora con filtros. **Pendiente** | #21 #54 |
 | `/api/sincronizacion/paquete/?desde=` | GET | Lo que el celular guarda para trabajar sin señal | #25 |
-| `/api/reportes/consolidado/` | GET | Excel consolidado con filtros | #53 |
+| `/api/reportes/consolidado/` | GET | Excel consolidado con filtros. **Pendiente** | #53 |
 | `/api/exportar/` | GET | Exportación completa (administrador) | #67 |
 
 Retiradas en #46: la remisión del prototipo (`/api/remisiones/…`), sus receptores (`/api/empleados/`) y la verificación pública del QR (`/api/verificar/`, §14: el QR no da acceso libre). `/api/herramientas/…`, `/api/items/…/devolver/` y `/api/resumen/` siguen en el código para la fase 2, pero la app no los muestra. El listado `/api/despachos/` acepta `generadas=1`, `q` (número, solicitud, proyecto o conductor), `proyecto`, `desde` y `hasta` para el historial.

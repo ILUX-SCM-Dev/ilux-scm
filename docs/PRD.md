@@ -1,6 +1,6 @@
 # PRD — SCM (Sistema de Control de Materiales y Remisiones Digitales)
 
-Versión 1.0 del PRD · 22 dic 2026. Producto configurable; **ILUX Ingeniería S.A.S. es el primer cliente** (D20).
+Versión 1.1 del PRD · 22 dic 2026 (estado verificado contra `main`, #155). Producto configurable; **ILUX Ingeniería S.A.S. es el primer cliente** (D20).
 
 Este documento es el **punto de entrada**: resume qué se construye, qué no y en qué estado está. No repite el detalle; lo enlaza. Si algo aquí choca con una fuente más específica, **manda la fuente**:
 
@@ -92,13 +92,17 @@ Cambios de estado **solo en la capa de servicios** (D23); cada uno revisa perfil
 | RN5 | La remisión se versiona al modificarla, con motivo; la anterior y su firma quedan intactas; se avisa al receptor | D7 |
 | RN6 | La remisión no se asigna a nadie: recibe quien escanea el QR con su sesión; si dos escanean, gana la primera firma que llega al servidor | D16 |
 | RN7 | Se puede firmar siempre, aun con novedades; la recepción firmada no se modifica. En «Recibido con novedad» se registra la cantidad real | D10, P7 |
-| RN8 | La firma de recepción corresponde a la versión que se vio; en una versión nueva sin firma el documento lo dice y remite a la versión firmada | AUD-47 |
+| RN8 | La firma de recepción corresponde a la versión que se vio; en una versión nueva sin firma el documento lo dice y remite a la versión firmada | D7, AUD-47 |
 | RN9 | El PDF oficial sale de la foto de la versión generada, no del catálogo de hoy; se guarda versionado y nunca se sobrescribe | D25, AUD-36 |
 | RN10 | Acciones idempotentes (`Idempotency-Key`) que no se duplican al reintentar sin señal; un rechazo queda registrado y no bloquea la cola | #25 |
 | RN11 | Las acciones concurrentes se serializan con bloqueo de filas; dos personas no producen dos números ni dos firmas | D22, AUD |
 | RN12 | Bitácora solo-agregar: quién creó, modificó (antes y después), aprobó, firmó, generó, despachó y recibió; nadie la edita ni la borra desde la app | D26 |
 | RN13 | Nada propio de ILUX en el código (nombre, logo, colores, prefijos, formato del documento, unidades): todo sale de la configuración | D20 |
 | RN14 | Se pueden eliminar solo usuarios, proyectos y clientes creados por error y nunca usados; si algo los referencia, se desactivan o archivan | D30 |
+
+**Lo que `main` todavía no cumple (22 dic):**
+- RN8: la recepción sí queda ligada a la versión firmada, pero el PDF de consulta de una versión nueva muestra la firma de la anterior como si fuera suya (#157).
+- D25 en las firmas: las de autorización y de recepción se guardan en disco, no en PostgreSQL (#156). El PDF oficial de cada versión de remisión sí está en PostgreSQL.
 
 ## 7. Datos
 
@@ -108,17 +112,17 @@ Modelo completo: [`diseno/01-modelo-de-datos.md`](diseno/01-modelo-de-datos.md).
 |---|---|
 | `cuentas` | Usuario, perfil (grupo), `Ficha` (cédula opcional, cambio de clave obligatorio) |
 | `configuracion` | `Empresa` (nombre, logo, color, formato OP, prefijos, opciones del flujo), `Unidad`, `Consecutivo` |
-| `catalogo` | Elemento (material, herramienta, equipo de seguridad) con código, nombre, unidad, tipo |
+| `catalogo` | `Material` (material, herramienta, equipo de seguridad) con código, nombre, unidad, tipo y `Grupo` |
 | `proyectos` | Cliente, Proyecto (archivables) |
-| `solicitudes` | Solicitud, elementos, datos operativos, `Autorizacion` (firma y foto) |
-| `remisiones` | Remisión, `VersionRemision` (foto del contenido, huella, vigente), elementos, conductor |
-| `recepcion` | Recepción, receptor, novedades, firma |
-| `notificaciones` | Avisos guardados y canal en vivo (`/ws/avisos/`) |
+| `solicitudes` | Solicitud, elementos, datos operativos, `Autorizacion` (firma y foto), historial |
+| `remisiones` | Remisión, `VersionRemision` (foto del contenido, huella, vigente y PDF oficial), elementos, conductor. La lógica del despacho está en `remisiones/despacho.py`. Conserva las tablas del prototipo (ver deuda en §10) |
+| `recepcion` | `Recepcion` (ligada a la versión firmada), receptor, elementos con novedad y cantidad real, firma |
+| `notificaciones` | Avisos guardados (`/api/notificaciones/`) y canal en vivo (`/ws/avisos/`) |
 | `auditoria` | `Registro` (bitácora solo-agregar con trigger) |
 | `sincronizacion` | `AccionSincronizada` (idempotencia) y paquete de descarga al celular |
-| `reportes` | Excel consolidado, historial y exportación completa |
+| `reportes` | Exportación completa (#67). Pendiente: Excel consolidado (#53) |
 
-Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`](diseno/06-donde-vive-cada-dato.md). **Todo en PostgreSQL**: firmas y PDF oficiales incluidos; sin servicio externo de archivos en V1 (D25).
+Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`](diseno/06-donde-vive-cada-dato.md). **Meta (D25): todo en PostgreSQL**, firmas y PDF oficiales incluidos, sin servicio externo de archivos en V1. Estado en `main`: el PDF oficial de cada versión de remisión ya está en PostgreSQL (`VersionRemision.pdf_oficial`); las firmas de autorización y de recepción todavía van al disco (`MEDIA_ROOT`) y se corrigen en el #156, antes del #51 y de producción.
 
 ## 8. Requisitos no funcionales
 
@@ -127,7 +131,7 @@ Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`
 - **Tiempo real (D22):** el WebSocket solo avisa; la API es la fuente de verdad; el aviso queda guardado para quien estaba sin señal.
 - **Seguridad (D26):** cookie de sesión HttpOnly + CSRF, Argon2, bloqueo por intentos, límites de peticiones, HTTPS/WSS con HSTS, base sin acceso público y usuario de base sin privilegios de borrado en la bitácora, `check --deploy` en el CI, auditoría de dependencias.
 - **Autogestión (D19):** prioridad número uno. El `/admin` de Django queda solo para el equipo.
-- **Documentos:** PDF sobre OP-I-F-01 v03 (columnas E, R, P, D; sin valores), pie «Documento · versión · Página N de M», QR con identificador firmado.
+- **Documentos:** PDF sobre OP-I-F-01 v03 (columnas E, R, P, D; sin valores) y QR con identificador firmado. Hoy cada hoja lleva arriba el título del documento y el código del formato, y abajo los datos de la empresa, la fecha de generación y «Página N». El número del documento y su versión van en la primera hoja; no se repiten en las demás ni se imprime el total de páginas.
 - **Idioma:** interfaz y código en español de Colombia; textos orientados a la persona, no al sistema.
 - **Accesibilidad móvil:** sin desborde a 360 px; campana de avisos dentro de la pantalla.
 
@@ -148,11 +152,13 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 0–1 | Alineación y fundaciones: sesión segura, bitácora, perfiles, configuración, consecutivos, usuarios, sin conexión, importador de catálogo | Hecho |
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
-| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho, #51 mezclado el 22 dic |
-| 5 | Excel consolidado, historial y bitácora con filtros, centro de avisos, búsqueda, panel de catálogo y exportación completa | **Siguiente** |
+| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51 (abierto)**. Antes de cerrarla: #156 (firmas en PostgreSQL) y #157 (RN8) |
+| 5 | Excel consolidado (#53), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 
-Auditorías cerradas: 1 a 5 (AUD-1 a AUD-57). Última verificada: 370 pruebas de backend y 235 de frontend, y recorrido de recepción en Chrome 22/22.
+Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues (#156, #157).
+
+Verificado el 22 dic sobre `main`: 349 pruebas de backend (94 % de cobertura) y 232 de frontend, todas en verde; ruff, Prettier, ESLint, `makemigrations --check`, `check --deploy`, pip-audit, `npm audit --omit=dev` y la imagen Docker sin errores; recorrido de líder y director a 360 px y en escritorio sin desborde ni errores de consola.
 
 Plazo (D28): dos meses de implementación, tentativamente enero y febrero de 2027, contados desde la formalización y la información inicial; objetivo interno de 40 días.
 
