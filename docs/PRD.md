@@ -100,8 +100,7 @@ Cambios de estado **solo en la capa de servicios** (D23); cada uno revisa perfil
 | RN13 | Nada propio de ILUX en el código (nombre, logo, colores, prefijos, formato del documento, unidades): todo sale de la configuración | D20 |
 | RN14 | Se pueden eliminar solo usuarios, proyectos y clientes creados por error y nunca usados; si algo los referencia, se desactivan o archivan | D30 |
 
-**Lo que `main` todavía no cumple (22 dic):**
-- RN8: la recepción sí queda ligada a la versión firmada, pero el PDF de consulta de una versión nueva muestra la firma de la anterior como si fuera suya (#157).
+RN8 se cumple desde el #157: si la versión que se muestra no es la firmada, la pantalla, el PDF y el Excel no muestran la firma y dicen qué versión se firmó. Cuando exista el soporte de recepción (#51), también remitirán a él.
 
 ## 7. Datos
 
@@ -151,11 +150,11 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 0–1 | Alineación y fundaciones: sesión segura, bitácora, perfiles, configuración, consecutivos, usuarios, sin conexión, importador de catálogo | Hecho |
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
-| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51 (abierto)** y el #157 (RN8). Las firmas pasaron a PostgreSQL en el #156 |
+| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51 (abierto)**. Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
 | 5 | Excel consolidado (#53), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 
-Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues (#156, #157).
+Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues y ya se corrigieron (#156, #157).
 
 Verificado el 22 dic sobre `main`: 349 pruebas de backend (94 % de cobertura) y 232 de frontend, todas en verde; ruff, Prettier, ESLint, `makemigrations --check`, `check --deploy`, pip-audit, `npm audit --omit=dev` y la imagen Docker sin errores; recorrido de líder y director a 360 px y en escritorio sin desborde ni errores de consola.
 

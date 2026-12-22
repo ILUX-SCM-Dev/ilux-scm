@@ -4,6 +4,7 @@ import hashlib
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
@@ -143,9 +144,29 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
     return rec
 
 
-def resumen(rec):
-    """Lo que se muestra de una recepción (también en el detalle y el PDF de la remisión)."""
+def firmo_la_version(rec, version):
+    """RN8 (D7, #157): una recepción solo vale para la versión que se firmó. Una versión posterior (almacén la
+    modificó, o se firmó sin señal sobre una vieja) no está firmada: sus documentos no muestran esa firma."""
+    return rec is not None and version is not None and rec.version_id == version.pk
+
+
+def aviso_otra_version(rec, version):
+    """Texto para la pantalla, el PDF y el Excel cuando la versión que se muestra no es la firmada (RN8)."""
+    cuando = timezone.localtime(rec.firmada_en_dispositivo or rec.recibida_en).strftime("%d/%m/%Y %H:%M")
+    return (
+        f"Esta versión ({version.numero}) no tiene firma de recepción. La recepción que firmó {_nombre(rec.receptor)} "
+        f"el {cuando} corresponde a la versión {rec.version.numero}."
+    )
+
+
+def resumen(rec, version=None):
+    """Lo que se muestra de una recepción en el detalle de la remisión. `version` es la que se muestra (la vigente
+    si no se dice): si no es la firmada, `firmo_esta_version` es falso y `aviso` lo explica (RN8)."""
+    version = version or rec.remision.vigente
+    firmo = firmo_la_version(rec, version)
     return {
+        "firmo_esta_version": firmo,
+        "aviso": "" if firmo else aviso_otra_version(rec, version),
         "id": str(rec.pk),
         "receptor_nombre": _nombre(rec.receptor),
         "recibida_en": rec.recibida_en,

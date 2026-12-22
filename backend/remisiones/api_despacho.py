@@ -265,7 +265,7 @@ class RemisionDetalle(RemisionLista):
         """#48–#50: quién recibió, cuándo, sobre qué versión y las novedades de cada elemento."""
         from recepcion.servicios import resumen
 
-        return resumen(o.recepcion) if hasattr(o, "recepcion") else None
+        return resumen(o.recepcion, self._vigente(o)) if hasattr(o, "recepcion") else None
 
     def get_anulada_por_nombre(self, o):
         return _nombre(o.anulada_por)
