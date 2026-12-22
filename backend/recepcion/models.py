@@ -21,7 +21,10 @@ class Recepcion(models.Model):
     # La remisión se modificó mientras el receptor estaba sin señal: se acepta lo que firmó y se avisa (05-sin-conexion)
     version_desactualizada = models.BooleanField(default=False)
     receptor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recepciones")
-    firma = models.FileField(upload_to="recepciones/%Y/%m/")
+    # La imagen vive en la base (D25, #156). Vacía solo si el archivo ya no estaba al migrar una recepción anterior
+    imagen_firma = models.ForeignKey(
+        "auditoria.ImagenFirma", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="+"
+    )
     firma_sha256 = models.CharField(max_length=64)
     firmada_en_dispositivo = models.DateTimeField(null=True, blank=True)
     recibida_en = models.DateTimeField(auto_now_add=True)

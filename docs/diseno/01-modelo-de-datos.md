@@ -13,7 +13,6 @@ Una sección por módulo de D23. Los diagramas usan Mermaid (GitHub los dibuja).
 
 ```mermaid
 erDiagram
-    User ||--o{ Firma : "dibuja"
     User }o--|| Group : "perfil (uno)"
     User {
         int id PK
@@ -27,19 +26,16 @@ erDiagram
         int id PK
         string name UK "OPERATIVO, ALMACEN, LIDER, DIRECTOR, ADMIN"
     }
-    Firma {
-        uuid id PK
-        int usuario FK
-        bytes imagen "PNG del trazo"
+    ImagenFirma {
+        int id PK
+        bytes png "PNG del trazo"
         string sha256 "huella del PNG"
-        datetime firmada_en_dispositivo
-        datetime recibida_en
-        string ip
+        datetime creada_en
     }
 ```
 
 - Se mantiene el `User` de Django (cambiar `AUTH_USER_MODEL` a mitad de proyecto es riesgoso). Cada usuario tiene **un** perfil, que es un grupo de Django (#19). El perfil Conductor no existe (D15).
-- `Firma` es una tabla aparte (D25) y nunca se modifica. La usan la autorización de la solicitud y la recepción.
+- La imagen de cada firma vive en `auditoria.ImagenFirma` (#156, D25): tabla aparte en la base, nunca en el disco, y solo se agrega (modelo, QuerySet y trigger en PostgreSQL, como la bitácora). La enlazan `Autorizacion.imagen_firma` y `Recepcion.imagen_firma`; quién firmó, cuándo y desde dónde quedan en esas filas y en la bitácora.
 - Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. Desde el #46 recibe el usuario con sesión (`Recepcion.receptor`, D16). `Empleado` y las tablas del prototipo (`RemisionPrototipo`, `ItemRemisionPrototipo`, su `Firma` y `Devolucion`) ya no se usan ni se llenan; se conservan solo porque el código de Herramientas (fase 2) las lee. Se borran cuando la fase 2 se rehaga sobre la remisión nueva.
 
 ## Configuración (`configuracion`)
@@ -197,7 +193,7 @@ erDiagram
         uuid solicitud FK
         string tipo "LIDER o DIRECTOR"
         int usuario FK
-        file imagen "PNG; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
+        int imagen_firma FK "ImagenFirma; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
         string sha256 "huella de la imagen, también en la bitácora"
         datetime fecha
     }
@@ -292,13 +288,13 @@ erDiagram
     Remision ||--o| Recepcion : "una sola (P2)"
     Recepcion ||--|{ RecepcionElemento : "elemento por elemento"
     ElementoRemision ||--o| RecepcionElemento : ""
-    Firma ||--|| Recepcion : ""
+    ImagenFirma ||--o| Recepcion : ""
     Recepcion {
         uuid id PK "creado en el celular"
         int remision FK "UNIQUE: gana la primera"
         int version_recibida "versión escaneada"
         int receptor FK "quien escanea con sesión"
-        uuid firma FK
+        int imagen_firma FK "ImagenFirma (#156)"
         datetime firmada_en_dispositivo
         datetime recibida_en "llegada al servidor"
         bool con_novedades

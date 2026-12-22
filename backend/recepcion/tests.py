@@ -6,7 +6,7 @@ import uuid
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from notificaciones.models import Notificacion
@@ -234,6 +234,10 @@ class ALaVezTests(Base, TransactionTestCase):
     def test_dos_firman_a_la_vez_gana_una(self):
         _, d = self.despachada()
         q = self.escanear(d).json()
+        antes = ImagenFirma.objects.count()  # la de la autorización
         codigos = en_hilos(lambda: self.recibir(q)[0].status_code, lambda: self.recibir(q, u=self.op)[0].status_code)
         self.assertEqual(sorted(codigos), [201, 409])
         self.assertEqual(Recepcion.objects.count(), 1)
+        # La imagen de la que perdió no queda guardada (#156): va en el mismo punto de guardado que la recepción
+        self.assertEqual(ImagenFirma.objects.count(), antes + 1)
+        self.assertEqual(Recepcion.objects.get().imagen_firma, ImagenFirma.objects.latest("pk"))

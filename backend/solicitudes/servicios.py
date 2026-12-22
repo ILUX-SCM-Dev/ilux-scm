@@ -8,13 +8,12 @@ import hashlib
 import json
 from decimal import Decimal
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import diferencias, registrar
 from configuracion.consecutivos import formato_solicitud, siguiente_solicitud
 from configuracion.models import Empresa
@@ -298,12 +297,12 @@ def _firma(sol, usuario, imagen):
         solicitud=sol,
         tipo=perfil,
         usuario=usuario,
+        imagen_firma=ImagenFirma.guardar(imagen),  # en la base, no en el disco (D25, #156)
         sha256=hashlib.sha256(imagen).hexdigest(),
         contenido=contenido,
         contenido_sha256=huella(contenido),
         version_firmada=sol.version,  # la que vio quien firma: _version() ya la comprobó (AUD-15)
     )
-    a.imagen.save(f"{sol.pk}-{perfil.lower()}.png", ContentFile(imagen), save=False)
     a.save()
     registrar(
         Registro.Accion.FIRMAR,

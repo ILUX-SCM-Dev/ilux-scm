@@ -368,11 +368,13 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         ]
 
     if rec is not None:
+        img = P("(imagen de la firma no disponible)", "peq")  # recepciones viejas sin archivo al migrar (#156)
         try:
-            with rec.firma.open("rb") as f:
-                img = Image(BytesIO(f.read()), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
-        except Exception:  # noqa: BLE001  (un archivo que falta no impide el documento)
-            img = P("(imagen de la firma no disponible)", "peq")
+            if rec.imagen_firma is not None:
+                png = bytes(rec.imagen_firma.png)
+                img = Image(BytesIO(png), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
+        except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+            pass
         quien = rec.receptor.get_full_name() or rec.receptor.username
         recepcion = [
             P("Recibido por", "etq"),
