@@ -1,6 +1,6 @@
 from django.db import transaction
 from django.db.models import Count, Prefetch, Q
-from django.http import FileResponse, HttpResponse
+from django.http import HttpResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
@@ -280,9 +280,9 @@ class SolicitudViewSet(
         # D1: la imagen de la firma solo para la líder, el director y el administrador
         if not puede(request.user, "solicitud.ver_firmas"):
             raise NotFound()
-        a = self._sol(pk).autorizaciones.filter(pk=autorizacion).first()
-        if a is None:
+        a = self._sol(pk).autorizaciones.select_related("imagen_firma").filter(pk=autorizacion).first()
+        if a is None or a.imagen_firma is None:
             raise NotFound()
-        r = FileResponse(a.imagen.open("rb"), content_type="image/png")
+        r = HttpResponse(bytes(a.imagen_firma.png), content_type="image/png")
         r["Cache-Control"] = "private, no-store"
         return r

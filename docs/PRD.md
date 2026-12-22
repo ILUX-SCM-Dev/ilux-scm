@@ -102,7 +102,6 @@ Cambios de estado **solo en la capa de servicios** (D23); cada uno revisa perfil
 
 **Lo que `main` todavía no cumple (22 dic):**
 - RN8: la recepción sí queda ligada a la versión firmada, pero el PDF de consulta de una versión nueva muestra la firma de la anterior como si fuera suya (#157).
-- D25 en las firmas: las de autorización y de recepción se guardan en disco, no en PostgreSQL (#156). El PDF oficial de cada versión de remisión sí está en PostgreSQL.
 
 ## 7. Datos
 
@@ -122,7 +121,7 @@ Modelo completo: [`diseno/01-modelo-de-datos.md`](diseno/01-modelo-de-datos.md).
 | `sincronizacion` | `AccionSincronizada` (idempotencia) y paquete de descarga al celular |
 | `reportes` | Exportación completa (#67). Pendiente: Excel consolidado (#53) |
 
-Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`](diseno/06-donde-vive-cada-dato.md). **Meta (D25): todo en PostgreSQL**, firmas y PDF oficiales incluidos, sin servicio externo de archivos en V1. Estado en `main`: el PDF oficial de cada versión de remisión ya está en PostgreSQL (`VersionRemision.pdf_oficial`); las firmas de autorización y de recepción todavía van al disco (`MEDIA_ROOT`) y se corrigen en el #156, antes del #51 y de producción.
+Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`](diseno/06-donde-vive-cada-dato.md). **Meta (D25): todo en PostgreSQL**, firmas y PDF oficiales incluidos, sin servicio externo de archivos en V1. Estado en `main`: el PDF oficial de cada versión de remisión está en `VersionRemision.pdf_oficial` y las firmas de autorización y de recepción en `auditoria.ImagenFirma` (#156). Solo las tablas del prototipo siguen usando el disco.
 
 ## 8. Requisitos no funcionales
 
@@ -152,7 +151,7 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 0–1 | Alineación y fundaciones: sesión segura, bitácora, perfiles, configuración, consecutivos, usuarios, sin conexión, importador de catálogo | Hecho |
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
-| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51 (abierto)**. Antes de cerrarla: #156 (firmas en PostgreSQL) y #157 (RN8) |
+| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51 (abierto)** y el #157 (RN8). Las firmas pasaron a PostgreSQL en el #156 |
 | 5 | Excel consolidado (#53), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 

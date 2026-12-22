@@ -3,12 +3,11 @@
 import hashlib
 from decimal import Decimal
 
-from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
@@ -107,9 +106,10 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
         firmada_en_dispositivo=firmada_en,
         con_novedades=bool(novedades),
     )
-    rec.firma.save(f"{rem.pk}.png", ContentFile(firma), save=False)
     try:
         with transaction.atomic():
+            # La imagen va en la base (D25, #156) y en el mismo punto de guardado: si otra firma ganó, no queda
+            rec.imagen_firma = ImagenFirma.guardar(firma)
             rec.save(force_insert=True)
     except IntegrityError:  # otra firma llegó primero (P2)
         rem.refresh_from_db()

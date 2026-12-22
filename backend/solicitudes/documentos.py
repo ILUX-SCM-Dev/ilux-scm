@@ -215,11 +215,14 @@ def _aviso(texto, fg, bg, ancho):
 
 
 def _imagen_firma(aut):
+    # La imagen está en la base (#156); falta solo en firmas viejas cuyo archivo no estaba al migrarlas
     try:
-        with aut.imagen.open("rb") as f:
-            return Image(BytesIO(f.read()), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
-    except Exception:  # noqa: BLE001  (un archivo que falta no impide el documento)
-        return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+        if aut.imagen_firma is not None:
+            png = bytes(aut.imagen_firma.png)
+            return Image(BytesIO(png), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
+    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+        pass
+    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
 
 
 def generar_pdf(sol, ver_firmas):
