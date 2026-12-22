@@ -587,6 +587,19 @@ textarea:disabled {
   flex: none;
   margin-top: 2px;
 }
+/* Aviso que no es error: por ejemplo, la versión que se ve no es la firmada (RN8, #157) */
+.msg-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  color: var(--aviso);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.msg-aviso svg {
+  flex: none;
+  margin-top: 2px;
+}
 .msg-ok {
   color: var(--ok-texto);
   font-size: 0.9375rem;

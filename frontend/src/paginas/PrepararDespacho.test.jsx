@@ -521,6 +521,8 @@ describe('Preparar el despacho (#40)', () => {
             con_novedades: true,
             version: 1,
             version_desactualizada: false,
+            firmo_esta_version: true,
+            aviso: '',
             elementos: [
               { elemento: 1, material: 1, resultado: 'RECIBIDO', recibido: '12.50', novedad: '' },
               { elemento: 2, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' },
@@ -531,6 +533,48 @@ describe('Preparar el despacho (#40)', () => {
       montar()
       expect(await screen.findByText(/Recibida por/)).toHaveTextContent('Ana Ruiz')
       expect(screen.getByText(/200 Tubo: llegó 3 de 4 · Uno roto/)).toBeInTheDocument()
+    })
+
+    it('#157 (RN8): si la firma es de otra versión lo avisa y compara con la versión firmada', async () => {
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'RECIBIDA_NOVEDADES',
+          estado_nombre: 'Recibida con novedades',
+          version_vigente: 2,
+          versiones: [
+            {
+              numero: 2,
+              motivo: 'Corrección',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-07T10:00:00Z',
+              elementos: [],
+            },
+            {
+              numero: 1,
+              motivo: '',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-03T10:00:00Z',
+              elementos: [{ material: 2, codigo: '200', nombre: 'Tubo', cantidad: '6.00', unidad: 'UND' }],
+            },
+          ],
+          recepcion: {
+            receptor_nombre: 'Ana Ruiz',
+            recibida_en: '2030-01-06T15:00:00Z',
+            con_novedades: true,
+            version: 1,
+            version_desactualizada: false,
+            firmo_esta_version: false,
+            aviso:
+              'Esta versión (2) no tiene firma de recepción. La recepción que firmó Ana Ruiz el 06/01/2030 10:00 corresponde a la versión 1.',
+            elementos: [{ elemento: 9, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' }],
+          },
+        }),
+      )
+      montar()
+      expect(await screen.findByText(/no tiene firma de recepción/)).toHaveTextContent('corresponde a la versión 1')
+      expect(screen.queryByText(/Recibida por/)).not.toBeInTheDocument()
+      expect(screen.getByText('Novedades de la versión 1:')).toBeInTheDocument()
+      expect(screen.getByText(/200 Tubo: llegó 3 de 6 · Uno roto/)).toBeInTheDocument() // la cantidad de la versión 1
     })
   })
 })

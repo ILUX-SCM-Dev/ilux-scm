@@ -108,17 +108,28 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
 function EstadoEspecial({ d }) {
   const rec = d.recepcion
   if (rec) {
-    const porElemento = new Map((d.elementos || []).map((e) => [e.material, e]))
+    // RN8 (#157): la API dice si la firma es de la versión que se muestra. Si no, se avisa y las novedades se
+    // comparan con la versión que se firmó, no con la vigente.
+    const otraVersion = rec.firmo_esta_version === false
+    const firmada = otraVersion ? (d.versiones || []).find((v) => v.numero === rec.version) : null
+    const porElemento = new Map(((otraVersion ? firmada?.elementos : d.elementos) || []).map((e) => [e.material, e]))
     const novedades = rec.elementos.filter((x) => x.resultado === 'NOVEDAD')
     return (
       <section className="card stack-sm" aria-labelledby="recepcion-titulo">
         <h2 id="recepcion-titulo">Recepción</h2>
-        <p>
-          Recibida por <strong>{rec.receptor_nombre}</strong> el{' '}
-          {fmtFecha(rec.firmada_en_dispositivo || rec.recibida_en)}{' '}
-          {rec.con_novedades ? 'con novedades' : 'sin novedades'}.
-          {rec.version_desactualizada && ` Firmó la versión ${rec.version}, que después se modificó.`}
-        </p>
+        {otraVersion ? (
+          <p className="msg-aviso" role="status">
+            <Icono n="alerta" size={18} />
+            {rec.aviso}
+          </p>
+        ) : (
+          <p>
+            Recibida por <strong>{rec.receptor_nombre}</strong> el{' '}
+            {fmtFecha(rec.firmada_en_dispositivo || rec.recibida_en)}{' '}
+            {rec.con_novedades ? 'con novedades' : 'sin novedades'}.
+          </p>
+        )}
+        {novedades.length > 0 && otraVersion && <p className="muted">Novedades de la versión {rec.version}:</p>}
         {novedades.length > 0 && (
           <ul>
             {novedades.map((x) => {

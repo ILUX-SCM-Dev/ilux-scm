@@ -271,9 +271,13 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         ]
     ]
     observaciones = []
+    from recepcion.servicios import aviso_otra_version, firmo_la_version  # recepcion importa remisiones
+
     rec = getattr(rem, "recepcion", None) if not oficial else None
+    mostrada = version or rem.vigente
+    firmo = firmo_la_version(rec, mostrada)  # RN8: la firma solo vale para la versión firmada (#157)
     recibidos = {}
-    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+    if firmo:
         for x in rec.elementos.select_related("elemento"):
             recibidos[x.elemento.material_id] = x
     for e in d["elementos"]:
@@ -367,7 +371,13 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             Spacer(1, 3 * mm),
         ]
 
-    if rec is not None:
+    if rec is not None and not firmo:
+        recepcion = [
+            P("Recibido por", "etq"),
+            Spacer(1, 4 * mm),
+            Paragraph(f"<b>{_escape(aviso_otra_version(rec, mostrada))}</b>", ST["peq"]),
+        ]
+    elif rec is not None:
         img = P("(imagen de la firma no disponible)", "peq")  # recepciones viejas sin archivo al migrar (#156)
         try:
             if rec.imagen_firma is not None:
@@ -446,9 +456,14 @@ def generar_excel(rem, version=None):
         datos.append(("Motivo de anulación", rem.motivo_anulacion))
     if _origen(d):
         datos.append(("Origen de los datos", _origen(d)))
+    from recepcion.servicios import aviso_otra_version, firmo_la_version  # recepcion importa remisiones
+
     rec = getattr(rem, "recepcion", None)
+    mostrada = version or rem.vigente
     recibidos_excel = {}
-    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+    if rec is not None and not firmo_la_version(rec, mostrada):
+        datos.append(("Recepción", aviso_otra_version(rec, mostrada)))  # RN8 (#157)
+    elif rec is not None:
         recibidos_excel = {x.elemento.material_id: x.recibido for x in rec.elementos.select_related("elemento")}
         quien = rec.receptor.get_full_name() or rec.receptor.username
         datos.append(("Recibido por", f"{quien} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))
