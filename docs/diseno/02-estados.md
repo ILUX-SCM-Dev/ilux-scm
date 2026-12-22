@@ -1,6 +1,6 @@
 # 02 · Estados
 
-Los cambios de estado viven **solo** en la capa de servicios (`solicitudes/servicios.py`, `remisiones/servicios.py`, `recepcion/servicios.py`, D23). Cada transición: revisa el perfil, revisa el estado actual y la `version`, guarda, escribe en la bitácora y publica su aviso después del commit (D22). Ninguna vista ni serializer cambia `estado` directamente.
+Los cambios de estado viven **solo** en la capa de servicios (`solicitudes/servicios.py`, `remisiones/despacho.py`, `recepcion/servicios.py`, D23). Cada transición: revisa el perfil, revisa el estado actual y la `version`, guarda, escribe en la bitácora y publica su aviso después del commit (D22). Ninguna vista ni serializer cambia `estado` directamente.
 
 ## Solicitud (§10.1 + Cancelada)
 

@@ -10,7 +10,7 @@ Aplicación web (PWA) para **ILUX Ingeniería S.A.S.**, su primer cliente. El fl
 
 Funciona sin señal dentro del alcance de D11 y avisa en vivo.
 
-Proyecto de Sistemas de Información (EAFIT, 2026-2). La V1 se construye por fases según [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md). Desde el #46 ya no queda el prototipo de remisiones: el flujo es solicitud → autorización → despacho → remisión → recepción con QR y firma.
+Proyecto de Sistemas de Información (EAFIT, 2026-2). La V1 se construye por fases según [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md); qué está hecho y qué falta está en [`docs/PRD.md`](docs/PRD.md). Desde el #46 ya no queda el prototipo de remisiones: el flujo es solicitud → autorización → despacho → remisión → recepción con QR y firma.
 
 | Capa | Tecnología |
 |---|---|
@@ -24,16 +24,23 @@ Proyecto de Sistemas de Información (EAFIT, 2026-2). La V1 se construye por fas
 ```
 backend/            Django (manage.py, requirements*.txt, iniciar.* y demo_https.*)
   config/           Ajustes por entorno (settings/base, dev, test, prod), rutas, ASGI y /api/salud/
-  cuentas/          Sesión con cookie, CSRF, bloqueo por intentos y perfiles
+  cuentas/          Sesión con cookie, CSRF, bloqueo por intentos, perfiles y permisos (permisos.py), usuarios
+  configuracion/    Empresa (nombre, logo, formato, opciones del flujo), unidades y consecutivos
+  catalogo/         Materiales del catálogo e importador Excel/CSV
+  proyectos/        Clientes y proyectos
+  solicitudes/      Solicitud, revisión, firmas de autorización, historial, PDF y Excel
+  remisiones/       Despacho y remisiones con versiones (despacho.py), PDF OP-I-F-01 y Excel.
+                    Conserva las tablas del prototipo para la fase 2
+  recepcion/        Recepción con QR, novedades y firma
+  notificaciones/   Avisos guardados y en vivo por WebSocket (/ws/avisos/)
   auditoria/        Bitácora: solo se agrega (#21)
-  catalogo/         Elementos del catálogo, importador Excel/CSV
-  remisiones/       Prototipo de remisiones (PDF, Excel, firma). Se rehace en la Fase 3
-  notificaciones/   Avisos en vivo por WebSocket (/ws/avisos/)
-  configuracion/ proyectos/ solicitudes/ recepcion/ reportes/ sincronizacion/
-                    Módulos de D23 que se llenan en su issue
+  sincronizacion/   Idempotencia de la cola sin conexión y paquete para el celular
+  reportes/         Exportación completa (#67)
   data/             Catálogo real de ILUX (no va en git)
-frontend/           React + Vite. src/componentes/campos = campos reutilizables (#24)
-docs/               Requerimientos, decisiones, diseño y ADR
+frontend/           React + Vite (PWA). src/paginas, src/solicitudes, src/despacho, src/recepcion,
+                    src/sinconexion (IndexedDB y cola), src/vivo (avisos); src/componentes/campos (#24)
+docs/               PRD, requerimientos, decisiones, diseño, ADR y flujo de trabajo
+CLAUDE.md           Reglas para trabajar con Claude Code (y para cualquiera que programe)
 docker-compose.yml  PostgreSQL y Valkey para desarrollo
 Dockerfile          Imagen de producción (compila el front y sirve todo con Uvicorn)
 ```
@@ -98,7 +105,7 @@ Con `npm run dev` está la vitrina de los campos de formulario en `/componentes`
 ruff format --check . && ruff check .
 python manage.py makemigrations --check --dry-run --settings=config.settings.test
 coverage run manage.py test --settings=config.settings.test && coverage report
-pip-audit -r requirements.txt
+pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940   # el mismo CVE que ignora el CI (ci.yml dice por qué)
 
 # frontend/
 npm run format:check && npm run lint && npm test && npm run build
@@ -117,9 +124,10 @@ GitHub lo aplica solo en la vista de *blame*.
 
 ## Cómo trabajamos
 
-- Flujo con ramas, PR y CI, convenciones y definición de terminado: [`docs/flujo-de-trabajo.md`](docs/flujo-de-trabajo.md).
+- Punto de entrada, alcance y estado actual: [`docs/PRD.md`](docs/PRD.md). Reglas para programar (personas o Claude Code): [`CLAUDE.md`](CLAUDE.md).
+- Flujo con ramas, PR y CI, revisión y definición de terminado: [`docs/flujo-de-trabajo.md`](docs/flujo-de-trabajo.md).
 - Qué hace la V1 y el roadmap: [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md).
-- Decisiones D1–D29 y preguntas a ILUX: [`docs/decisiones.md`](docs/decisiones.md).
+- Decisiones D1–D31 y preguntas a ILUX (P1–P12): [`docs/decisiones.md`](docs/decisiones.md).
 - Diseño (modelo de datos, estados, permisos, API, eventos, sin conexión): [`docs/diseno/`](docs/diseno/README.md).
 - Arquitectura: [`docs/adr/`](docs/adr/README.md).
 - Diseño visual del front (marca, colores, accesibilidad): [`frontend/DISENO.md`](frontend/DISENO.md).

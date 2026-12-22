@@ -44,8 +44,10 @@ Así no hay dos lugares diciendo cosas distintas.
    ```
    En la descripción escribir `Closes #12` para que el issue se cierre solo al mezclar.
    Tiene que ser en inglés (`Closes`, `Fixes` o `Resolves`): GitHub no reconoce "Cierra" y el issue queda abierto.
-5. Con el CI en verde, quien abrió el PR lo puede mezclar (desde el 14 dic GitHub no exige la aprobación de otro integrante). Pedir revisión sigue siendo buena idea en lo que toque la sesión, el sin conexión o las migraciones.
+5. **La revisión es el CI más la revisión humana.** Con el CI en verde, quien abrió el PR lo puede mezclar (desde el 14 dic GitHub no exige la aprobación de otro integrante, D26), salvo si toca la sesión, el sin conexión o las migraciones: ahí otra persona lo lee y lo aprueba en el PR antes de mezclar. En la descripción del PR se señala qué partes necesitan esa lectura.
 6. Mezclar con **Squash and merge** y borrar la rama.
+
+Todo cambio entra por un PR con su CI: no se pasan cambios por fuera del repositorio (archivos comprimidos, copias sueltas) para revisarlos o mezclarlos a mano.
 
 ### Formato antes de cada commit
 
@@ -55,6 +57,8 @@ El CI revisa el formato y las reglas; si algo no cumple, el PR sale en rojo. Ant
 cd backend && ruff format . && ruff check . --fix && cd ..
 cd frontend && npm run format && npm run lint && cd ..
 ```
+
+La lista completa de lo que corre el CI (pruebas, migraciones, auditoría de dependencias) está en `CLAUDE.md` y en el README.
 
 `ruff` se instala con `pip install -r requirements-dev.txt`. Los finales de línea son LF en todos los sistemas (`.gitattributes`); en VS Code conviene la extensión EditorConfig, que lee `.editorconfig`.
 
@@ -79,5 +83,5 @@ Nunca se hace push directo a `main` (el plan gratis no permite bloquearlo en rep
 - **Terminado** = pruebas nuevas y CI en verde; permisos por perfil revisados en la capa de servicios, la API y la pantalla; cambios de datos en la bitácora; sin conexión si está dentro del alcance de D11 (si no, la pantalla avisa que requiere conexión); los cambios de estado publican su aviso en vivo (D22); nada propio de ILUX escrito en el código (D20); horas reales registradas.
 - **Horas reales:** al cerrar un issue, anotar en el campo *Horas reales* del Project cuántas horas tomó. Sirve para afinar las próximas cotizaciones.
 - Un bug encontrado en el camino = issue aparte con la plantilla Bug, colgado de la épica donde apareció.
-- Requerimientos: `docs/requerimientos-v1.md`. Decisiones: `docs/decisiones.md` (D1–D29). Arquitectura: `docs/adr/`. Diseño: `docs/diseno/`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.
+- Punto de entrada y estado: `docs/PRD.md`. Requerimientos: `docs/requerimientos-v1.md`. Decisiones: `docs/decisiones.md` (D1–D31, P1–P12). Arquitectura: `docs/adr/`. Diseño: `docs/diseno/`. Cualquier cambio a una regla lo aprueba ILUX antes de programarlo.
 - El repositorio es público: nada de precios, contratos ni datos personales (cédulas, firmas, listas de empleados) en issues, commits o documentos.
