@@ -139,6 +139,7 @@ export async function descargar(path, nombreSugerido = 'archivo') {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 10000)
+  return { acotado: res.headers.get('x-excel-acotado') === '1' } // el Excel no trae todo (AUD-57)
 }
 
 export async function blobUrl(path) {
