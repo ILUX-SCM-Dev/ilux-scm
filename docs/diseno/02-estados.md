@@ -13,7 +13,8 @@ stateDiagram-v2
     EnRevision --> PendienteAprobacionCliente: aprobar revisión, con Cotización
     EnRevision --> PendienteAutorizacion: aprobar revisión, sin Cotización
     EnRevision --> Autorizada: aprobar y firmar (Q2), sin Cotización
-    PendienteAprobacionCliente --> PendienteAutorizacion: marcar aprobación del cliente
+    PendienteAprobacionCliente --> PendienteAutorizacion: marcar aprobación del cliente, sin firma
+    PendienteAprobacionCliente --> Autorizada: marcar aprobación del cliente, ya firmada
     PendienteAutorizacion --> Autorizada: firma de la líder o de Diana (D2)
     Autorizada --> EnProcesoDespacho: almacén crea la primera remisión
     EnProcesoDespacho --> RemisionadaCompletamente: se genera la remisión marcada como última (D5)
@@ -34,7 +35,7 @@ stateDiagram-v2
 | modificar en revisión | Líder | En revisión; cada cambio a la bitácora | — |
 | devolver | Líder | Comentario obligatorio | `solicitud.devuelta` → solicitante |
 | aprobar revisión | Líder | Pasa a aprobación del cliente si tiene Cotización y la opción está activa en la configuración (D20); si no, a Pendiente de autorización | `solicitud.pendiente_autorizacion` → DIRECTOR (solo si queda pendiente) |
-| marcar aprobación del cliente | Líder | Pendiente de aprobación del cliente | — |
+| marcar aprobación del cliente | Líder | Pendiente de aprobación del cliente. Si la líder ya la había firmado al aprobar la revisión, pasa a Autorizada; si no, a Pendiente de autorización | Siempre `solicitud.cotizacion_aprobada` → solicitante (#55). Si ya estaba firmada, además `solicitud.autorizada` → ALMACEN y `solicitud.autorizada_solicitante` → solicitante (#174); si no, `solicitud.pendiente_autorizacion` → DIRECTOR |
 | firmar | Líder o Director | Pendiente de autorización (o En revisión con "aprobar y firmar"); con una firma basta (D2) | `solicitud.autorizada` → ALMACEN · `solicitud.autorizada_solicitante` → solicitante (#174) |
 | primera remisión | Sistema (al crear almacén la remisión en preparación) | Autorizada | `solicitud.en_despacho` → solicitante |
 | remisionada completamente | Sistema (al generar la remisión marcada como última) | En proceso de despacho | `solicitud.remisionada` → solicitante, LIDER |
