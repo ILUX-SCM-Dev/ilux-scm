@@ -49,6 +49,35 @@ describe('lineasDeCambios', () => {
     expect(nombres({ username: 'ana', is_active: true, cedula: '••••0123' })).toEqual(['Usuario', 'Activo', 'Cédula'])
   })
 
+  it('nombra los campos de la configuración y conserva su identificador técnico (#175)', () => {
+    // Los de CAMPOS_EMPRESA (backend/configuracion/servicios.py), más el logo y el próximo número
+    const campos = [
+      'nombre',
+      'nit',
+      'direccion',
+      'telefono',
+      'correo',
+      'color_principal',
+      ...['remision', 'solicitud', 'recepcion'].flatMap((d) =>
+        ['codigo', 'version', 'vigencia'].map((c) => `formato_${d}_${c}`),
+      ),
+      'prefijo_solicitud',
+      'digitos_remision',
+      'solicitud_reinicia_anual',
+      'aprobacion_cliente_con_cotizacion',
+      'remision_manual',
+      'sesion_horas',
+      'logo',
+      'siguiente',
+    ]
+    const lineas = lineasDeCambios('CONFIGURAR', Object.fromEntries(campos.map((c) => [c, ['a', 'b']])))
+    expect(lineas.filter((l) => l.nombre === l.campo)).toEqual([])
+    expect(lineas.map((l) => l.tecnico)).toEqual(campos)
+    expect(new Set(lineas.map((l) => l.nombre)).size).toBe(campos.length) // ningún nombre repetido
+    // En los demás modelos no se muestra el identificador
+    expect(lineasDeCambios('MODIFICAR', { nombre: ['a', 'b'] })[0]).not.toHaveProperty('tecnico')
+  })
+
   it('sin cambios no hay líneas', () => {
     expect(lineasDeCambios('MODIFICAR', {})).toEqual([])
     expect(lineasDeCambios('MODIFICAR', null)).toEqual([])

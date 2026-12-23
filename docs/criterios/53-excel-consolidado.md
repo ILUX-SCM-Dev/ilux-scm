@@ -19,7 +19,7 @@ Respuestas del equipo (22 dic): las solicitudes cuentan por su fecha de creació
 **Dado** el formulario de Reportes
 **Cuando** se llenan uno o varios filtros (fechas, proyecto, cliente, solicitante, receptor, conductor, número de servicio, estado, materiales)
 **Entonces** cada hoja trae solo lo que cumple todos
-**Y** conductor y receptor, que son de la remisión, dejan las solicitudes que tienen una remisión así
+**Y** conductor y receptor, que son de la remisión, dejan las solicitudes que tienen una remisión así; si van los dos, los cumple la misma remisión (AUD-55, #183)
 **Y** un estado de solicitud filtra la hoja de solicitudes y un estado de remisión la de remisiones
 **Y** los materiales dejan las solicitudes y remisiones que tengan alguno, y en las hojas de elementos solo esos materiales.
 

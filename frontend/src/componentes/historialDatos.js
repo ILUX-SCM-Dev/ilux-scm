@@ -48,6 +48,26 @@ const NOMBRES = {
   archivado: 'Archivado',
   siguiente: 'Próximo número',
   logo: 'Logo',
+  // #175: la configuración de la empresa (CAMPOS_EMPRESA en backend/configuracion/servicios.py)
+  direccion: 'Dirección',
+  telefono: 'Teléfono',
+  correo: 'Correo',
+  color_principal: 'Color principal',
+  formato_remision_codigo: 'Código del formato de la remisión',
+  formato_remision_version: 'Versión del formato de la remisión',
+  formato_remision_vigencia: 'Vigencia del formato de la remisión',
+  formato_solicitud_codigo: 'Código del formato de la solicitud',
+  formato_solicitud_version: 'Versión del formato de la solicitud',
+  formato_solicitud_vigencia: 'Vigencia del formato de la solicitud',
+  formato_recepcion_codigo: 'Código del formato del soporte de recepción',
+  formato_recepcion_version: 'Versión del formato del soporte de recepción',
+  formato_recepcion_vigencia: 'Vigencia del formato del soporte de recepción',
+  prefijo_solicitud: 'Prefijo de las solicitudes',
+  digitos_remision: 'Dígitos del número de remisión',
+  solicitud_reinicia_anual: 'El número de solicitud vuelve a 0001 cada año',
+  aprobacion_cliente_con_cotizacion: 'Con Cotización se pide la aprobación del cliente',
+  remision_manual: 'Almacén puede hacer remisiones manuales otro día',
+  sesion_horas: 'Horas que dura una sesión',
 }
 
 export function esPar(accion, campo, v) {
@@ -67,13 +87,15 @@ export function valor(v) {
 const vacio = (v) => v === null || v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
 
 // [{campo, nombre, par, antes, despues, texto}] en el orden en que se guardaron. Lo vacío se omite.
+// #175: en la configuración se conserva también el identificador técnico (`tecnico`), para poder rastrear el dato
 export function lineasDeCambios(accion, cambios) {
   return Object.entries(cambios || {})
     .filter(([, v]) => !vacio(v))
     .map(([campo, v]) => {
       const nombre = NOMBRES[campo] || campo
-      return esPar(accion, campo, v)
+      const linea = esPar(accion, campo, v)
         ? { campo, nombre, par: true, antes: valor(v[0]), despues: valor(v[1]) }
         : { campo, nombre, par: false, texto: valor(v) }
+      return accion === 'CONFIGURAR' ? { ...linea, tecnico: campo } : linea
     })
 }
