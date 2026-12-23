@@ -49,6 +49,7 @@ Dónde se revisa (las tres capas, como pide la definición de terminado):
 | Configuración de la empresa: formato, logo, opciones del flujo, unidades | — | — | — | — | ✓ |
 | Número inicial de los consecutivos (D7) | — | — | — | — | ✓ |
 | Exportación completa | — | — | — | — | ✓ |
+| Historial de una solicitud o remisión (leído de la bitácora, #165) | — | — | ✓ | ✓ | ✓ |
 | Bitácora con filtros | — | — | ✓ | ✓ | ✓ |
 | Excel consolidado (§11.2) | — | ✓ | ✓ | ✓ | ✓ |
 

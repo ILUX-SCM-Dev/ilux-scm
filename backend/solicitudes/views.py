@@ -8,7 +8,7 @@ from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from auditoria.models import Registro
+from auditoria import consulta
 from cuentas.permisos import puede
 from remisiones.models import Remision
 from sincronizacion.idempotencia import idempotente
@@ -252,28 +252,10 @@ class SolicitudViewSet(
     @action(detail=True, methods=["get"])
     def historial(self, request, pk=None):
         """Bitácora de la solicitud (#34): quién cambió qué, con el valor anterior y el nuevo. Solo para quienes ven
-        la bitácora (líder, director, administrador). Sin IP ni dispositivo: eso queda en el panel de bitácora."""
+        la bitácora (líder, director, administrador); a los demás, 404. La consulta está en `auditoria.consulta`."""
         if not puede(request.user, "bitacora.ver"):
             raise NotFound()
-        sol = self._sol(pk)
-        registros = (
-            Registro.objects.filter(modelo="solicitudes.Solicitud", objeto_id=str(sol.pk))
-            .select_related("usuario")
-            .order_by("fecha", "id")
-        )
-        return Response(
-            [
-                {
-                    "fecha": r.fecha,
-                    "usuario_nombre": (r.usuario.get_full_name() or r.usuario.username) if r.usuario else "Sistema",
-                    "accion": r.accion,
-                    "accion_nombre": r.get_accion_display(),
-                    "cambios": r.cambios,
-                    "detalle": r.detalle,
-                }
-                for r in registros
-            ]
-        )
+        return Response([consulta.fila(r) for r in consulta.historial(request.user, self._sol(pk))])
 
     @action(detail=True, methods=["get"], url_path=r"firmas/(?P<autorizacion>\d+)")
     def firma(self, request, pk=None, autorizacion=None):
