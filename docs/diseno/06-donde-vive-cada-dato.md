@@ -32,5 +32,5 @@ La tabla de arriba es el diseño. Lo que hay hoy:
 | Firmas de autorización y de recepción | PostgreSQL: `auditoria.ImagenFirma`, enlazada desde `Autorizacion.imagen_firma` y `Recepcion.imagen_firma` (#156) | Una firma vieja cuyo archivo no estaba al migrar queda sin imagen y sus documentos lo dicen |
 | PDF oficial de cada versión de remisión | PostgreSQL: `VersionRemision.pdf_oficial` (bytes) y `pdf_sha256`, guardado al generar o modificar y nunca sobrescrito | No existen `DocumentoPDF` ni `reportes.almacen`: el PDF va en la misma fila de la versión |
 | PDF de la solicitud autorizada | Se genera al pedirlo, desde la foto que guardó la firma (`Autorizacion.contenido`) | No se guarda |
-| Soporte de recepción | PostgreSQL: `Recepcion.pdf_oficial` (bytes) y `pdf_sha256`, armado al recibir desde la foto de la versión firmada y nunca sobrescrito (#51). Las recepciones anteriores lo arman al primer pedido, con leyenda | El Excel del soporte (#51, PR 2) |
+| Soporte de recepción | PostgreSQL: `Recepcion.pdf_oficial` (bytes) y `pdf_sha256`, armado al recibir desde la foto de la versión firmada y nunca sobrescrito (#51). Las recepciones anteriores lo arman al primer pedido, con leyenda. Su Excel se arma al pedirlo | — |
 | Logo de la empresa | PostgreSQL (`Empresa.logo`, bytes) | — |

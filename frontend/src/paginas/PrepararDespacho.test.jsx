@@ -538,6 +538,8 @@ describe('Preparar el despacho (#40)', () => {
       descargar.mockResolvedValue()
       await userEvent.click(screen.getByRole('button', { name: 'Soporte de recepción' }))
       expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/pdf/', 'Soporte_recepcion.pdf')
+      await userEvent.click(screen.getByRole('button', { name: 'Excel del soporte' }))
+      expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/excel/', 'Soporte_recepcion.xlsx')
     })
 
     it('#51: sin señal el soporte no se descarga y la pantalla lo dice', async () => {
@@ -560,6 +562,7 @@ describe('Preparar el despacho (#40)', () => {
       )
       montar()
       expect(await screen.findByRole('button', { name: 'Soporte de recepción' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Excel del soporte' })).toBeDisabled()
       expect(screen.getByText('Necesitas conexión para descargarlo.')).toBeInTheDocument()
     })
 

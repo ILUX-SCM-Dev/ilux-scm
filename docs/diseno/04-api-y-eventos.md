@@ -43,6 +43,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/recepciones/` | POST | Recibir y firmar (también desde la cola, con Idempotency-Key): `id` (UUID del celular), `remision`, `version` escaneada, `firmada_en`, `elementos` (`RECIBIDO` o `NOVEDAD` con `recibido` y `novedad`), `firma` (PNG). Solo Operativo/Ingeniería (D16, Q5). La primera firma gana (409 `ya_recibida`); anulada → 409 `anulada`; firmada sobre una versión vieja: se acepta y queda marcada | #48 #49 #50 |
 | `/api/recepciones/remision/{token}/` | GET | La remisión del QR para recibirla (versión vigente, nombres de su foto, conductor y la recepción si ya la hay). Sin sesión: 401 | #48 |
 | `/api/recepciones/{id}/pdf/` | GET | Soporte de recepción: el PDF guardado al recibir (desde la foto de la versión firmada). Las recepciones anteriores lo arman y guardan al primer pedido. Operativo: solo si es de su solicitud o lo recibió (403 si no) | #51 |
+| `/api/recepciones/{id}/excel/` | GET | Excel del soporte: se arma al pedirlo desde la misma foto, con las huellas de la firma y del PDF. Mismo permiso | #51 |
 | `/api/notificaciones/?no_leidas=1` · `leer/` | GET · POST | Avisos guardados y perdidos (ver «Notificaciones guardadas»). La bandeja completa es del #55 | #55 #66 |
 | `/api/bitacora/?modelo=&objeto=&usuario=&desde=&hasta=` | GET | Bitácora con filtros. **Pendiente** | #21 #54 |
 | `/api/sincronizacion/paquete/?desde=` | GET | Lo que el celular guarda para trabajar sin señal | #25 |

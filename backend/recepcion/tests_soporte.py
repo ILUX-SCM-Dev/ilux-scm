@@ -1,8 +1,11 @@
 """#51: soporte de recepción en PDF, desde la foto de la versión firmada (RN8, RN9, D25). Datos sintéticos."""
 
 import hashlib
+from decimal import Decimal
+from io import BytesIO
 from unittest import mock
 
+from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
 from auditoria.models import Registro
@@ -16,7 +19,7 @@ from .tests import Base
 from .tests_rn8 import imagenes
 
 
-class SoporteTests(Base, APITestCase):
+class Recibida(Base):
     def recibida(self, **kw):
         _, d = self.despachada()
         q = self.escanear(d).json()
@@ -27,6 +30,8 @@ class SoporteTests(Base, APITestCase):
     def bajar(self, rec, u=None):
         return self.como(u or self.alm).get(f"/api/recepciones/{rec.pk}/pdf/")
 
+
+class SoporteTests(Recibida, APITestCase):
     def test_al_recibir_se_guarda_el_soporte_con_su_huella_y_la_descarga_es_ese_mismo(self):
         _, rec = self.recibida()
         self.assertTrue(rec.pdf_sha256)
@@ -123,4 +128,79 @@ class SoporteTests(Base, APITestCase):
         d, rec = self.recibida()
         self.assertEqual(
             self.como(self.alm).get(f"/api/despachos/{d['id']}/").json()["recepcion"]["receptor"], self.op2.pk
+        )
+
+
+class SoporteExcelTests(Recibida, APITestCase):
+    """PR 2 del #51: el Excel del soporte, armado al pedirlo desde la misma foto que el PDF."""
+
+    def excel(self, rec, u=None):
+        return self.como(u or self.alm).get(f"/api/recepciones/{rec.pk}/excel/")
+
+    def leer(self, r):
+        wb = load_workbook(BytesIO(r.content))
+        datos = dict(wb["Soporte"].iter_rows(min_row=2, values_only=True))
+        filas = list(wb["Elementos"].iter_rows(min_row=2, values_only=True))
+        return datos, filas, wb
+
+    def test_excel_de_la_version_firmada_con_las_huellas_y_sin_precios(self):
+        _, d = self.despachada()
+        q = self.escanear(d).json()
+        Material.objects.filter(pk=self.cable.pk).update(nombre="Cable renombrado")
+        g = self.como(self.alm).get(f"/api/despachos/{d['id']}/").json()
+        self.como(self.alm).post(
+            f"/api/despachos/{d['id']}/modificar/",
+            {
+                "version": g["version"],
+                "motivo": "Corrección",
+                "elementos": [{"material": self.cable.id, "cantidad": "3"}],
+            },
+            format="json",
+        )
+        cable, tubo = q["elementos"]
+        res, cuerpo = self.recibir(
+            q,
+            version=1,
+            resultados=[
+                {"elemento": cable["id"], "resultado": "NOVEDAD", "recibido": "5", "novedad": "Faltó un pedazo"},
+                {"elemento": tubo["id"], "resultado": "RECIBIDO"},
+            ],
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        rec = Recepcion.objects.get(pk=cuerpo["id"])
+        r = self.excel(rec)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn(f"Soporte_recepcion_{rec.remision.numero_texto}_v1.xlsx", r["Content-Disposition"])
+        datos, filas, wb = self.leer(r)
+        self.assertEqual((datos["Versión firmada"], datos["Recibido por"], datos["Novedades"]), (1, "Ana Ruiz", "Sí"))
+        self.assertEqual(datos["Huella de la firma (SHA-256)"], rec.firma_sha256)
+        self.assertEqual(datos["Huella del PDF del soporte (SHA-256)"], rec.pdf_sha256)
+        self.assertIn("Versión desactualizada al firmar", datos)
+        self.assertEqual(
+            filas,
+            [
+                ("100", "Cable", "MT", Decimal("5.25"), Decimal("5"), "Con novedad", "Faltó un pedazo"),
+                ("200", "Tubo", "UND", Decimal("2"), Decimal("2"), "Recibido", None),
+            ],
+        )
+        self.assertEqual(set(wb.sheetnames), {"Soporte", "Elementos"})
+        self.assertEqual(list(wb["Elementos"].tables), ["Elementos"])  # tabla de Excel en la fila 1 (Power Automate)
+        self.assertFalse(wb["Soporte"]._images)  # la firma va en el PDF, no en el Excel
+
+    def test_excel_con_los_permisos_de_la_matriz(self):
+        _, rec = self.recibida()
+        for u in (self.op, self.op2, self.alm, self.lider, self.dir, self.admin):
+            self.assertEqual(self.excel(rec, u).status_code, 200, u.username)
+        self.assertEqual(self.excel(rec, usuario("op3", OPERATIVO)).status_code, 403)
+
+    def test_excel_de_una_recepcion_vieja_arma_antes_el_pdf_una_sola_vez(self):
+        _, rec = self.recibida()
+        Recepcion.objects.filter(pk=rec.pk).update(pdf_oficial=None, pdf_sha256="")
+        datos, _, _ = self.leer(self.excel(rec))
+        self.excel(rec)
+        rec.refresh_from_db()
+        self.assertTrue(rec.pdf_sha256)
+        self.assertEqual(datos["Huella del PDF del soporte (SHA-256)"], rec.pdf_sha256)
+        self.assertEqual(
+            Registro.objects.filter(accion=Registro.Accion.GENERAR, modelo="recepcion.Recepcion").count(), 1
         )

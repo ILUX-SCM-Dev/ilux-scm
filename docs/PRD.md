@@ -150,7 +150,7 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 0–1 | Alineación y fundaciones: sesión segura, bitácora, perfiles, configuración, consecutivos, usuarios, sin conexión, importador de catálogo | Hecho |
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
-| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho salvo el **#51**: el PDF del soporte está hecho (`docs/criterios/51-soporte-recepcion.md`); falta su Excel. Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
+| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho, incluido el soporte de recepción en PDF y Excel (#51, `docs/criterios/51-soporte-recepcion.md`). Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
 | 5 | Excel consolidado (#53), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 

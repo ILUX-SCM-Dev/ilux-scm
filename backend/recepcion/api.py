@@ -16,6 +16,8 @@ from sincronizacion.idempotencia import idempotente
 from . import documentos, servicios
 from .models import RecepcionElemento
 
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 
 def para_recibir(rem):
     """La remisión tal como la ve quien recibe: la versión vigente, con los nombres de su foto (AUD-36)."""
@@ -125,6 +127,16 @@ class SoporteView(APIView):
         rec = servicios.soporte(request.user, pk, request)
         resp = HttpResponse(bytes(rec.pdf_oficial), content_type="application/pdf")
         resp["Content-Disposition"] = f'attachment; filename="{documentos.nombre_archivo(rec)}"'
+        return resp
+
+
+class SoporteExcelView(APIView):
+    """GET: el Excel del soporte de recepción (#51). Se arma al pedirlo; el permiso está en el servicio."""
+
+    def get(self, request, pk):
+        rec, contenido = servicios.soporte_excel(request.user, pk, request)
+        resp = HttpResponse(contenido, content_type=XLSX)
+        resp["Content-Disposition"] = f'attachment; filename="{documentos.nombre_archivo(rec, "xlsx")}"'
         return resp
 
 

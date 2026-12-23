@@ -166,19 +166,20 @@ function EstadoEspecial({ d, online, onError }) {
   return null
 }
 
-// #51: el soporte de recepción (PDF de la versión firmada, guardado al recibir). Se descarga con señal.
+// #51: el soporte de recepción. El PDF (versión firmada, guardado al recibir) y su Excel (se arma al pedirlo).
+// Se descargan con señal.
 export function BotonSoporte({ rec, online, onError }) {
+  const bajar = (ext) =>
+    descargar(`/recepciones/${rec.id}/${ext}/`, `Soporte_recepcion.${ext === 'pdf' ? 'pdf' : 'xlsx'}`).catch((e) =>
+      onError(e.message),
+    )
   return (
     <div className="fila-izq">
-      <button
-        type="button"
-        className="btn btn-sec"
-        onClick={() =>
-          descargar(`/recepciones/${rec.id}/pdf/`, 'Soporte_recepcion.pdf').catch((e) => onError(e.message))
-        }
-        disabled={!online}
-      >
+      <button type="button" className="btn btn-sec" onClick={() => bajar('pdf')} disabled={!online}>
         <Icono n="pdf" size={18} /> Soporte de recepción
+      </button>
+      <button type="button" className="btn btn-sec" onClick={() => bajar('excel')} disabled={!online}>
+        <Icono n="excel" size={18} /> Excel del soporte
       </button>
       {!online && <span className="ayuda">Necesitas conexión para descargarlo.</span>}
     </div>
