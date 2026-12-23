@@ -10,6 +10,8 @@ from rest_framework.test import APIClient, APITestCase
 
 from auditoria.models import Registro
 from catalogo.models import Material
+from cuentas.permisos import OPERATIVO
+from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 from recepcion.tests import Base
 from remisiones.models import Remision
@@ -88,6 +90,37 @@ class ConsolidadoTests(Base, APITestCase):
                 _, h = self.leer(self.bajar(**filtros))
                 got_sols, got_rems = self.numeros(h)
                 self.assertEqual((sorted(got_sols), got_rems), (sorted(sols), rems))
+
+    def test_conductor_y_receptor_se_cumplen_en_la_misma_remision(self):
+        """AUD-55: S tiene la remisión A (Carlos la llevó, la recibió Pedro) y la B (Andrés, Juan)."""
+        pedro, juan = (usuario(n, OPERATIVO, first_name=n.title()) for n in ("pedro", "juan"))
+        s = self.autorizada()
+        numeros = {}
+        for conductor, receptor in (("Carlos", pedro), ("Andrés", juan)):
+            g = self.remision(
+                s, [{"material": self.cable.id, "cantidad": "1"}, {"material": self.tubo.id, "cantidad": "1"}]
+            )
+            d = self.como(self.alm).post(
+                f"/api/despachos/{g['id']}/despachar/", {"version": g["version"], "conductor": conductor}, format="json"
+            )
+            r, _ = self.recibir(self.escanear(d.json(), receptor).json(), u=receptor)
+            self.assertEqual(r.status_code, 201, r.content)
+            numeros[conductor] = g["numero_texto"]
+        a, b, ambos = numeros["Carlos"], numeros["Andrés"], f"{self.cable.pk},{self.tubo.pk}"
+        casos = [
+            ({"conductor": "Carlos", "receptor": juan.pk}, [], []),
+            ({"conductor": "Andrés", "receptor": pedro.pk}, [], []),
+            ({"conductor": "Carlos", "receptor": pedro.pk}, [s["numero"]], [a]),
+            ({"conductor": "Andrés", "receptor": juan.pk}, [s["numero"]], [b]),
+            # Las dos remisiones y los dos materiales cumplen: la solicitud sale una sola vez
+            ({"conductor": "a", "solicitante": self.op.pk, "materiales": ambos}, [s["numero"]], [a, b]),
+            # El material es el que se pidió; el conductor, de alguna remisión de esa solicitud
+            ({"conductor": "Carlos", "materiales": str(self.extra.pk)}, [], []),
+        ]
+        for filtros, sols, rems in casos:
+            with self.subTest(filtros):
+                _, h = self.leer(self.bajar(**filtros))
+                self.assertEqual(self.numeros(h), (sols, rems))
 
     def test_filtro_de_materiales_tambien_en_las_hojas_de_elementos(self):
         _, h = self.leer(self.bajar(materiales=str(self.tubo.pk)))
