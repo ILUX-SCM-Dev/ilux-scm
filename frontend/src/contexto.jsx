@@ -406,16 +406,31 @@ export function AppProvider({ children }) {
   // AUD-12: cada carga lleva un número; solo se aplica la respuesta de la última pedida (una vieja que llegue tarde
   // no pisa a una nueva) y marcar como leídas invalida las cargas que ya iban en camino.
   const turnoNotif = useRef(0)
-  const cargarNotificaciones = useCallback(async () => {
-    const s = sesionLocal.current
-    const turno = ++turnoNotif.current
-    try {
-      const r = await api.get('/notificaciones/')
-      if (s === sesionLocal.current && turno === turnoNotif.current) setNotificaciones(r)
-    } catch {
-      /* sin señal: se piden al volver */
-    }
-  }, [])
+  // #55: los avisos que esta cuenta ya tenía; al reconectar, los que no estaban y siguen sin leer llegaron sin señal
+  const conocidas = useRef(null)
+  const cargarNotificaciones = useCallback(
+    async ({ alVolver = false } = {}) => {
+      const s = sesionLocal.current
+      const turno = ++turnoNotif.current
+      try {
+        const r = await api.get('/notificaciones/')
+        if (s !== sesionLocal.current || turno !== turnoNotif.current) return
+        const antes = conocidas.current
+        conocidas.current = new Set(r.results.map((x) => x.id))
+        setNotificaciones(r)
+        const nuevas = alVolver && antes ? r.results.filter((x) => !x.leida_en && !antes.has(x.id)).length : 0
+        if (nuevas)
+          avisar(
+            nuevas === 1
+              ? 'Mientras no tenías señal llegó 1 aviso. Míralo en la campana.'
+              : `Mientras no tenías señal llegaron ${nuevas} avisos. Míralos en la campana.`,
+          )
+      } catch {
+        /* sin señal: se piden al volver */
+      }
+    },
+    [avisar],
+  )
   const marcarLeidas = useCallback(
     async (ids) => {
       turnoNotif.current += 1 // lo que venía en camino ya no vale
@@ -439,6 +454,7 @@ export function AppProvider({ children }) {
   // Otra cuenta (o ninguna): las notificaciones de la anterior no se ven ni un instante
   useEffect(() => {
     turnoNotif.current += 1
+    conocidas.current = null // #55: lo de la cuenta anterior no cuenta como «llegó sin señal»
     setNotificaciones({ no_leidas: 0, results: [] })
   }, [user?.id])
   const alAvisoRef = useRef(null)
@@ -464,7 +480,7 @@ export function AppProvider({ children }) {
         setEnVivo(true)
         // Al (re)conectar se recupera lo que pudo perderse mientras el canal estuvo caído: notificaciones, copia
         // local (si ya va en camino por la vuelta de la red, se reutiliza) y la pantalla abierta ('reconexion')
-        cargarNotificaciones()
+        cargarNotificaciones({ alVolver: conexionPrevia.current.hubo })
         if (conexionPrevia.current.hubo) {
           cargarMaestros()
           window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'reconexion', id: '*' } }))

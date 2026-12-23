@@ -2361,3 +2361,18 @@ fieldset.grupo-solicitud {
   background: var(--superficie);
   overflow-wrap: anywhere;
 }
+
+/* #55: centro de avisos. El enlace a la bandeja cierra el panel de la campana; la bandeja usa la misma lista */
+.campana-todos {
+  justify-self: center;
+  font-weight: 600;
+}
+.avisos-lista {
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 0.5rem;
+  padding: 0.35rem;
+}
+.avisos-lista button {
+  overflow-wrap: anywhere;
+}

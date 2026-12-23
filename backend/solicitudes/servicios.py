@@ -502,6 +502,8 @@ def marcar_aprobacion_cliente(usuario, sol, nota="", version=None, request=None)
     _version(sol, version)
     _exigir_requisitos(sol)
     AprobacionCliente.objects.create(solicitud=sol, marcada_por=usuario, nota=(nota or "").strip())
+    # #55: quien pidió la cotización sabe que el cliente la aprobó; el director ya recibe «pendiente de firma»
+    publicar("solicitud.cotizacion_aprobada", sol.pk, usuarios=[sol.solicitante_id])
     if sol.autorizaciones.exists():  # ya la había firmado al aprobar la revisión
         _cambiar(sol, E.AUTORIZADA, usuario, request, detalle="El cliente aprobó")
         _avisar_autorizada(sol)

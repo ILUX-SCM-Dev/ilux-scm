@@ -16,6 +16,7 @@ import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import PrepararDespacho from './paginas/PrepararDespacho.jsx'
 import Reportes from './paginas/Reportes.jsx'
 import Bitacora from './paginas/Bitacora.jsx'
+import Avisos from './paginas/Avisos.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -93,6 +94,15 @@ export default function App() {
               }
             />
           )}
+          {/* #55: el centro de avisos es de toda persona con sesión; requiere conexión (D11). Se entra por la campana */}
+          <Route
+            path="/avisos"
+            element={
+              <RequiereConexion>
+                <Avisos />
+              </RequiereConexion>
+            }
+          />
           {/* #166: la bitácora con filtros es de líder, director y administrador; requiere conexión (fuera de D11) */}
           {puede('bitacora.ver') && (
             <Route

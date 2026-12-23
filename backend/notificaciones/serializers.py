@@ -16,6 +16,10 @@ TEXTOS = {
     "remision.modificada": "Almacén modificó una remisión de tu solicitud (versión nueva)",
     "remision.anulada": "Se anuló una remisión",
     "remision.pendiente_entrega": "Una remisión no llegó a la obra (pendiente de entrega)",
+    # #55
+    "solicitud.cotizacion_aprobada": "El cliente aprobó la cotización",
+    "remision.recibida": "Se recibió una remisión en la obra",
+    "remision.recibida_novedades": "Se recibió una remisión con novedades",
 }
 
 

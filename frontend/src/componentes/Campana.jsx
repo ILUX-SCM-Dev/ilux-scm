@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
+import { destinoAviso } from './destinoAviso.js'
 import Icono from './Icono.jsx'
 
 // Notificaciones guardadas (#66): la campana muestra cuántas faltan por leer y las últimas 50.
@@ -28,13 +29,8 @@ export default function Campana() {
   function abrir(x) {
     if (!x.leida_en) marcarLeidas([x.id])
     setAbierta(false)
-    // Lleva al detalle de la solicitud (#32, #33); la API decide si esa persona la puede ver. Los avisos de remisiones
-    // guardados también apuntan a su solicitud (#41–#44)
-    if (
-      (x.tipo.startsWith('solicitud.') || x.tipo.startsWith('remision.')) &&
-      ['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede)
-    )
-      nav(`/solicitudes/${x.objeto_id}`)
+    const destino = destinoAviso(x, puede) // #55: la misma regla que la bandeja
+    if (destino) nav(destino)
   }
 
   return (
@@ -80,6 +76,10 @@ export default function Campana() {
               ))}
             </ul>
           )}
+          {/* #55: la bandeja completa, con leídas y no leídas */}
+          <Link to="/avisos" className="campana-todos" onClick={() => setAbierta(false)}>
+            Ver todos los avisos
+          </Link>
         </div>
       )}
     </div>
