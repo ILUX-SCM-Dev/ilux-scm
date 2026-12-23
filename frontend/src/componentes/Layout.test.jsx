@@ -51,6 +51,18 @@ describe('menú por perfil', () => {
     ])
   })
 
+  it('líder, director y administrador: la bitácora (#166), después de reportes y antes de gestión', () => {
+    expect(menu(['reportes.ver', 'bitacora.ver', 'catalogo.gestionar'])).toEqual(['Reportes', 'Bitácora', 'Gestión'])
+  })
+
+  it('con solo la bitácora también hay menú (#166)', () => {
+    expect(menu(['bitacora.ver'])).toEqual(['Bitácora'])
+  })
+
+  it('almacén y operativo: sin bitácora (#166)', () => {
+    expect(menu(['remision.ver_todas', 'reportes.ver', 'solicitud.crear'])).not.toContain('Bitácora')
+  })
+
   it('líder, director y administrador: el panel de solicitudes (#33)', () => {
     expect(menu(['solicitud.ver_todas'])).toEqual(['Solicitudes'])
   })

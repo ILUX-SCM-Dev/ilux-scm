@@ -2283,6 +2283,17 @@ fieldset.grupo-solicitud {
 .historial li {
   overflow-wrap: anywhere;
 }
+/* #166: cada registro de la bitácora, separado del siguiente; IP y dispositivo en su propia línea */
+.historial.bitacora {
+  gap: var(--s3);
+}
+.historial.bitacora > li + li {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--linea);
+}
+.bitacora-origen {
+  display: block;
+}
 .historial summary {
   cursor: pointer;
   color: var(--tinta-3);

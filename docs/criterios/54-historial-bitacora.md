@@ -34,3 +34,36 @@ Respuestas del equipo (23 dic): el historial de un documento y la bitácora con 
 **Cuando** responde
 **Entonces** la bitácora no cambia (consultar no se registra)
 **Y** la regla de quién consulta vive en la capa de servicios (`auditoria.consulta`): un perfil sin `bitacora.ver` recibe `PermissionDenied` aunque llame al servicio directo.
+
+## Parte 2 · Bitácora general con filtros (#166)
+
+Respuestas del equipo (23 dic): inicios de sesión, intentos fallidos, bloqueos y exportaciones, con su IP, los ven los tres perfiles de la matriz, sin excepciones (D26 pide registrarlos para detectar ataques); la bitácora tiene entrada propia en el menú; el Excel de la bitácora queda fuera.
+
+**Dado** registros en la bitácora
+**Cuando** la Líder, el Director o el Administrador abre «Bitácora» con conexión
+**Entonces** ve los registros del más nuevo al más viejo, de a 50, con «Cargar más» y sin repetir ninguno
+**Y** cada uno dice qué se hizo, quién, cuándo (y la hora del celular si se hizo sin señal), el tipo, el objeto (enlazado si es una solicitud o una remisión), el motivo, los cambios plegados, la IP y el dispositivo
+**Y** la cédula de un usuario sale enmascarada (••••1234, D31).
+
+**Dado** el formulario de filtros
+**Cuando** se elige persona, acción, tipo, texto, desde o hasta, solos o combinados
+**Entonces** la lista se vuelve a pedir con esos filtros y «Limpiar filtros» vuelve a la bitácora completa
+**Y** las fechas son días de Colombia: lo que pasó a las 11:30 p. m. cuenta en ese día y no en el siguiente
+**Y** «Persona» incluye a quienes ya están desactivados, marcados así, y solo a quienes aparecen en la bitácora
+**Y** «Tipo» incluye «Sesión y sistema» para lo que no tiene objeto (inicios de sesión, intentos fallidos, bloqueos, exportaciones).
+
+**Dado** un filtro que no vale (acción o tipo desconocidos, persona que no es un número, «Hasta» antes de «Desde»)
+**Cuando** se consulta
+**Entonces** la API responde 400 `validacion` con el error en ese campo, y la pantalla lo muestra en el campo.
+
+**Dado** un perfil Almacén u Operativo
+**Cuando** pide la bitácora o sus opciones
+**Entonces** no ve la entrada en el menú, la API responde 403 y el servicio lanza `PermissionDenied`.
+
+**Dado** cualquier consulta de la bitácora
+**Cuando** responde
+**Entonces** la bitácora no cambia: consultar no se registra y la API no acepta escribir (405).
+
+**Dado** la pantalla sin señal
+**Cuando** se abre «Bitácora»
+**Entonces** dice que necesita conexión (`RequiereConexion`, fuera de D11).

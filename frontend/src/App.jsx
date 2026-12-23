@@ -15,6 +15,7 @@ import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import PrepararDespacho from './paginas/PrepararDespacho.jsx'
 import Reportes from './paginas/Reportes.jsx'
+import Bitacora from './paginas/Bitacora.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -88,6 +89,17 @@ export default function App() {
               element={
                 <RequiereConexion>
                   <Reportes />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {/* #166: la bitácora con filtros es de líder, director y administrador; requiere conexión (fuera de D11) */}
+          {puede('bitacora.ver') && (
+            <Route
+              path="/bitacora"
+              element={
+                <RequiereConexion>
+                  <Bitacora />
                 </RequiereConexion>
               }
             />

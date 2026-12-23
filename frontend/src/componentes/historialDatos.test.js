@@ -37,6 +37,16 @@ describe('lineasDeCambios', () => {
     ])
   })
 
+  it('nombra los campos de la solicitud al crearse y los de un usuario (#166)', () => {
+    const nombres = (c) => lineasDeCambios('CREAR', c).map((l) => l.nombre)
+    expect(nombres({ tipo_material: true, tipo_cotizacion: false, tipo_equipo_seguridad: true })).toEqual([
+      'Material',
+      'Cotización',
+      'Equipo de seguridad',
+    ])
+    expect(nombres({ username: 'ana', is_active: true, cedula: '••••0123' })).toEqual(['Usuario', 'Activo', 'Cédula'])
+  })
+
   it('sin cambios no hay líneas', () => {
     expect(lineasDeCambios('MODIFICAR', {})).toEqual([])
     expect(lineasDeCambios('MODIFICAR', null)).toEqual([])
