@@ -1,10 +1,12 @@
-"""Soporte de recepción en PDF (#51, §11.1, D25, RN8, RN9).
+"""Soporte de recepción en PDF y en Excel (#51, §11.1, D25, RN8, RN9).
 
 - Sale de la **foto de la versión firmada** (`vista(rem, rec.version)`), no del catálogo de hoy ni de la versión
   vigente: si almacén modificó la remisión después, el soporte sigue diciendo lo que se firmó.
 - Se arma al recibir, en la misma transacción, y se guarda en la base con su huella (`Recepcion.pdf_oficial`). Nunca
   se sobrescribe. Una recepción anterior al #51 lo arma la primera vez que se pide y lo dice en el documento.
 - Sin precios ni existencias: lo enviado, lo recibido, el resultado y la novedad de cada elemento, y la firma.
+- El Excel se arma al pedirlo y no se guarda (D25). No lleva la imagen de la firma (un Excel se edita): lleva la huella
+  de la firma y la del PDF oficial, que es el documento que vale.
 """
 
 import hashlib
@@ -33,8 +35,8 @@ from remisiones.services.pdf import AVISO, AVISO_FONDO, FONDO, LINEA, ST, TINTA,
 TITULO = "Soporte de recepción"
 
 
-def nombre_archivo(rec):
-    return f"Soporte_recepcion_{rec.remision.numero_texto}_v{rec.version.numero}.pdf"
+def nombre_archivo(rec, extension="pdf"):
+    return f"Soporte_recepcion_{rec.remision.numero_texto}_v{rec.version.numero}.{extension}"
 
 
 def _nombre(u):
@@ -229,3 +231,66 @@ def guardar(rec, despues_de_la_firma=False):
     rec.pdf_sha256 = hashlib.sha256(pdf).hexdigest()
     rec.save(update_fields=["pdf_oficial", "pdf_sha256"])
     return True
+
+
+def generar_excel(rec):
+    """Excel del soporte: hoja de datos y hoja de elementos, cada una con su tabla de Excel en la fila 1."""
+    from decimal import Decimal
+
+    from openpyxl import Workbook
+
+    from remisiones.services.excel import _bytes, _hoja
+    from remisiones.services.pdf import _formato
+
+    rem = rec.remision
+    d = vista(rem, rec.version)
+    proyecto = d["proyecto"] or {}
+    datos = [
+        ("Documento", TITULO),
+        ("Remisión", d["numero_texto"]),
+        ("Versión firmada", d["version"]),
+        ("Remisión generada", _iso(d.get("generada_en"))),
+        ("Señor(es)", (d.get("cliente") or {}).get("nombre") or "—"),
+        ("N.° del proyecto o servicio", " · ".join(x for x in (proyecto.get("codigo"), proyecto.get("nombre")) if x)),
+        ("Solicitud", d["solicitud"]["numero"]),
+        ("Solicitante", d.get("solicitante") or ""),
+        ("Recibido por", _nombre(rec.receptor)),
+        ("Firmada", _fecha(rec.firmada_en_dispositivo or rec.recibida_en)),
+        ("Registrada en el sistema", _fecha(rec.recibida_en)),
+        ("Novedades", "Sí" if rec.con_novedades else "No"),
+    ]
+    if rec.version_desactualizada:
+        datos.append(("Versión desactualizada al firmar", "Sí: ya había una versión más nueva"))
+    if _origen(d):
+        datos.append(("Origen de los datos", _origen(d)))
+    formato = _formato(Empresa.actual(), "recepcion")
+    if formato:
+        datos.append(("Formato", formato))
+    datos += [
+        ("Huella de la firma (SHA-256)", rec.firma_sha256),
+        ("Huella del PDF del soporte (SHA-256)", rec.pdf_sha256 or "—"),
+    ]
+    wb = Workbook()
+    wb.remove(wb.active)
+    _hoja(wb, "Soporte", "Soporte", ["Dato", "Valor"], datos)
+    filas = [
+        [
+            f["codigo"],
+            f["nombre"],
+            f["unidad"],
+            Decimal(f["enviado"]),
+            Decimal(f["recibido"]) if f["recibido"] else None,
+            f["resultado"],
+            f["novedad"],
+        ]
+        for f in filas_de(rec, d)
+    ]
+    _hoja(
+        wb,
+        "Elementos",
+        "Elementos",
+        ["Código", "Material", "Und", "Enviado", "Recibido", "Resultado", "Novedad"],
+        filas,
+        anchos={"Material": 36, "Novedad": 40},
+    )
+    return _bytes(wb)

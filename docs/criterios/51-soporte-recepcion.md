@@ -1,6 +1,6 @@
-# #51 · Soporte de recepción en PDF
+# #51 · Soporte de recepción en PDF y en Excel
 
-Criterios de aceptación del PR 1 del #51. El Excel del soporte va en un PR aparte.
+Criterios de aceptación del #51: el PDF (PR #162) y el Excel (PR 2).
 Fuentes: requerimientos §11.1, D7, D11, D20, D25, RN8, RN9 y la matriz de `diseno/03-permisos.md` («PDF de remisión y de recepción»).
 
 ## Se arma al recibir y no cambia
@@ -53,7 +53,21 @@ Fuentes: requerimientos §11.1, D7, D11, D20, D25, RN8, RN9 y la matriz de `dise
 
 **Dado** que no hay señal
 **Cuando** se ve la sección Recepción de la remisión o la pantalla del QR de quien recibió
-**Entonces** el botón «Soporte de recepción» está desactivado y la pantalla dice «Necesitas conexión para descargarlo.» (D11: los documentos no se descargan sin conexión).
+**Entonces** los botones «Soporte de recepción» y «Excel del soporte» están desactivados y la pantalla dice «Necesitas conexión para descargarlo.» (D11: los documentos no se descargan sin conexión).
+
+## Excel del soporte
+
+**Dado** una recepción
+**Cuando** alguien con permiso pide el Excel del soporte
+**Entonces** se arma en ese momento y no se guarda (D25), con el mismo permiso que el PDF (403 para otro Operativo)
+**Y** la hoja «Soporte» trae la remisión, la versión firmada, cliente, proyecto, solicitud, quién recibió, cuándo firmó y cuándo llegó, si hubo novedades, la huella de la firma y la huella del PDF del soporte
+**Y** la hoja «Elementos» trae, desde la misma foto de la versión firmada que el PDF: código, material, unidad, enviado, recibido, resultado y novedad, con las cantidades como números y sin precios
+**Y** cada hoja tiene su tabla de Excel desde la fila 1
+**Y** no lleva la imagen de la firma: un Excel se puede editar; la firma que vale es la del PDF, y el Excel cita su huella.
+
+**Dado** una recepción anterior al #51, sin PDF guardado
+**Cuando** se pide su Excel
+**Entonces** primero se arma y se guarda el PDF (una sola vez, con su leyenda y en la bitácora), para que el Excel cite su huella.
 
 ## Pendiente con ILUX
 

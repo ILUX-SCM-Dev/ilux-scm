@@ -205,7 +205,7 @@ def puede_ver_soporte(usuario, rec):
 
 def soporte(usuario, rec_id, request=None):
     """El soporte de recepción guardado (#51). Una recepción anterior al #51 lo arma ahora, una sola vez, con la
-    leyenda «después de la firma», y queda en la bitácora."""
+    leyenda «después de la firma», y queda en la bitácora. El Excel lo usa también: cita la huella de ese PDF."""
     rec = (
         Recepcion.objects.select_related("remision__solicitud", "version", "receptor")
         .defer("pdf_oficial")
@@ -232,6 +232,12 @@ def soporte(usuario, rec_id, request=None):
                 request=request,
             )
     return rec
+
+
+def soporte_excel(usuario, rec_id, request=None):
+    """Excel del soporte (#51): se arma al pedirlo (D25), con el mismo permiso y desde la misma foto que el PDF."""
+    rec = soporte(usuario, rec_id, request)
+    return rec, documentos.generar_excel(rec)
 
 
 CERO = Decimal("0")

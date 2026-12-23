@@ -137,6 +137,8 @@ describe('Recibir una remisión (#48–#50)', () => {
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Soporte de recepción' }))
     expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/pdf/', 'Soporte_recepcion.pdf')
+    await userEvent.click(screen.getByRole('button', { name: 'Excel del soporte' }))
+    expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/excel/', 'Soporte_recepcion.xlsx')
   })
 
   it('sin señal: usa la copia del celular y queda en Pendientes', async () => {
