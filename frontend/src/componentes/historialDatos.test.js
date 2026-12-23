@@ -6,6 +6,8 @@ describe('esPar', () => {
   it('lee como par lo que sí es [antes, después]', () => {
     expect(esPar('MODIFICAR', 'tecnicos', [1, 2])).toBe(true)
     expect(esPar('MODIFICAR', 'observaciones', ['a', 'b'])).toBe(true)
+    expect(esPar('CONFIGURAR', 'remision_manual', [true, false])).toBe(true) // AUD-62 (#180)
+    expect(esPar('CONFIGURAR', 'siguiente', [5122, 6000])).toBe(true)
     expect(esPar('DESPACHAR', 'estado', ['Generada', 'Despachada'])).toBe(true)
     expect(esPar('DESPACHAR', 'conductor', [null, 'Luis'])).toBe(true)
     expect(esPar('CREAR', 'elementos', [null, ['100 × 5']])).toBe(true) // preparación nueva
