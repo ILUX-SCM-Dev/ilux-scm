@@ -14,7 +14,14 @@ export default function Layout() {
   )
   const hayMenu =
     gestiona ||
-    ['solicitud.crear', 'solicitud.ver_todas', 'remision.preparar', 'remision.ver_todas', 'reportes.ver'].some(puede)
+    [
+      'solicitud.crear',
+      'solicitud.ver_todas',
+      'remision.preparar',
+      'remision.ver_todas',
+      'reportes.ver',
+      'bitacora.ver',
+    ].some(puede)
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -85,6 +92,12 @@ export default function Layout() {
               <NavLink to="/reportes">
                 <Icono n="excel" />
                 <span>Reportes</span>
+              </NavLink>
+            )}
+            {puede('bitacora.ver') && (
+              <NavLink to="/bitacora">
+                <Icono n="reloj" />
+                <span>Bitácora</span>
               </NavLink>
             )}
             {gestiona && (

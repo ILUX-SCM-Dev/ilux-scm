@@ -39,8 +39,20 @@ export default function HistorialCambios({ ruta, version }) {
 }
 
 function Registro({ r }) {
-  const lineas = lineasDeCambios(r.accion, r.cambios)
-  const lista = lineas.length > 0 && (
+  return (
+    <li>
+      {fmtFecha(r.fecha)} · {r.usuario_nombre} · {r.accion_nombre}
+      {r.detalle ? `: ${r.detalle}` : ''}
+      <ListaCambios accion={r.accion} cambios={r.cambios} />
+    </li>
+  )
+}
+
+// Lo que cambió en un registro. Crear y eliminar (la foto completa) van plegados; la bitácora (#166) los pliega todos.
+export function ListaCambios({ accion, cambios, plegada = ACCIONES_CON_FOTO.has(accion) }) {
+  const lineas = lineasDeCambios(accion, cambios)
+  if (!lineas.length) return null
+  const lista = (
     <ul className="cambios">
       {lineas.map((l) => (
         <li key={l.campo}>
@@ -49,19 +61,11 @@ function Registro({ r }) {
       ))}
     </ul>
   )
+  if (!plegada) return lista
   return (
-    <li>
-      {fmtFecha(r.fecha)} · {r.usuario_nombre} · {r.accion_nombre}
-      {r.detalle ? `: ${r.detalle}` : ''}
-      {lista &&
-        (ACCIONES_CON_FOTO.has(r.accion) ? (
-          <details>
-            <summary>Ver lo que quedó registrado</summary>
-            {lista}
-          </details>
-        ) : (
-          lista
-        ))}
-    </li>
+    <details>
+      <summary>Ver lo que quedó registrado</summary>
+      {lista}
+    </details>
   )
 }
