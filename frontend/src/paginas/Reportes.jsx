@@ -52,6 +52,7 @@ export default function Reportes() {
   const [personas, setPersonas] = useState({ solicitantes: [], receptores: [] })
   const [bajando, setBajando] = useState(false)
   const [error, setError] = useState('')
+  const [acotado, setAcotado] = useState(false)
   useEffect(() => {
     api
       .get('/reportes/personas/')
@@ -65,9 +66,11 @@ export default function Reportes() {
 
   async function bajar() {
     setError('')
+    setAcotado(false)
     setBajando(true)
     try {
-      await descargar('/reportes/consolidado/' + parametros(f, materiales), 'SCM_consolidado.xlsx')
+      const r = await descargar('/reportes/consolidado/' + parametros(f, materiales), 'SCM_consolidado.xlsx')
+      setAcotado(!!r?.acotado)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -169,6 +172,13 @@ export default function Reportes() {
           <p className="msg-error" role="alert">
             <Icono n="alerta" size={18} />
             {error}
+          </p>
+        )}
+        {acotado && (
+          <p className="msg-aviso" role="status">
+            <Icono n="alerta" size={18} />
+            El Excel bajó, pero no trae todo: el resultado es muy grande. La hoja «Filtros» dice qué falta. Acorta el
+            periodo o agrega otro filtro y descárgalo de nuevo.
           </p>
         )}
         <div className="fila-botones">

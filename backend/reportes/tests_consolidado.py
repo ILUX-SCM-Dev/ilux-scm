@@ -265,6 +265,21 @@ class ConsolidadoTests(Base, APITestCase):
         self.assertEqual(datos["Solicitudes"], 2)
         self.assertIn("primeras 1 de 2", datos["Aviso: solicitudes"])
 
+    def test_tope_de_elementos_corta_entre_documentos_y_lo_dice(self):
+        """AUD-57: con sitio para 3 filas, la segunda solicitud (2 elementos) no cabe completa: no sale a medias."""
+        completo = self.bajar()
+        self.assertNotIn("X-Excel-Acotado", completo)
+        with mock.patch.object(consolidado, "TOPE_ELEMENTOS", 3):
+            r = self.bajar()
+        self.assertEqual(r["X-Excel-Acotado"], "1")
+        _, h = self.leer(r)
+        self.assertEqual(len(h["Solicitudes"]), 2)  # las hojas principales no pierden nada
+        self.assertEqual([f[0] for f in h["Elementos de solicitudes"]], [self.s1["numero"]] * 2)
+        self.assertEqual(len(h["Elementos de remisiones"]), 2)
+        datos = dict(h["Filtros"])
+        self.assertIn(f"faltan los de {self.s2['numero']} en adelante", datos["Aviso: elementos de solicitudes"])
+        self.assertNotIn("Aviso: elementos de remisiones", datos)
+
     def test_personas_para_los_filtros(self):
         r = self.como(self.dir).get("/api/reportes/personas/").json()
         self.assertEqual([p["id"] for p in r["solicitantes"]], [self.op.pk])

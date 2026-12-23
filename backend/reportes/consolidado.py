@@ -36,6 +36,8 @@ from solicitudes.models import Solicitud
 S = Solicitud.Estado
 R = Remision.Estado
 TOPE = 5000  # filas por hoja principal: más que eso se acota con los filtros
+# Filas por hoja de elementos (AUD-57): con más, el libro tarda y ocupa mucha memoria. Ver docs/operacion/rendimiento.md
+TOPE_ELEMENTOS = 25_000
 ESTADOS_SOLICITUD = [e for e in S.values if e != S.EN_ELABORACION]  # los borradores no salen
 ESTADOS_REMISION = [e for e in R.values if e != R.EN_PREPARACION]  # solo las generadas
 FECHA = "dd/mm/yyyy hh:mm"
@@ -173,6 +175,24 @@ def _descripcion(f):
     return filas
 
 
+class Detalle(list):
+    """Las filas de una hoja de elementos, con tope. Corta entre documentos: el que sale, sale completo."""
+
+    corte = None  # el primer documento que ya no cupo
+
+    def agregar(self, numero, filas):
+        if self.corte is None and len(self) + len(filas) > TOPE_ELEMENTOS:
+            self.corte = numero
+        if self.corte is None:
+            self.extend(filas)
+
+    def avisar(self, nombre, avisos):
+        if self.corte is not None:
+            avisos.append(
+                (f"Aviso: {nombre}", f"No caben todos: faltan los de {self.corte} en adelante. Acota los filtros.")
+            )
+
+
 def _acotar(qs, nombre, avisos):
     total = qs.count()
     if total > TOPE:
@@ -252,7 +272,8 @@ def _recibidos(rems):
 
 
 def consolidado(usuario, f, request=None):
-    """El libro de Excel con los filtros ya validados (ver la API). Queda en la bitácora con sus filtros."""
+    """El libro de Excel con los filtros ya validados (ver la API), y si quedó acotado por su tamaño. Queda en la
+    bitácora con sus filtros."""
     if not puede(usuario, "reportes.ver"):
         raise PermissionDenied("Tu perfil no ve reportes.")
     avisos = []
@@ -263,7 +284,7 @@ def consolidado(usuario, f, request=None):
     materiales = set(f.get("materiales") or [])
     descripcion = _descripcion(f)
 
-    fila_sol, fila_el_sol = [], []
+    fila_sol, fila_el_sol = [], Detalle()
     vistas = _vistas_de_solicitudes(sols)
     for s in sols:
         d = vistas[s.pk]
@@ -283,14 +304,16 @@ def consolidado(usuario, f, request=None):
                 ORIGEN_SOLICITUD[d["origen"]],
             ]
         )
-        for e in d["elementos"]:
-            if materiales and e["material"] not in materiales:
-                continue
-            fila_el_sol.append(
+        fila_el_sol.agregar(
+            s.numero,
+            [
                 [s.numero or "", e["codigo"], e["nombre"], e["unidad"], Decimal(e["cantidad"]), e["observacion"]]
-            )
+                for e in d["elementos"]
+                if not materiales or e["material"] in materiales
+            ],
+        )
 
-    fila_rem, fila_el_rem = [], []
+    fila_rem, fila_el_rem = [], Detalle()
     empresa = Empresa.actual()  # una vez: `numero_texto` la leería en cada fila
     _completar_sin_foto(rems)
     recibidos_de = _recibidos(rems)
@@ -321,12 +344,12 @@ def consolidado(usuario, f, request=None):
                 ORIGEN_REMISION[d["origen"]],
             ]
         )
-        recibidos = recibidos_de.get(r.pk, {})
+        recibidos, propias = recibidos_de.get(r.pk, {}), []
         for e in d["elementos"]:
             if materiales and e["material"] not in materiales:
                 continue
             recibido, novedad = recibidos.get(e["material"], (None, ""))
-            fila_el_rem.append(
+            propias.append(
                 [
                     numero,
                     v.numero,
@@ -339,6 +362,9 @@ def consolidado(usuario, f, request=None):
                     novedad,
                 ]
             )
+        fila_el_rem.agregar(numero, propias)
+    fila_el_sol.avisar("elementos de solicitudes", avisos)
+    fila_el_rem.avisar("elementos de remisiones", avisos)
 
     datos = [
         ("Documento", "Excel consolidado de solicitudes y remisiones"),
@@ -425,4 +451,4 @@ def consolidado(usuario, f, request=None):
         cambios={"filtros": {k: v for k, v in descripcion} or None, "solicitudes": n_sols, "remisiones": n_rems},
         request=request,
     )
-    return _bytes(wb)
+    return _bytes(wb), bool(avisos)
