@@ -160,7 +160,7 @@ Verificado el 22 dic sobre `main`: 349 pruebas de backend (94 % de cobertura) y 
 
 Plazo (D28): dos meses de implementación, tentativamente enero y febrero de 2027, contados desde la formalización y la información inicial; objetivo interno de 40 días.
 
-Deuda anotada: retirar las tablas del prototipo (`Empleado`, `RemisionPrototipo`, `Firma` vieja, `Devolucion`) al diseñar la fase 2, con respaldo previo; medir el tamaño real de las firmas en la base (Q10).
+Deuda anotada: retirar las tablas y las rutas del prototipo al diseñar la fase 2, con respaldo previo (#209; qué queda y por qué, en [`diseno/01`](diseno/01-modelo-de-datos.md#qué-queda-del-prototipo-aud-53-187)); medir el tamaño real de las firmas en la base (Q10).
 
 ## 11. Pendientes
 
