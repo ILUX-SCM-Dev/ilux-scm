@@ -14,6 +14,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from auditoria import consulta
 from catalogo.models import Material
 from cuentas.permisos import puede
 from solicitudes.views import visibles
@@ -457,6 +458,14 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             request.user, self._rem(pk), e.validated_data["motivo"], e.validated_data["version"], request
         )
         return self._responder(rem)
+
+    @action(detail=True, methods=["get"])
+    def historial(self, request, pk=None):
+        """#165: quién hizo qué en esta remisión, con el valor anterior y el nuevo. Como el de la solicitud, solo para
+        quienes ven la bitácora; a los demás (almacén incluido), 404. Requiere conexión (fuera de D11)."""
+        if not puede(request.user, "bitacora.ver"):
+            raise NotFound()
+        return Response([consulta.fila(r) for r in despacho.historial(request.user, self._rem(pk))])
 
     # ------------------------------------------------------------------ #45: documentos y QR
 

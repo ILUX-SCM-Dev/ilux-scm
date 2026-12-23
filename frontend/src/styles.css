@@ -2279,6 +2279,14 @@ fieldset.grupo-solicitud {
   padding-left: 1.1rem;
   color: var(--tinta-3);
 }
+/* #165: las huellas SHA-256 son una palabra larga; sin esto desbordan a 360 px */
+.historial li {
+  overflow-wrap: anywhere;
+}
+.historial summary {
+  cursor: pointer;
+  color: var(--tinta-3);
+}
 
 /* Firma de autorización (#35): solo la ven la líder, el director y el administrador (D1) */
 .firma-img {

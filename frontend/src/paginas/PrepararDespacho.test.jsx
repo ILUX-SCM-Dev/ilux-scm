@@ -179,6 +179,40 @@ describe('Preparar el despacho (#40)', () => {
     expect(screen.queryByRole('button', { name: /Guardar|Generar|Descartar/ })).toBeNull()
   })
 
+  it('#165: con permiso de bitácora muestra el historial de la remisión', async () => {
+    const generada = prep({ estado: 'GENERADA', numero: 5121, numero_texto: '5121', acciones: [] })
+    api.get.mockImplementation(async (r) =>
+      r === '/despachos/r1/historial/'
+        ? [
+            {
+              fecha: '2030-01-04T10:00:00Z',
+              usuario_nombre: 'Andrés',
+              accion: 'DESPACHAR',
+              accion_nombre: 'Despachó',
+              cambios: { estado: ['Generada', 'Despachada'] },
+              detalle: '',
+            },
+          ]
+        : generada,
+    )
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Cambios registrados' })).toBeInTheDocument()
+    expect(screen.getByText('Generada → Despachada')).toBeInTheDocument()
+  })
+
+  it('#165: sin permiso de bitácora (almacén) no pide el historial', async () => {
+    app.puede = (a) => a !== 'bitacora.ver'
+    try {
+      api.get.mockResolvedValue(prep({ estado: 'GENERADA', numero: 5121, numero_texto: '5121', acciones: [] }))
+      montar()
+      expect(await screen.findByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+      expect(api.get).not.toHaveBeenCalledWith('/despachos/r1/historial/')
+      expect(screen.queryByRole('heading', { name: 'Cambios registrados' })).toBeNull()
+    } finally {
+      app.puede = () => true
+    }
+  })
+
   it('generar: hay que guardar antes; sugiere «última» cuando se envía todo y manda la versión', async () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))

@@ -4,11 +4,10 @@ import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
-import { fmtFecha } from '../util.js'
 import Elementos from './Elementos.jsx'
 import { aPayload, desdeApi } from './formulario.js'
 import InfoOperativa from './InfoOperativa.jsx'
-import { CAMPOS_REVISION, camposCambiados, mensajeError, NOMBRES_CAMPO, valorTexto } from './revisionDatos.js'
+import { CAMPOS_REVISION, camposCambiados, mensajeError, NOMBRES_CAMPO } from './revisionDatos.js'
 import { useBase } from '../vivo/useBase.js'
 
 // Revisión de la líder (#34) y autorización con firma (#35). Todo requiere conexión (D11): no entra a la cola.
@@ -572,7 +571,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   )
 }
 
-// ---------------------------------------------------------------- firmas e historial de cambios
+// ---------------------------------------------------------------- firmas
 
 // La imagen solo llega a quien la puede ver (D1): sin firma_url no se pide nada
 export function ImagenFirma({ url, nombre }) {
@@ -593,44 +592,4 @@ export function ImagenFirma({ url, nombre }) {
   }, [url])
   if (!src) return null
   return <img className="firma-img" src={src} alt={`Firma de ${nombre}`} />
-}
-
-// Bitácora de esta solicitud (#34): quién cambió qué. Solo para quien ve la bitácora (líder, director, admin).
-export function HistorialCambios({ id, version }) {
-  const { online } = useApp()
-  const [filas, setFilas] = useState(null)
-  useEffect(() => {
-    if (!online) return
-    let vivo = true
-    api
-      .get(`/solicitudes/${id}/historial/`)
-      .then((r) => vivo && setFilas(r))
-      .catch(() => vivo && setFilas(null))
-    return () => {
-      vivo = false
-    }
-  }, [id, version, online])
-  if (!filas?.length) return null
-  return (
-    <section className="card stack-sm" aria-labelledby="det-bitacora">
-      <h2 id="det-bitacora">Cambios registrados</h2>
-      <ul className="historial">
-        {filas.map((r, i) => (
-          <li key={i}>
-            {fmtFecha(r.fecha)} · {r.usuario_nombre} · {r.accion_nombre}
-            {r.detalle ? `: ${r.detalle}` : ''}
-            {r.accion === 'MODIFICAR' && (
-              <ul className="cambios">
-                {Object.entries(r.cambios || {}).map(([campo, par]) => (
-                  <li key={campo}>
-                    <strong>{NOMBRES_CAMPO[campo] || campo}:</strong> {valorTexto(par?.[0])} → {valorTexto(par?.[1])}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
 }
