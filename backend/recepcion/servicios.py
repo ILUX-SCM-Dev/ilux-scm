@@ -10,6 +10,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
+from configuracion.models import unidades
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
 from remisiones.models import Remision
@@ -51,9 +52,29 @@ def comprobar_recibible(rem):
         raise NoRecibible(f"No se puede recibir: la remisión está «{rem.get_estado_display()}».")
 
 
+def datos_de_la_version(version):
+    """{material_id: {codigo, nombre, unidad, admite_decimales}} tal como se emitió la versión (RN9, AUD-50).
+
+    Sale de su foto (`contenido`). Lo que la foto no tenga se toma de la configuración de hoy, sin inventar el dato
+    histórico: todo, en las versiones sin foto (antes de AUD-36); si la unidad de la foto admite decimales, en las que
+    se emitieron antes de AUD-50."""
+    foto = {e["material"]: e for e in (version.contenido or {}).get("elementos", [])}
+    datos = {}
+    for e in version.elementos.select_related("material"):
+        m = e.material
+        d = {c: foto.get(m.pk, {}).get(c, getattr(m, c)) for c in ("codigo", "nombre", "unidad")}
+        d["admite_decimales"] = foto.get(m.pk, {}).get(
+            "admite_decimales", unidades().get(d["unidad"], {}).get("admite_decimales", False)
+        )
+        datos[m.pk] = d
+    return datos
+
+
 def _resultados(version, filas):
-    """Cada elemento de la versión escaneada, una sola vez, recibido o con novedad (#49)."""
+    """Cada elemento de la versión escaneada, una sola vez, recibido o con novedad (#49). Las reglas de la unidad son
+    las de esa versión, no las del catálogo de hoy (AUD-50)."""
     elementos = {e.pk: e for e in version.elementos.select_related("material")}
+    datos = datos_de_la_version(version)
     errores, vistos, limpias = {}, set(), []
     for i, f in enumerate(filas):
         e = elementos.get(f["elemento"])
@@ -67,17 +88,18 @@ def _resultados(version, filas):
         if f["resultado"] == N.RECIBIDO:
             limpias.append((e, N.RECIBIDO, e.cantidad, ""))
             continue
+        m = datos[e.material_id]
         novedad = " ".join((f.get("novedad") or "").split())
         recibido = f.get("recibido")
         if not novedad:
-            errores[str(i)] = [f"{e.material.codigo}: describe la novedad."]
+            errores[str(i)] = [f"{m['codigo']}: describe la novedad."]
         elif recibido is None:
-            errores[str(i)] = [f"{e.material.codigo}: escribe la cantidad que llegó (puede ser 0)."]
-        elif not e.material.admite_decimales and recibido != recibido.to_integral_value():
-            errores[str(i)] = [f"{e.material.codigo}: la unidad {e.material.unidad} no admite decimales."]
+            errores[str(i)] = [f"{m['codigo']}: escribe la cantidad que llegó (puede ser 0)."]
+        elif not m["admite_decimales"] and recibido != recibido.to_integral_value():
+            errores[str(i)] = [f"{m['codigo']}: la unidad {m['unidad']} no admite decimales."]
         else:
             limpias.append((e, N.NOVEDAD, recibido, novedad[:1000]))
-    faltan = [e.material.codigo for pk, e in elementos.items() if pk not in vistos]
+    faltan = [datos[e.material_id]["codigo"] for pk, e in elementos.items() if pk not in vistos]
     if faltan:
         errores["faltan"] = [f"Falta confirmar: {', '.join(faltan)}."]
     if errores:
