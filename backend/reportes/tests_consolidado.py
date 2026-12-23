@@ -6,6 +6,8 @@ from io import BytesIO
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
@@ -15,7 +17,7 @@ from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 from recepcion.tests import Base
-from remisiones.models import Remision
+from remisiones.models import Remision, VersionRemision
 from solicitudes.models import Autorizacion, Solicitud
 
 from . import consolidado
@@ -203,6 +205,28 @@ class ConsolidadoTests(Base, APITestCase):
         nombres = {(f[0], f[2]) for f in h["Elementos de solicitudes"] if f[1] == "100"}
         self.assertIn((self.s1["numero"], "Cable de hoy"), nombres)
         self.assertIn((self.s2["numero"], "Cable"), nombres)
+
+    def test_las_consultas_no_crecen_con_las_remisiones_ni_traen_los_pdf(self):
+        """AUD-56: el mismo número de consultas con una remisión que con tres, con foto y sin ella."""
+
+        def consultas():
+            with CaptureQueriesContext(connection) as c:
+                self.assertEqual(self.bajar().status_code, 200)
+            self.assertFalse([q["sql"][:200] for q in c if "pdf_oficial" in q["sql"] or '"png"' in q["sql"]])
+            return len(c)
+
+        con_una = consultas()
+        VersionRemision.objects.update(contenido=None)
+        una_sin_foto = consultas()
+        for _ in range(2):
+            _, d = self.despachada()
+            self.assertEqual(self.recibir(self.escanear(d).json())[0].status_code, 201)
+        self.assertEqual(consultas(), una_sin_foto)  # una sin foto y dos con foto
+        VersionRemision.objects.update(contenido=None)
+        self.assertEqual(consultas(), una_sin_foto)
+        # Con foto, el número tampoco crece
+        self.assertLessEqual(con_una, una_sin_foto)
+        self.assertLess(una_sin_foto, 40)
 
     def test_permisos_borradores_y_bitacora(self):
         borrador = str(uuid.uuid4())
