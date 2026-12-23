@@ -61,6 +61,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "config.salud.SaludParaLaPlataforma",  # antes de revisar el nombre del servidor (AUD-67)
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",  # sirve /static/ (admin) sin depender de runserver
     "django.contrib.sessions.middleware.SessionMiddleware",
