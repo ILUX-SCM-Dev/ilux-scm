@@ -403,7 +403,7 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar, onVerActual }) {
           {filasVistas.length === 1 ? 'elemento' : 'elementos'}. Desde aquí, un cambio necesita una versión nueva con
           motivo.
         </p>
-        <label className="fila-izq">
+        <label className="check">
           <input type="checkbox" checked={ultima} onChange={(e) => setUltima(e.target.checked)} disabled={bloqueado} />
           <span>Es la última remisión de esta solicitud (queda «Remisionada completamente»)</span>
         </label>

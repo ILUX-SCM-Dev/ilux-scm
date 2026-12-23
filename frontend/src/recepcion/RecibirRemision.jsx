@@ -210,7 +210,7 @@ function Formulario({ rem, onListo }) {
                 </p>
                 <fieldset className="fila-izq">
                   <legend className="oculto-visual">Resultado de {e.codigo}</legend>
-                  <label className="fila-izq">
+                  <label className="check">
                     <input
                       type="radio"
                       name={`r-${e.id}`}
@@ -219,7 +219,7 @@ function Formulario({ rem, onListo }) {
                     />
                     Recibido
                   </label>
-                  <label className="fila-izq">
+                  <label className="check">
                     <input
                       type="radio"
                       name={`r-${e.id}`}
