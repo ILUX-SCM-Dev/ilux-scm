@@ -17,7 +17,18 @@ const ESTADOS = [
   ['RECIBIDA_NOVEDADES', 'Recibidas con novedades'],
   ['ANULADA', 'Anuladas'],
 ]
-const VACIO = { q: '', estado: '', proyecto: '', desde: '', hasta: '' }
+// #171: también por cliente, por quién recibió y por la fecha de la firma de la recepción
+const VACIO = {
+  q: '',
+  estado: '',
+  proyecto: '',
+  cliente: '',
+  receptor: '',
+  desde: '',
+  hasta: '',
+  recibida_desde: '',
+  recibida_hasta: '',
+}
 
 export default function Historial() {
   const { maestros } = useApp()
@@ -26,7 +37,20 @@ export default function Historial() {
   const [cargando, setCargando] = useState(true)
   const [verFiltros, setVerFiltros] = useState(false)
   const [error, setError] = useState('')
+  const [receptores, setReceptores] = useState([])
   const consulta = useConsultaVigente()
+
+  // Quiénes han recibido (#171): la misma lista del reporte consolidado, con el mismo permiso que este historial
+  useEffect(() => {
+    let vivo = true
+    api
+      .get('/reportes/personas/')
+      .then((r) => vivo && setReceptores(r.receptores || []))
+      .catch(() => null) // sin la lista, los demás filtros siguen sirviendo
+    return () => {
+      vivo = false
+    }
+  }, [])
 
   const parametros = useCallback(() => {
     const p = new URLSearchParams({ generadas: '1' })
@@ -71,12 +95,15 @@ export default function Historial() {
     <div className="stack">
       <div className="cab-pagina">
         <h1>Historial de remisiones</h1>
-        <p className="muted">Busca por número, solicitud, proyecto o conductor. Abre una para ver sus documentos.</p>
+        <p className="muted">
+          Busca por número, solicitud, proyecto, cliente, conductor o quién la recibió. Abre una para ver sus
+          documentos.
+        </p>
       </div>
       <section className="card filtros">
-        <label>
+        <label className="filtro-buscar">
           Buscar
-          <input value={f.q} onChange={set('q')} placeholder="Número, solicitud, proyecto o conductor" />
+          <input value={f.q} onChange={set('q')} placeholder="Número, solicitud, proyecto, cliente o quién recibió" />
         </label>
         <button
           type="button"
@@ -110,12 +137,42 @@ export default function Historial() {
             </select>
           </label>
           <label>
+            Cliente
+            <select value={f.cliente} onChange={set('cliente')}>
+              <option value="">Todos</option>
+              {(maestros.clientes || []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Recibió
+            <select value={f.receptor} onChange={set('receptor')}>
+              <option value="">Cualquiera</option>
+              {receptores.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Generada desde
             <input type="date" value={f.desde} onChange={set('desde')} />
           </label>
           <label>
-            Hasta
+            Generada hasta
             <input type="date" value={f.hasta} onChange={set('hasta')} />
+          </label>
+          <label>
+            Recibida desde
+            <input type="date" value={f.recibida_desde} onChange={set('recibida_desde')} />
+          </label>
+          <label>
+            Recibida hasta
+            <input type="date" value={f.recibida_hasta} onChange={set('recibida_hasta')} />
           </label>
         </div>
       </section>
@@ -142,6 +199,7 @@ export default function Historial() {
                 <th>Proyecto</th>
                 <th>Generada</th>
                 <th>Conductor</th>
+                <th>Recibida</th>
                 <th>Estado</th>
               </tr>
             </thead>
@@ -155,6 +213,17 @@ export default function Historial() {
                   <td>{r.proyecto_nombre}</td>
                   <td>{fmtFecha(r.generada_en)}</td>
                   <td>{r.conductor || '—'}</td>
+                  <td>
+                    {r.recibida_por_nombre ? (
+                      <>
+                        {r.recibida_por_nombre}
+                        <br />
+                        <small className="muted">{fmtFecha(r.recibida_el)}</small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>
                     <span className="pill pill-gray">{r.estado_nombre}</span>
                   </td>

@@ -96,7 +96,8 @@ def _escape(t):
 def _formato(empresa, documento="remision"):
     """Línea del formato oficial (D10): "Código OP-I-F-01 · Versión 03 · Vigencia 23/09/2023", solo lo que exista.
 
-    `documento`: "remision" o "solicitud" (#37); cada uno tiene su código, versión y vigencia en la configuración.
+    `documento`: "remision", "solicitud" (#37) o "recepcion" (#51); cada uno tiene su código, versión y vigencia
+    en la configuración.
     """
     codigo = getattr(empresa, f"formato_{documento}_codigo")
     version = getattr(empresa, f"formato_{documento}_version")
@@ -125,10 +126,11 @@ def _logo(empresa):
 MARCAS = {"ANULADA": "ANULADA", "BORRADOR": "BORRADOR"}
 
 
-def _decorar(estado, empresa, titulo="Remisión de materiales", documento="remision", marca=None):
+def _decorar(estado, empresa, titulo="Remisión de materiales", documento="remision", marca=None, referencia=""):
     """Encabezado (logo y banda del color de la empresa), pie y marca de agua.
 
-    La solicitud (#37) usa el mismo encabezado con su título, su formato y su marca ("CANCELADA").
+    La solicitud (#37) usa el mismo encabezado con su título, su formato y su marca ("CANCELADA"). `referencia`:
+    de qué documento es cada hoja, junto al número de página (el soporte de recepción, #51).
     """
     principal = colors.HexColor(empresa.color_principal)
     logo = _logo(empresa)
@@ -170,7 +172,9 @@ def _decorar(estado, empresa, titulo="Remisión de materiales", documento="remis
         canvas.setFillColor(TINTA_3)
         canvas.setFont(F["txt"], 7.5)
         canvas.drawString(18 * mm, 9.5 * mm, f"{pie} · Generado el {_fecha(timezone.now())}")
-        canvas.drawRightString(ancho - 18 * mm, 9.5 * mm, f"Página {doc.page}")
+        canvas.drawRightString(
+            ancho - 18 * mm, 9.5 * mm, f"{referencia} · Página {doc.page}" if referencia else f"Página {doc.page}"
+        )
         # Marca de agua
         if marca:
             canvas.translate(ancho / 2, alto / 2)

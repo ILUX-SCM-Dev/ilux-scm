@@ -145,7 +145,8 @@ class IntegridadTests(Base):
         a = Autorizacion.objects.get()
         import hashlib
 
-        self.assertEqual(a.sha256, hashlib.sha256(a.imagen.open("rb").read()).hexdigest())
+        self.assertEqual(a.sha256, hashlib.sha256(bytes(a.imagen_firma.png)).hexdigest())
+        self.assertEqual(a.sha256, a.imagen_firma.sha256)
 
 
 class VersionTests(Base):

@@ -45,6 +45,10 @@ class Empresa(models.Model):
     formato_solicitud_codigo = models.CharField(max_length=30, blank=True)
     formato_solicitud_version = models.CharField(max_length=10, blank=True)
     formato_solicitud_vigencia = models.DateField(null=True, blank=True)
+    # Datos del formato del soporte de recepción (#51, §11.1): los asigna el sistema de gestión de la empresa
+    formato_recepcion_codigo = models.CharField(max_length=30, blank=True)
+    formato_recepcion_version = models.CharField(max_length=10, blank=True)
+    formato_recepcion_vigencia = models.DateField(null=True, blank=True)
     # Consecutivos (D9, #22): los números viven en la tabla Consecutivo
     prefijo_solicitud = models.CharField(
         max_length=10, default="SOL", validators=[RegexValidator(r"^[A-Z0-9]{1,10}$", "Solo mayúsculas y números.")]

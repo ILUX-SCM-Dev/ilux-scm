@@ -3,18 +3,19 @@
 import hashlib
 from decimal import Decimal
 
-from django.core.files.base import ContentFile
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
 from remisiones.models import Remision
 from solicitudes import servicios as sol_servicios
 
+from . import documentos
 from .models import Recepcion, RecepcionElemento
 
 R = Remision.Estado
@@ -36,9 +37,8 @@ def _nombre(u):
 
 def ya_recibida(rem):
     r = rem.recepcion
-    return NoRecibible(
-        f"Ya la recibió {_nombre(r.receptor)} el {r.recibida_en:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida"
-    )
+    cuando = timezone.localtime(r.recibida_en)  # la base guarda UTC (AUD-64)
+    return NoRecibible(f"Ya la recibió {_nombre(r.receptor)} el {cuando:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida")
 
 
 def comprobar_recibible(rem):
@@ -107,9 +107,10 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
         firmada_en_dispositivo=firmada_en,
         con_novedades=bool(novedades),
     )
-    rec.firma.save(f"{rem.pk}.png", ContentFile(firma), save=False)
     try:
         with transaction.atomic():
+            # La imagen va en la base (D25, #156) y en el mismo punto de guardado: si otra firma ganó, no queda
+            rec.imagen_firma = ImagenFirma.guardar(firma)
             rec.save(force_insert=True)
     except IntegrityError:  # otra firma llegó primero (P2)
         rem.refresh_from_db()
@@ -117,6 +118,8 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
     RecepcionElemento.objects.bulk_create(
         RecepcionElemento(recepcion=rec, elemento=e, resultado=r, recibido=c, novedad=n) for e, r, c, n in filas
     )
+    # #51 (D25, RN9): el soporte se arma ya, desde la foto de la versión firmada, y queda guardado con su huella
+    documentos.guardar(rec)
     estado_antes = rem.get_estado_display()
     rem.estado = R.RECIBIDA_NOVEDADES if novedades else R.RECIBIDA
     rem.version += 1
@@ -130,6 +133,7 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
             "estado": [estado_antes, rem.get_estado_display()],
             "version_firmada": v.numero,
             "firma_sha256": rec.firma_sha256,
+            "soporte_sha256": rec.pdf_sha256,
             "novedades": [f"{e.material.codigo}: llegó {c} · {n}" for e, _, c, n in novedades] or None,
             "version_desactualizada": rec.version_desactualizada or None,
         },
@@ -137,16 +141,39 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
         request=request,
     )
     sol = rem.solicitud
-    publicar("remision.recibida", sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN, LIDER])
+    # #55: con novedades es otro aviso, para que la campana lo diga sin pedir nada más (solo viaja tipo e id, D22)
+    tipo = "remision.recibida_novedades" if novedades else "remision.recibida"
+    publicar(tipo, sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN, LIDER])
     publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
     sol_servicios.avisar_cambio(sol)
     return rec
 
 
-def resumen(rec):
-    """Lo que se muestra de una recepción (también en el detalle y el PDF de la remisión)."""
+def firmo_la_version(rec, version):
+    """RN8 (D7, #157): una recepción solo vale para la versión que se firmó. Una versión posterior (almacén la
+    modificó, o se firmó sin señal sobre una vieja) no está firmada: sus documentos no muestran esa firma."""
+    return rec is not None and version is not None and rec.version_id == version.pk
+
+
+def aviso_otra_version(rec, version):
+    """Texto para la pantalla, el PDF y el Excel cuando la versión que se muestra no es la firmada (RN8)."""
+    cuando = timezone.localtime(rec.firmada_en_dispositivo or rec.recibida_en).strftime("%d/%m/%Y %H:%M")
+    return (
+        f"Esta versión ({version.numero}) no tiene firma de recepción. La recepción que firmó {_nombre(rec.receptor)} "
+        f"el {cuando} corresponde a la versión {rec.version.numero}. Su soporte de recepción tiene la firma."
+    )
+
+
+def resumen(rec, version=None):
+    """Lo que se muestra de una recepción en el detalle de la remisión. `version` es la que se muestra (la vigente
+    si no se dice): si no es la firmada, `firmo_esta_version` es falso y `aviso` lo explica (RN8)."""
+    version = version or rec.remision.vigente
+    firmo = firmo_la_version(rec, version)
     return {
+        "firmo_esta_version": firmo,
+        "aviso": "" if firmo else aviso_otra_version(rec, version),
         "id": str(rec.pk),
+        "receptor": rec.receptor_id,
         "receptor_nombre": _nombre(rec.receptor),
         "recibida_en": rec.recibida_en,
         "firmada_en_dispositivo": rec.firmada_en_dispositivo,
@@ -164,6 +191,54 @@ def resumen(rec):
             for x in rec.elementos.select_related("elemento")
         ],
     }
+
+
+def puede_ver_soporte(usuario, rec):
+    """Matriz (03-permisos, «PDF de remisión y de recepción»): todos salvo Operativo lo ven; el Operativo, solo si la
+    remisión es de una solicitud suya o si la recibió él."""
+    if puede(usuario, "remision.ver_todas"):
+        return True
+    return bool(usuario and usuario.is_authenticated) and usuario.pk in (
+        rec.receptor_id,
+        rec.remision.solicitud.solicitante_id,
+    )
+
+
+def soporte(usuario, rec_id, request=None):
+    """El soporte de recepción guardado (#51). Una recepción anterior al #51 lo arma ahora, una sola vez, con la
+    leyenda «después de la firma», y queda en la bitácora. El Excel lo usa también: cita la huella de ese PDF."""
+    rec = (
+        Recepcion.objects.select_related("remision__solicitud", "version", "receptor")
+        .defer("pdf_oficial")
+        .filter(pk=rec_id)
+        .first()
+    )
+    if rec is None:
+        raise NotFound("Esa recepción no existe.")
+    if not puede_ver_soporte(usuario, rec):
+        raise PermissionDenied("Solo ves el soporte de las remisiones de tus solicitudes o de las que recibiste.")
+    with transaction.atomic():
+        rec = (
+            Recepcion.objects.select_for_update(of=("self",))
+            .select_related("remision", "version", "receptor")
+            .get(pk=rec.pk)
+        )
+        if documentos.guardar(rec, despues_de_la_firma=True):
+            registrar(
+                Registro.Accion.GENERAR,
+                usuario=usuario,
+                objeto=rec,
+                objeto_texto=f"Soporte de recepción de la remisión {rec.remision.numero_texto}",
+                cambios={"soporte_sha256": rec.pdf_sha256, "despues_de_la_firma": True},
+                request=request,
+            )
+    return rec
+
+
+def soporte_excel(usuario, rec_id, request=None):
+    """Excel del soporte (#51): se arma al pedirlo (D25), con el mismo permiso y desde la misma foto que el PDF."""
+    rec = soporte(usuario, rec_id, request)
+    return rec, documentos.generar_excel(rec)
 
 
 CERO = Decimal("0")

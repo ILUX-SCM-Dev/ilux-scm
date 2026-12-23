@@ -14,6 +14,9 @@ import DetalleSolicitud from './paginas/DetalleSolicitud.jsx'
 import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import PrepararDespacho from './paginas/PrepararDespacho.jsx'
+import Reportes from './paginas/Reportes.jsx'
+import Bitacora from './paginas/Bitacora.jsx'
+import Avisos from './paginas/Avisos.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -80,7 +83,47 @@ export default function App() {
           {['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede) && (
             <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
           )}
-          {puede('remision.ver_todas') && <Route path="/remisiones" element={<Historial />} />}
+          {/* #171: el historial pide a la API cada filtro; sin señal la pantalla lo avisa (D11) */}
+          {puede('remision.ver_todas') && (
+            <Route
+              path="/remisiones"
+              element={
+                <RequiereConexion>
+                  <Historial />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {puede('reportes.ver') && (
+            <Route
+              path="/reportes"
+              element={
+                <RequiereConexion>
+                  <Reportes />
+                </RequiereConexion>
+              }
+            />
+          )}
+          {/* #55: el centro de avisos es de toda persona con sesión; requiere conexión (D11). Se entra por la campana */}
+          <Route
+            path="/avisos"
+            element={
+              <RequiereConexion>
+                <Avisos />
+              </RequiereConexion>
+            }
+          />
+          {/* #166: la bitácora con filtros es de líder, director y administrador; requiere conexión (fuera de D11) */}
+          {puede('bitacora.ver') && (
+            <Route
+              path="/bitacora"
+              element={
+                <RequiereConexion>
+                  <Bitacora />
+                </RequiereConexion>
+              }
+            />
+          )}
           {/* #46: Herramientas, devoluciones y el panel de indicadores son de la fase 2: su código se conserva
               (paginas/Herramientas.jsx y paginas/Panel.jsx) pero la app no los muestra */}
           {gestiona && (

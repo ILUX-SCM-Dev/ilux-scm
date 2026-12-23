@@ -113,8 +113,11 @@ class Autorizacion(models.Model):
     solicitud = models.ForeignKey(Solicitud, on_delete=models.PROTECT, related_name="autorizaciones")
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
-    imagen = models.FileField(upload_to="autorizaciones/%Y/%m/")
-    # Huella de la imagen al firmar: permite comprobar que el archivo no cambió (también queda en la bitácora)
+    # La imagen vive en la base (D25, #156). Vacía solo en firmas anteriores cuyo archivo ya no estaba al migrarlas
+    imagen_firma = models.ForeignKey(
+        "auditoria.ImagenFirma", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="+"
+    )
+    # Huella de la imagen al firmar: permite comprobar que la imagen no cambió (también queda en la bitácora)
     sha256 = models.CharField(max_length=64, blank=True)
     # AUD-16: lo que se firmó, tal como estaba (elementos con código, nombre y unidad; proyecto, cliente, datos
     # operativos) y la versión de la solicitud que vio quien firmó. Los PDF y Excel salen de aquí, así que un cambio

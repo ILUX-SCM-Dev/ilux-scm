@@ -34,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa
 
 from .models import Remision
@@ -95,7 +96,12 @@ def _pedidos(rem):
     return total
 
 
-def vista(rem, version=None):
+def _elementos(v):
+    """Las filas de una versión sin foto. Quien arma muchas (el consolidado) las trae antes, en `filas` (AUD-56)."""
+    return v.filas if hasattr(v, "filas") else v.elementos.select_related("material").order_by("orden", "id")
+
+
+def vista(rem, version=None, empresa=None):
     """Lo que dice una versión (por defecto la vigente): de su foto o, si no la tiene, de los datos de hoy."""
     v = version or rem.versiones.defer("pdf_oficial").get(vigente=True)
     foto = v.contenido
@@ -104,7 +110,7 @@ def vista(rem, version=None):
     else:
         sol = rem.solicitud
         datos = {
-            "numero_texto": rem.numero_texto,
+            "numero_texto": formato_remision(rem.numero, empresa),
             "version": v.numero,
             "motivo": v.motivo,
             "version_creada_en": v.creada_en.isoformat() if v.creada_en else None,
@@ -124,7 +130,7 @@ def vista(rem, version=None):
                     "pendiente": None if e.pendiente is None else str(e.pendiente),
                     "observacion": e.observacion,
                 }
-                for e in v.elementos.select_related("material").order_by("orden", "id")
+                for e in _elementos(v)
             ],
             "origen": "actual",
         }
@@ -271,9 +277,13 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         ]
     ]
     observaciones = []
+    from recepcion.servicios import aviso_otra_version, firmo_la_version  # recepcion importa remisiones
+
     rec = getattr(rem, "recepcion", None) if not oficial else None
+    mostrada = version or rem.vigente
+    firmo = firmo_la_version(rec, mostrada)  # RN8: la firma solo vale para la versión firmada (#157)
     recibidos = {}
-    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+    if firmo:
         for x in rec.elementos.select_related("elemento"):
             recibidos[x.elemento.material_id] = x
     for e in d["elementos"]:
@@ -367,12 +377,20 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             Spacer(1, 3 * mm),
         ]
 
-    if rec is not None:
+    if rec is not None and not firmo:
+        recepcion = [
+            P("Recibido por", "etq"),
+            Spacer(1, 4 * mm),
+            Paragraph(f"<b>{_escape(aviso_otra_version(rec, mostrada))}</b>", ST["peq"]),
+        ]
+    elif rec is not None:
+        img = P("(imagen de la firma no disponible)", "peq")  # recepciones viejas sin archivo al migrar (#156)
         try:
-            with rec.firma.open("rb") as f:
-                img = Image(BytesIO(f.read()), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
-        except Exception:  # noqa: BLE001  (un archivo que falta no impide el documento)
-            img = P("(imagen de la firma no disponible)", "peq")
+            if rec.imagen_firma is not None:
+                png = bytes(rec.imagen_firma.png)
+                img = Image(BytesIO(png), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
+        except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+            pass
         quien = rec.receptor.get_full_name() or rec.receptor.username
         recepcion = [
             P("Recibido por", "etq"),
@@ -444,9 +462,14 @@ def generar_excel(rem, version=None):
         datos.append(("Motivo de anulación", rem.motivo_anulacion))
     if _origen(d):
         datos.append(("Origen de los datos", _origen(d)))
+    from recepcion.servicios import aviso_otra_version, firmo_la_version  # recepcion importa remisiones
+
     rec = getattr(rem, "recepcion", None)
+    mostrada = version or rem.vigente
     recibidos_excel = {}
-    if rec is not None and rec.version_id == (version.pk if version else rem.vigente.pk):
+    if rec is not None and not firmo_la_version(rec, mostrada):
+        datos.append(("Recepción", aviso_otra_version(rec, mostrada)))  # RN8 (#157)
+    elif rec is not None:
         recibidos_excel = {x.elemento.material_id: x.recibido for x in rec.elementos.select_related("elemento")}
         quien = rec.receptor.get_full_name() or rec.receptor.username
         datos.append(("Recibido por", f"{quien} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))

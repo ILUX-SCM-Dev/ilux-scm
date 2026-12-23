@@ -2,11 +2,12 @@
 
 import tempfile
 import uuid
+from datetime import UTC, datetime
 
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from notificaciones.models import Notificacion
@@ -135,6 +136,10 @@ class RecibirTests(Base, APITestCase):
         r, _ = self.recibir(q, u=self.op)
         self.assertEqual((r.status_code, r.json()["codigo"]), (409, "ya_recibida"))
         self.assertIn("Ana Ruiz", r.json()["detail"])
+        # AUD-64: con la hora de Colombia, no la de la base (UTC). A las 8 p. m. allá ya es otro día
+        Recepcion.objects.update(recibida_en=datetime(2030, 1, 7, 1, 30, tzinfo=UTC))
+        r, _ = self.recibir(q, u=self.op)
+        self.assertEqual(r.json()["detail"], "Ya la recibió Ana Ruiz el 06/01/2030 a las 20:30.")
         self.assertEqual(self.escanear(d, u=self.op).json()["recepcion"]["receptor_nombre"], "Ana Ruiz")
 
     def test_reglas_de_quien_y_cuando(self):
@@ -234,6 +239,10 @@ class ALaVezTests(Base, TransactionTestCase):
     def test_dos_firman_a_la_vez_gana_una(self):
         _, d = self.despachada()
         q = self.escanear(d).json()
+        antes = ImagenFirma.objects.count()  # la de la autorización
         codigos = en_hilos(lambda: self.recibir(q)[0].status_code, lambda: self.recibir(q, u=self.op)[0].status_code)
         self.assertEqual(sorted(codigos), [201, 409])
         self.assertEqual(Recepcion.objects.count(), 1)
+        # La imagen de la que perdió no queda guardada (#156): va en el mismo punto de guardado que la recepción
+        self.assertEqual(ImagenFirma.objects.count(), antes + 1)
+        self.assertEqual(Recepcion.objects.get().imagen_firma, ImagenFirma.objects.latest("pk"))

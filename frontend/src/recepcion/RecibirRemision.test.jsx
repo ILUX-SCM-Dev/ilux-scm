@@ -52,8 +52,8 @@ const app = vi.hoisted(() => ({
   ejecutarAccion: vi.fn(),
 }))
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
-const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
-vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
+const { api, descargar } = vi.hoisted(() => ({ api: { get: vi.fn() }, descargar: vi.fn() }))
+vi.mock('../api.js', async (orig) => ({ ...(await orig()), api, descargar }))
 const { default: RecibirRemision } = await import('./RecibirRemision.jsx')
 
 const montar = () =>
@@ -126,6 +126,19 @@ describe('Recibir una remisión (#48–#50)', () => {
     montar()
     expect(await screen.findByText(/Ya la recibió Ana Ruiz/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Firmar y recibir' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Soporte de recepción' })).toBeNull() // no es quien la recibió
+  })
+
+  it('#51: quien la recibió baja su soporte de recepción', async () => {
+    descargar.mockResolvedValue()
+    api.get.mockResolvedValue(
+      rem({ recepcion: { id: 'rc1', receptor: 7, receptor_nombre: 'Yo', recibida_en: '2030-01-06T15:00:00Z' } }),
+    )
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Soporte de recepción' }))
+    expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/pdf/', 'Soporte_recepcion.pdf')
+    await userEvent.click(screen.getByRole('button', { name: 'Excel del soporte' }))
+    expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/excel/', 'Soporte_recepcion.xlsx')
   })
 
   it('sin señal: usa la copia del celular y queda en Pendientes', async () => {

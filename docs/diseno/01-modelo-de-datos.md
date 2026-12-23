@@ -13,7 +13,6 @@ Una sección por módulo de D23. Los diagramas usan Mermaid (GitHub los dibuja).
 
 ```mermaid
 erDiagram
-    User ||--o{ Firma : "dibuja"
     User }o--|| Group : "perfil (uno)"
     User {
         int id PK
@@ -27,19 +26,16 @@ erDiagram
         int id PK
         string name UK "OPERATIVO, ALMACEN, LIDER, DIRECTOR, ADMIN"
     }
-    Firma {
-        uuid id PK
-        int usuario FK
-        bytes imagen "PNG del trazo"
+    ImagenFirma {
+        int id PK
+        bytes png "PNG del trazo"
         string sha256 "huella del PNG"
-        datetime firmada_en_dispositivo
-        datetime recibida_en
-        string ip
+        datetime creada_en
     }
 ```
 
 - Se mantiene el `User` de Django (cambiar `AUTH_USER_MODEL` a mitad de proyecto es riesgoso). Cada usuario tiene **un** perfil, que es un grupo de Django (#19). El perfil Conductor no existe (D15).
-- `Firma` es una tabla aparte (D25) y nunca se modifica. La usan la autorización de la solicitud y la recepción.
+- La imagen de cada firma vive en `auditoria.ImagenFirma` (#156, D25): tabla aparte en la base, nunca en el disco, y solo se agrega (modelo, QuerySet y trigger en PostgreSQL, como la bitácora). La enlazan `Autorizacion.imagen_firma` y `Recepcion.imagen_firma`; quién firmó, cuándo y desde dónde quedan en esas filas y en la bitácora.
 - Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. Desde el #46 recibe el usuario con sesión (`Recepcion.receptor`, D16). `Empleado` y las tablas del prototipo (`RemisionPrototipo`, `ItemRemisionPrototipo`, su `Firma` y `Devolucion`) ya no se usan ni se llenan; se conservan solo porque el código de Herramientas (fase 2) las lee. Se borran cuando la fase 2 se rehaga sobre la remisión nueva.
 
 ## Configuración (`configuracion`)
@@ -59,6 +55,9 @@ erDiagram
         string formato_remision_codigo "OP-I-F-01"
         string formato_remision_version "03"
         date formato_remision_vigencia
+        string formato_recepcion_codigo "soporte de recepción (#51)"
+        string formato_recepcion_version
+        date formato_recepcion_vigencia
         string prefijo_solicitud "SOL"
         int digitos_remision "4"
         bool aprobacion_cliente_con_cotizacion
@@ -197,7 +196,7 @@ erDiagram
         uuid solicitud FK
         string tipo "LIDER o DIRECTOR"
         int usuario FK
-        file imagen "PNG; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
+        int imagen_firma FK "ImagenFirma; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
         string sha256 "huella de la imagen, también en la bitácora"
         datetime fecha
     }
@@ -283,7 +282,22 @@ erDiagram
 - **PDF oficial (#45, D25):** al generar o modificar se arma el PDF de esa versión desde su foto y se guarda en `pdf_oficial` con su huella; nunca se sobrescribe. El PDF de consulta (con lo que pasó después) se arma cuando se pide y no se guarda. Tabla del formato OP-I-F-01: Cant (lo pedido) · Und · Material · E · R · P · D, sin valores.
 - La columna D (devolución) queda vacía en V1 (D10).
 - Sugerencias de conductor: `DISTINCT conductor` de remisiones recientes, sin tabla aparte (D15).
-- `Devolucion` e `ItemRemision.devolver_antes_de` del prototipo quedan sin uso desde el #46 (devoluciones fuera de V1, fase 2).
+
+### Qué queda del prototipo (AUD-53, #187)
+
+El prototipo se **retiró de la aplicación** en el #46. Lo que sigue en el código es para rehacer Herramientas en la fase 2; nadie lo llena y ninguna pantalla lo usa.
+
+| Qué | Estado |
+|---|---|
+| `/api/remisiones/…`, `/api/empleados/`, `/api/verificar/`; el escaneo y la firma en el celular de almacén; los receptores en el paquete del celular | Retirado: la API responde 404 |
+| Tablas `Empleado`, `RemisionPrototipo`, `ItemRemisionPrototipo`, `Firma` y `Devolucion` (de `remisiones`, no la de `solicitudes`) | Se conservan con lo que tuvieran. La aplicación no crea filas, salvo `Devolucion` por su ruta |
+| `/api/resumen/` | Activa, sin pantalla. Pide `reportes.ver` (todos menos Operativo). Cuenta solo remisiones del prototipo |
+| `/api/herramientas/pendientes/` y su Excel | Activas, sin pantalla. Piden `remision.ver_todas` (todos menos Operativo) |
+| `/api/items/<id>/devolver/` | Activa, sin pantalla. Pide `herramientas.devolver` (Almacén). Queda en la bitácora |
+| `paginas/Panel.jsx`, `paginas/Herramientas.jsx`, `services/excel.py::excel_herramientas` | Código sin ruta en la aplicación |
+| `/admin` de Django | Solo el superusuario del equipo. `Empleado`, `Firma` y `Devolucion` del prototipo se pueden editar ahí |
+
+No interfiere con la V1: la remisión nueva no lee esas tablas. Solo comparten la **serie de números** (D9), para que una remisión nueva no repita el número de una vieja. Borrarlas es deuda de la fase 2 y pide respaldo previo: `Empleado` y `Firma` pueden tener cédulas.
 
 ## Recepción (`recepcion`)
 
@@ -292,16 +306,18 @@ erDiagram
     Remision ||--o| Recepcion : "una sola (P2)"
     Recepcion ||--|{ RecepcionElemento : "elemento por elemento"
     ElementoRemision ||--o| RecepcionElemento : ""
-    Firma ||--|| Recepcion : ""
+    ImagenFirma ||--o| Recepcion : ""
     Recepcion {
         uuid id PK "creado en el celular"
         int remision FK "UNIQUE: gana la primera"
         int version_recibida "versión escaneada"
         int receptor FK "quien escanea con sesión"
-        uuid firma FK
+        int imagen_firma FK "ImagenFirma (#156)"
         datetime firmada_en_dispositivo
         datetime recibida_en "llegada al servidor"
         bool con_novedades
+        bytes pdf_oficial "soporte de recepción (#51)"
+        string pdf_sha256
     }
     RecepcionElemento {
         int id PK

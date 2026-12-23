@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
+import CamposFiltro from '../componentes/CamposFiltro.jsx'
+import { FILTROS_VACIOS, hayFiltros, ponerFiltros } from '../componentes/filtrosSolicitudes.js'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
@@ -8,7 +10,7 @@ import { fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 
 // Grupos de estados del filtro. "Por atender" es lo que espera a la líder o al director; el resto se elige uno a uno.
-// No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscando su número (#33)
+// No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscándola (#33, #170)
 const FILTROS = [
   ['atender', 'Por atender', 'EN_REVISION,PENDIENTE_APROBACION_CLIENTE,PENDIENTE_AUTORIZACION'],
   ['EN_REVISION', 'En revisión', 'EN_REVISION'],
@@ -28,17 +30,17 @@ export default function PanelSolicitudes() {
   const nav = useNavigate()
   const [filtro, setFiltro] = useState('atender')
   const [cotizacion, setCotizacion] = useState('')
-  const [numero, setNumero] = useState('')
+  const [f, setF] = useState(FILTROS_VACIOS) // #170: buscar, proyecto, cliente y fechas
+  const [verFiltros, setVerFiltros] = useState(false)
   const [datos, setDatos] = useState(null)
   const [nuevas, setNuevas] = useState(() => new Set())
   const vistas = useRef(null) // ids que ya estaban al abrir: lo demás llegó en vivo
   const consulta = useConsultaVigente()
 
   const cargar = useCallback(async () => {
-    const p = new URLSearchParams()
-    // Buscando un número se busca en todas, sin importar el estado elegido
-    if (numero.trim()) p.set('numero', numero.trim())
-    else p.set('estado', FILTROS.find(([k]) => k === filtro)[2])
+    // Buscando (número, proyecto, cliente o solicitante) se busca en todas, sin importar el estado elegido
+    const p = ponerFiltros(new URLSearchParams(), f)
+    if (!f.q.trim()) p.set('estado', FILTROS.find(([k]) => k === filtro)[2])
     if (cotizacion) p.set('cotizacion', cotizacion)
     const turno = consulta.nueva()
     try {
@@ -50,12 +52,12 @@ export default function PanelSolicitudes() {
     } catch (e) {
       if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
-  }, [filtro, cotizacion, numero, avisar, consulta])
+  }, [filtro, cotizacion, f, avisar, consulta])
 
   useEffect(() => {
-    const t = setTimeout(cargar, numero ? 300 : 0)
+    const t = setTimeout(cargar, f.q ? 300 : 0)
     return () => clearTimeout(t)
-  }, [cargar, numero])
+  }, [cargar, f.q])
   useAviso(['solicitud.'], () => cargar())
 
   async function masResultados() {
@@ -72,16 +74,28 @@ export default function PanelSolicitudes() {
     }
   }
 
-  const buscando = numero.trim() !== ''
+  const buscando = f.q.trim() !== ''
   return (
     <div className="stack">
       <div className="cab-pagina">
         <h1>Solicitudes</h1>
-        <p className="muted">Las nuevas llegan solas. Para una solicitud vieja, búscala por su número.</p>
+        <p className="muted">
+          Las nuevas llegan solas. «Buscar» encuentra cualquier solicitud, en todos los estados, por su número,
+          proyecto, cliente o solicitante.
+        </p>
       </div>
-      <div className="fila-form">
-        <label className="campo">
-          <span className="campo-etiqueta">Estado</span>
+      <section className="card filtros">
+        <label className="filtro-buscar">
+          Buscar
+          <input
+            type="search"
+            value={f.q}
+            onChange={(e) => setF({ ...f, q: e.target.value })}
+            placeholder="Número, proyecto, cliente o solicitante"
+          />
+        </label>
+        <label>
+          Estado
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)} disabled={buscando}>
             {FILTROS.map(([k, texto]) => (
               <option key={k} value={k}>
@@ -90,37 +104,32 @@ export default function PanelSolicitudes() {
             ))}
           </select>
         </label>
-        <label className="campo">
-          <span className="campo-etiqueta">Cotización</span>
-          <select value={cotizacion} onChange={(e) => setCotizacion(e.target.value)}>
-            <option value="">Con y sin cotización</option>
-            <option value="1">Con cotización (aprobación del cliente)</option>
-            <option value="0">Sin cotización</option>
-          </select>
-        </label>
-        <div className="campo">
-          <label className="campo-etiqueta" htmlFor="buscar-numero">
-            Número
+        <button
+          type="button"
+          className="btn btn-sec filtros-toggle"
+          aria-expanded={verFiltros}
+          onClick={() => setVerFiltros((v) => !v)}
+        >
+          {verFiltros ? 'Ocultar filtros' : 'Más filtros'}
+        </button>
+        <div className={'filtros-extra' + (verFiltros ? ' abierto' : '')}>
+          <label>
+            Cotización
+            <select value={cotizacion} onChange={(e) => setCotizacion(e.target.value)}>
+              <option value="">Con y sin cotización</option>
+              <option value="1">Con cotización (aprobación del cliente)</option>
+              <option value="0">Sin cotización</option>
+            </select>
           </label>
-          <input
-            id="buscar-numero"
-            type="search"
-            placeholder="SOL-…"
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-            aria-describedby="ayuda-numero"
-          />
-          <span id="ayuda-numero" className="ayuda">
-            Busca en todos los estados.
-          </span>
+          <CamposFiltro f={f} cambiar={setF} />
         </div>
-      </div>
+      </section>
 
       {datos === null ? (
         <p className="muted">Cargando…</p>
       ) : datos.results.length === 0 ? (
         <p className="muted">
-          {buscando ? 'No hay solicitudes con ese número.' : 'No hay solicitudes en este estado.'}
+          {hayFiltros(f) ? 'No hay solicitudes con esos filtros.' : 'No hay solicitudes en este estado.'}
         </p>
       ) : (
         <div className="tabla-scroll" role="region" aria-label="Solicitudes" tabIndex={0}>

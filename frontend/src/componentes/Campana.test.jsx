@@ -51,4 +51,18 @@ describe('Campana de notificaciones (#66)', () => {
     expect(app.marcarLeidas).toHaveBeenLastCalledWith([3])
     expect(screen.getByText('MIS SOLICITUDES')).toBeInTheDocument()
   })
+
+  it('#55: «Ver todos los avisos» lleva a la bandeja y cierra el panel', async () => {
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<Campana />} />
+          <Route path="/avisos" element={<p>BANDEJA</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Notificaciones: 1 sin leer' }))
+    await userEvent.click(screen.getByRole('link', { name: 'Ver todos los avisos' }))
+    expect(screen.getByText('BANDEJA')).toBeInTheDocument()
+  })
 })

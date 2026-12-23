@@ -31,7 +31,7 @@ function menu(lista) {
 }
 
 describe('menú por perfil', () => {
-  it('almacén: bandeja e historial; sin la remisión vieja, herramientas ni panel (#46, fase 2)', () => {
+  it('almacén: bandeja, historial y reportes (#53); sin la remisión vieja, herramientas ni panel (#46, fase 2)', () => {
     expect(
       menu([
         'solicitud.ver_autorizadas',
@@ -40,14 +40,27 @@ describe('menú por perfil', () => {
         'reportes.ver',
         'herramientas.devolver',
       ]),
-    ).toEqual(['Bandeja', 'Historial'])
+    ).toEqual(['Bandeja', 'Historial', 'Reportes'])
   })
 
   it('líder: además, gestión', () => {
     expect(menu(['remision.ver_todas', 'reportes.ver', 'catalogo.gestionar', 'proyectos.gestionar'])).toEqual([
       'Historial',
+      'Reportes',
       'Gestión',
     ])
+  })
+
+  it('líder, director y administrador: la bitácora (#166), después de reportes y antes de gestión', () => {
+    expect(menu(['reportes.ver', 'bitacora.ver', 'catalogo.gestionar'])).toEqual(['Reportes', 'Bitácora', 'Gestión'])
+  })
+
+  it('con solo la bitácora también hay menú (#166)', () => {
+    expect(menu(['bitacora.ver'])).toEqual(['Bitácora'])
+  })
+
+  it('almacén y operativo: sin bitácora (#166)', () => {
+    expect(menu(['remision.ver_todas', 'reportes.ver', 'solicitud.crear'])).not.toContain('Bitácora')
   })
 
   it('líder, director y administrador: el panel de solicitudes (#33)', () => {

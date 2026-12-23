@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { descargar } from '../api.js'
+import HistorialCambios from '../componentes/HistorialCambios.jsx'
 import Icono from '../componentes/Icono.jsx'
 import DespachosDeSolicitud from '../despacho/DespachosDeSolicitud.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
@@ -9,7 +10,7 @@ import { formatearDecimal, formatearEntero } from '../formato.js'
 import { guardarDetalle, obtenerDetalle } from '../solicitudes/detalle.js'
 import { marcaSesion } from '../sinconexion/almacen.js'
 import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
-import { AccionesRevision, EditarRevision, HistorialCambios, ImagenFirma } from '../solicitudes/Revision.jsx'
+import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 
@@ -288,7 +289,7 @@ export default function DetalleSolicitud() {
           </ul>
         </section>
       )}
-      {puede('bitacora.ver') && <HistorialCambios id={s.id} version={s.version} />}
+      {puede('bitacora.ver') && <HistorialCambios ruta={`/solicitudes/${s.id}/historial/`} version={s.version} />}
     </div>
   )
 }
