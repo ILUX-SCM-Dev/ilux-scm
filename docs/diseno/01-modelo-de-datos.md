@@ -55,6 +55,9 @@ erDiagram
         string formato_remision_codigo "OP-I-F-01"
         string formato_remision_version "03"
         date formato_remision_vigencia
+        string formato_recepcion_codigo "soporte de recepción (#51)"
+        string formato_recepcion_version
+        date formato_recepcion_vigencia
         string prefijo_solicitud "SOL"
         int digitos_remision "4"
         bool aprobacion_cliente_con_cotizacion
@@ -298,6 +301,8 @@ erDiagram
         datetime firmada_en_dispositivo
         datetime recibida_en "llegada al servidor"
         bool con_novedades
+        bytes pdf_oficial "soporte de recepción (#51)"
+        string pdf_sha256
     }
     RecepcionElemento {
         int id PK

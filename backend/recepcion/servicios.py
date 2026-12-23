@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import status
-from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
+from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
 from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
@@ -15,6 +15,7 @@ from notificaciones.eventos import publicar
 from remisiones.models import Remision
 from solicitudes import servicios as sol_servicios
 
+from . import documentos
 from .models import Recepcion, RecepcionElemento
 
 R = Remision.Estado
@@ -118,6 +119,8 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
     RecepcionElemento.objects.bulk_create(
         RecepcionElemento(recepcion=rec, elemento=e, resultado=r, recibido=c, novedad=n) for e, r, c, n in filas
     )
+    # #51 (D25, RN9): el soporte se arma ya, desde la foto de la versión firmada, y queda guardado con su huella
+    documentos.guardar(rec)
     estado_antes = rem.get_estado_display()
     rem.estado = R.RECIBIDA_NOVEDADES if novedades else R.RECIBIDA
     rem.version += 1
@@ -131,6 +134,7 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
             "estado": [estado_antes, rem.get_estado_display()],
             "version_firmada": v.numero,
             "firma_sha256": rec.firma_sha256,
+            "soporte_sha256": rec.pdf_sha256,
             "novedades": [f"{e.material.codigo}: llegó {c} · {n}" for e, _, c, n in novedades] or None,
             "version_desactualizada": rec.version_desactualizada or None,
         },
@@ -155,7 +159,7 @@ def aviso_otra_version(rec, version):
     cuando = timezone.localtime(rec.firmada_en_dispositivo or rec.recibida_en).strftime("%d/%m/%Y %H:%M")
     return (
         f"Esta versión ({version.numero}) no tiene firma de recepción. La recepción que firmó {_nombre(rec.receptor)} "
-        f"el {cuando} corresponde a la versión {rec.version.numero}."
+        f"el {cuando} corresponde a la versión {rec.version.numero}. Su soporte de recepción tiene la firma."
     )
 
 
@@ -168,6 +172,7 @@ def resumen(rec, version=None):
         "firmo_esta_version": firmo,
         "aviso": "" if firmo else aviso_otra_version(rec, version),
         "id": str(rec.pk),
+        "receptor": rec.receptor_id,
         "receptor_nombre": _nombre(rec.receptor),
         "recibida_en": rec.recibida_en,
         "firmada_en_dispositivo": rec.firmada_en_dispositivo,
@@ -185,6 +190,48 @@ def resumen(rec, version=None):
             for x in rec.elementos.select_related("elemento")
         ],
     }
+
+
+def puede_ver_soporte(usuario, rec):
+    """Matriz (03-permisos, «PDF de remisión y de recepción»): todos salvo Operativo lo ven; el Operativo, solo si la
+    remisión es de una solicitud suya o si la recibió él."""
+    if puede(usuario, "remision.ver_todas"):
+        return True
+    return bool(usuario and usuario.is_authenticated) and usuario.pk in (
+        rec.receptor_id,
+        rec.remision.solicitud.solicitante_id,
+    )
+
+
+def soporte(usuario, rec_id, request=None):
+    """El soporte de recepción guardado (#51). Una recepción anterior al #51 lo arma ahora, una sola vez, con la
+    leyenda «después de la firma», y queda en la bitácora."""
+    rec = (
+        Recepcion.objects.select_related("remision__solicitud", "version", "receptor")
+        .defer("pdf_oficial")
+        .filter(pk=rec_id)
+        .first()
+    )
+    if rec is None:
+        raise NotFound("Esa recepción no existe.")
+    if not puede_ver_soporte(usuario, rec):
+        raise PermissionDenied("Solo ves el soporte de las remisiones de tus solicitudes o de las que recibiste.")
+    with transaction.atomic():
+        rec = (
+            Recepcion.objects.select_for_update(of=("self",))
+            .select_related("remision", "version", "receptor")
+            .get(pk=rec.pk)
+        )
+        if documentos.guardar(rec, despues_de_la_firma=True):
+            registrar(
+                Registro.Accion.GENERAR,
+                usuario=usuario,
+                objeto=rec,
+                objeto_texto=f"Soporte de recepción de la remisión {rec.remision.numero_texto}",
+                cambios={"soporte_sha256": rec.pdf_sha256, "despues_de_la_firma": True},
+                request=request,
+            )
+    return rec
 
 
 CERO = Decimal("0")

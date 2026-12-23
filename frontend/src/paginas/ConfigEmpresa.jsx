@@ -187,6 +187,35 @@ export function ConfigEmpresa() {
       </section>
 
       <section className="card stack">
+        <h2>Formato del soporte de recepción</h2>
+        <div className="grid2">
+          <Campo etiqueta="Código del formato" ayuda="El que asigna el sistema de gestión de la empresa">
+            {(a11y) => (
+              <input
+                {...a11y}
+                value={e.formato_recepcion_codigo}
+                onChange={(x) => poner('formato_recepcion_codigo')(x.target.value)}
+              />
+            )}
+          </Campo>
+          <Campo etiqueta="Versión">
+            {(a11y) => (
+              <input
+                {...a11y}
+                value={e.formato_recepcion_version}
+                onChange={(x) => poner('formato_recepcion_version')(x.target.value)}
+              />
+            )}
+          </Campo>
+          <CampoFecha
+            etiqueta="Vigencia"
+            valor={e.formato_recepcion_vigencia}
+            onCambio={poner('formato_recepcion_vigencia')}
+          />
+        </div>
+      </section>
+
+      <section className="card stack">
         <h2>Consecutivos y flujo</h2>
         <div className="grid2">
           <Campo etiqueta="Prefijo de las solicitudes" ayuda="Ej.: SOL → SOL-2027-0001">

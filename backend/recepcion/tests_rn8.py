@@ -43,7 +43,7 @@ class FirmaDeOtraVersionTests(Base, APITestCase):
         self.assertEqual((detalle["version_vigente"], rec["version"], rec["firmo_esta_version"]), (2, 1, False))
         self.assertIn("Esta versión (2) no tiene firma de recepción", rec["aviso"])
         self.assertIn("Ana Ruiz", rec["aviso"])
-        self.assertTrue(rec["aviso"].endswith("corresponde a la versión 1."))
+        self.assertTrue(rec["aviso"].endswith("corresponde a la versión 1. Su soporte de recepción tiene la firma."))
         self.assertEqual(imagenes(pdf), 0)  # antes salía la firma de la versión 1
         self.assertEqual(datos["Recepción"], rec["aviso"])
         self.assertNotIn("Recibido por", datos)

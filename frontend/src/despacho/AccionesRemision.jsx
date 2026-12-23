@@ -26,7 +26,7 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
   const bajar = (ruta) => descargar(`/despachos/${d.id}/${ruta}`).catch((e) => avisarError(e.message))
   return (
     <>
-      <EstadoEspecial d={d} />
+      <EstadoEspecial d={d} online={online} onError={avisarError} />
       {/* #45: PDF de consulta (con lo que pasó después) y Excel; el oficial de cada versión va en Versiones */}
       <div className="fila-izq">
         <button type="button" className="btn btn-sec" onClick={() => bajar('pdf/')} disabled={!online}>
@@ -105,7 +105,7 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
   )
 }
 
-function EstadoEspecial({ d }) {
+function EstadoEspecial({ d, online, onError }) {
   const rec = d.recepcion
   if (rec) {
     // RN8 (#157): la API dice si la firma es de la versión que se muestra. Si no, se avisa y las novedades se
@@ -144,6 +144,7 @@ function EstadoEspecial({ d }) {
             })}
           </ul>
         )}
+        <BotonSoporte rec={rec} online={online} onError={onError} />
       </section>
     )
   }
@@ -163,6 +164,25 @@ function EstadoEspecial({ d }) {
       </p>
     )
   return null
+}
+
+// #51: el soporte de recepción (PDF de la versión firmada, guardado al recibir). Se descarga con señal.
+export function BotonSoporte({ rec, online, onError }) {
+  return (
+    <div className="fila-izq">
+      <button
+        type="button"
+        className="btn btn-sec"
+        onClick={() =>
+          descargar(`/recepciones/${rec.id}/pdf/`, 'Soporte_recepcion.pdf').catch((e) => onError(e.message))
+        }
+        disabled={!online}
+      >
+        <Icono n="pdf" size={18} /> Soporte de recepción
+      </button>
+      {!online && <span className="ayuda">Necesitas conexión para descargarlo.</span>}
+    </div>
+  )
 }
 
 function AvisoCambio({ base, d, onVerActual }) {
