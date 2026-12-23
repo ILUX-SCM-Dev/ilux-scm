@@ -37,9 +37,8 @@ def _nombre(u):
 
 def ya_recibida(rem):
     r = rem.recepcion
-    return NoRecibible(
-        f"Ya la recibió {_nombre(r.receptor)} el {r.recibida_en:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida"
-    )
+    cuando = timezone.localtime(r.recibida_en)  # la base guarda UTC (AUD-64)
+    return NoRecibible(f"Ya la recibió {_nombre(r.receptor)} el {cuando:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida")
 
 
 def comprobar_recibible(rem):
