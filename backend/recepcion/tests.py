@@ -2,6 +2,7 @@
 
 import tempfile
 import uuid
+from datetime import UTC, datetime
 
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
@@ -135,6 +136,10 @@ class RecibirTests(Base, APITestCase):
         r, _ = self.recibir(q, u=self.op)
         self.assertEqual((r.status_code, r.json()["codigo"]), (409, "ya_recibida"))
         self.assertIn("Ana Ruiz", r.json()["detail"])
+        # AUD-64: con la hora de Colombia, no la de la base (UTC). A las 8 p. m. allá ya es otro día
+        Recepcion.objects.update(recibida_en=datetime(2030, 1, 7, 1, 30, tzinfo=UTC))
+        r, _ = self.recibir(q, u=self.op)
+        self.assertEqual(r.json()["detail"], "Ya la recibió Ana Ruiz el 06/01/2030 a las 20:30.")
         self.assertEqual(self.escanear(d, u=self.op).json()["recepcion"]["receptor_nombre"], "Ana Ruiz")
 
     def test_reglas_de_quien_y_cuando(self):
