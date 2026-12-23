@@ -30,7 +30,7 @@ backend/            Django (manage.py, requirements*.txt, iniciar.* y demo_https
   proyectos/        Clientes y proyectos
   solicitudes/      Solicitud, revisión, firmas de autorización, historial, PDF y Excel
   remisiones/       Despacho y remisiones con versiones (despacho.py), PDF OP-I-F-01 y Excel.
-                    Conserva las tablas del prototipo para la fase 2
+                    Conserva las tablas y tres rutas del prototipo para la fase 2, sin pantalla (docs/diseno/01)
   recepcion/        Recepción con QR, novedades y firma
   notificaciones/   Avisos guardados y en vivo por WebSocket (/ws/avisos/)
   auditoria/        Bitácora: solo se agrega (#21)
