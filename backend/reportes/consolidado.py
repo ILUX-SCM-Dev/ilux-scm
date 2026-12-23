@@ -6,8 +6,10 @@
 - Periodo: las solicitudes por su fecha de creación; las remisiones por su fecha de generación (como el historial).
 - Número de servicio: el que escribe quien solicita (`Solicitud.numero_servicio`, P10 abierta con ILUX).
 - Las solicitudes son las que el perfil ve en pantalla (`visibles`), sin borradores. Las remisiones, las generadas.
-- Los elementos de cada remisión salen de la foto de su versión vigente (RN9); lo recibido, solo si esa versión es
-  la firmada (RN8).
+- Lo histórico sale de las fotos, como en los documentos (RN9, AUD-59): una solicitud firmada, de lo que se firmó
+  (`Autorizacion.contenido`); una remisión, de su versión vigente. Lo que no tiene foto (sin firmar, o anterior a que
+  se guardara) usa los datos de hoy y la columna «Origen de los datos» lo dice. El estado siempre es el de hoy.
+- Lo recibido, solo si la versión vigente es la firmada (RN8).
 """
 
 from decimal import Decimal
@@ -34,6 +36,17 @@ TOPE = 5000  # filas por hoja principal: más que eso se acota con los filtros
 ESTADOS_SOLICITUD = [e for e in S.values if e != S.EN_ELABORACION]  # los borradores no salen
 ESTADOS_REMISION = [e for e in R.values if e != R.EN_PREPARACION]  # solo las generadas
 FECHA = "dd/mm/yyyy hh:mm"
+
+
+ORIGEN_SOLICITUD = {
+    "firmada": "Como se firmó",
+    "sin_firma": "Datos de hoy: sin firma",
+    "firma_antigua": "Datos de hoy: se firmó antes de guardar lo firmado",
+}
+ORIGEN_REMISION = {
+    "generada": "Como se emitió",
+    "actual": "Datos de hoy: se emitió antes de guardar lo emitido",
+}
 
 
 def _nombre(u):
@@ -158,6 +171,50 @@ def _acotar(qs, nombre, avisos):
     return list(qs), total
 
 
+def _vistas_de_solicitudes(sols):
+    """{id: proyecto, cliente, solicitante, elementos y origen}: lo que se firmó o, si no hay foto, lo de hoy. Es la
+    regla de `solicitudes.documentos.vista`, para muchas solicitudes con dos consultas en total."""
+    from solicitudes.models import Autorizacion, ElementoSolicitud
+
+    ids = [s.pk for s in sols]
+    fotos, firmadas = {}, set()
+    for sid, contenido in (
+        Autorizacion.objects.filter(solicitud__in=ids).order_by("fecha", "id").values_list("solicitud_id", "contenido")
+    ):
+        firmadas.add(sid)
+        if contenido:
+            fotos.setdefault(sid, contenido)  # la primera que la tenga, como en el PDF
+    elementos = {}
+    sin_foto = [pk for pk in ids if pk not in fotos]
+    for e in (
+        ElementoSolicitud.objects.filter(solicitud__in=sin_foto).select_related("material").order_by("orden", "id")
+    ):
+        elementos.setdefault(e.solicitud_id, []).append(
+            {
+                "material": e.material_id,
+                "codigo": e.material.codigo,
+                "nombre": e.material.nombre,
+                "unidad": e.material.unidad,
+                "cantidad": e.cantidad,
+                "observacion": e.observacion,
+            }
+        )
+    vistas = {}
+    for s in sols:
+        if s.pk in fotos:
+            vistas[s.pk] = {**fotos[s.pk], "origen": "firmada"}
+            continue
+        cliente = s.cliente or (s.proyecto.cliente if s.proyecto_id else None)
+        vistas[s.pk] = {
+            "proyecto": {"codigo": s.proyecto.codigo, "nombre": s.proyecto.nombre} if s.proyecto_id else None,
+            "cliente": {"nombre": cliente.nombre} if cliente else None,
+            "solicitante": _nombre(s.solicitante),
+            "elementos": elementos.get(s.pk, []),
+            "origen": "firma_antigua" if s.pk in firmadas else "sin_firma",
+        }
+    return vistas
+
+
 def consolidado(usuario, f, request=None):
     """El libro de Excel con los filtros ya validados (ver la API). Queda en la bitácora con sus filtros."""
     if not puede(usuario, "reportes.ver"):
@@ -173,37 +230,30 @@ def consolidado(usuario, f, request=None):
     descripcion = _descripcion(f)
 
     fila_sol, fila_el_sol = [], []
-    elementos = {}
-    if sols:
-        from solicitudes.models import ElementoSolicitud
-
-        for e in (
-            ElementoSolicitud.objects.filter(solicitud__in=sols).select_related("material").order_by("orden", "id")
-        ):
-            elementos.setdefault(e.solicitud_id, []).append(e)
+    vistas = _vistas_de_solicitudes(sols)
     for s in sols:
-        cliente = s.cliente or (s.proyecto.cliente if s.proyecto_id else None)
-        propios = elementos.get(s.pk, [])
+        d = vistas[s.pk]
         fila_sol.append(
             [
                 s.numero or "",
                 s.get_estado_display(),
                 s.numero_servicio,
-                s.proyecto.codigo if s.proyecto_id else "",
-                s.proyecto.nombre if s.proyecto_id else "",
-                cliente.nombre if cliente else "",
-                _nombre(s.solicitante),
+                (d["proyecto"] or {}).get("codigo", ""),
+                (d["proyecto"] or {}).get("nombre", ""),
+                (d["cliente"] or {}).get("nombre", ""),
+                d["solicitante"],
                 _local(s.creada_en),
                 _local(s.enviada_en),
                 s.fecha_requerida,
-                len(propios),
+                len(d["elementos"]),
+                ORIGEN_SOLICITUD[d["origen"]],
             ]
         )
-        for e in propios:
-            if materiales and e.material_id not in materiales:
+        for e in d["elementos"]:
+            if materiales and e["material"] not in materiales:
                 continue
             fila_el_sol.append(
-                [s.numero or "", e.material.codigo, e.material.nombre, e.material.unidad, e.cantidad, e.observacion]
+                [s.numero or "", e["codigo"], e["nombre"], e["unidad"], Decimal(e["cantidad"]), e["observacion"]]
             )
 
     fila_rem, fila_el_rem = [], []
@@ -218,18 +268,19 @@ def consolidado(usuario, f, request=None):
                 r.get_estado_display(),
                 r.solicitud.numero or "",
                 r.solicitud.numero_servicio,
-                getattr(r.proyecto, "codigo", ""),
-                r.proyecto.nombre,
-                r.cliente.nombre if r.cliente_id else "",
-                _nombre(r.solicitud.solicitante),
+                (d["proyecto"] or {}).get("codigo", ""),
+                (d["proyecto"] or {}).get("nombre", ""),
+                (d["cliente"] or {}).get("nombre", ""),
+                d["solicitante"],
                 _local(r.generada_en),
-                _nombre(r.generada_por),
+                d["generada_por"],
                 r.conductor,
                 _local(r.despachada_en),
                 _nombre(rec.receptor) if rec else "",
                 _local(rec.firmada_en_dispositivo or rec.recibida_en) if rec else None,
                 rec.version.numero if rec else None,
                 ("Sí" if rec.con_novedades else "No") if rec else "",
+                ORIGEN_REMISION[d["origen"]],
             ]
         )
         recibidos = {}
@@ -283,6 +334,7 @@ def consolidado(usuario, f, request=None):
             "Enviada el",
             "Fecha requerida",
             "Ítems",
+            "Origen de los datos",
         ],
         fila_sol,
         formatos={"Creada el": FECHA, "Enviada el": FECHA, "Fecha requerida": "dd/mm/yyyy"},
@@ -313,10 +365,11 @@ def consolidado(usuario, f, request=None):
             "Generada por",
             "Conductor",
             "Despachada el",
-            "Recibida por",
+            "Recibida por (nombre actual)",
             "Recibida el",
             "Versión firmada",
             "Con novedades",
+            "Origen de los datos",
         ],
         fila_rem,
         formatos={"Generada el": FECHA, "Despachada el": FECHA, "Recibida el": FECHA},
