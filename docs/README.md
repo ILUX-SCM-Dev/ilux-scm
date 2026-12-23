@@ -7,5 +7,5 @@
 | [decisiones.md](decisiones.md) | Decisiones D1–D31, preguntas a ILUX (P1–P12) y pendientes del equipo (Txx) |
 | [diseno/](diseno/README.md) | Modelo de datos, estados, permisos, API y eventos, sin conexión y dónde vive cada dato (#17) |
 | [adr/](adr/README.md) | Decisiones de arquitectura |
-| [criterios/](criterios/51-soporte-recepcion.md) | Criterios de aceptación Dado/Cuando/Entonces por issue (#51) |
+| [criterios/](criterios/) | Criterios de aceptación Dado/Cuando/Entonces por issue (#51, #53) |
 | [flujo-de-trabajo.md](flujo-de-trabajo.md) | Ramas, PR, CI y definición de terminado |

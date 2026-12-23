@@ -1,0 +1,158 @@
+"""#53: Excel consolidado con filtros (§11.2). Datos sintéticos."""
+
+import uuid
+from decimal import Decimal
+from io import BytesIO
+from unittest import mock
+
+from openpyxl import load_workbook
+from rest_framework.test import APIClient, APITestCase
+
+from auditoria.models import Registro
+from catalogo.models import Material
+from proyectos.pruebas import proyecto
+from recepcion.tests import Base
+from remisiones.models import Remision
+from solicitudes.models import Solicitud
+
+from . import consolidado
+
+HOJAS = ["Filtros", "Solicitudes", "Elementos de solicitudes", "Remisiones", "Elementos de remisiones"]
+
+
+class ConsolidadoTests(Base, APITestCase):
+    def setUp(self):
+        super().setUp()
+        # Una solicitud despachada y recibida con novedad, en "Obra"
+        self.s1, d = self.despachada()
+        q = self.escanear(d).json()
+        cable, tubo = q["elementos"]
+        res, _ = self.recibir(
+            q,
+            resultados=[
+                {"elemento": cable["id"], "resultado": "NOVEDAD", "recibido": "5", "novedad": "Faltó un pedazo"},
+                {"elemento": tubo["id"], "resultado": "RECIBIDO"},
+            ],
+        )
+        assert res.status_code == 201, res.content
+        self.rem = Remision.objects.get(pk=d["id"])
+        # Otra solicitud autorizada, sin remisión, en "Obra 2" y con número de servicio
+        self.p2 = proyecto("Obra 2", cliente="Otro cliente")
+        self.s2 = self.autorizada()
+        Solicitud.objects.filter(pk=self.s2["id"]).update(proyecto=self.p2, cliente=None, numero_servicio=777)
+
+    def bajar(self, u=None, **filtros):
+        return self.como(u or self.alm).get("/api/reportes/consolidado/", filtros)
+
+    def leer(self, r):
+        self.assertEqual(r.status_code, 200, r.content[:300])
+        wb = load_workbook(BytesIO(r.content))
+        hojas = {h: list(wb[h].iter_rows(min_row=2, values_only=True)) for h in wb.sheetnames}
+        return wb, hojas
+
+    def numeros(self, hojas):
+        return [f[0] for f in hojas["Solicitudes"]], [f[0] for f in hojas["Remisiones"]]
+
+    def test_hojas_y_contenido_sin_precios(self):
+        r = self.bajar()
+        self.assertIn("SCM_consolidado_", r["Content-Disposition"])
+        wb, h = self.leer(r)
+        self.assertEqual(wb.sheetnames, HOJAS)
+        self.assertEqual(sorted(self.numeros(h)[0]), sorted([self.s1["numero"], self.s2["numero"]]))
+        rem = h["Remisiones"][0]
+        self.assertEqual(rem[0], self.rem.numero_texto)
+        self.assertEqual((rem[11], rem[13], rem[15], rem[16]), ("Luis", "Ana Ruiz", 1, "Sí"))
+        el = [f for f in h["Elementos de remisiones"] if f[2] == "100"][0]
+        self.assertEqual((el[3], el[5], el[6], el[8]), ("Cable", Decimal("5.25"), Decimal("5"), "Faltó un pedazo"))
+        s2 = [f for f in h["Solicitudes"] if f[0] == self.s2["numero"]][0]
+        self.assertEqual((s2[2], s2[4], s2[5]), (777, "Obra 2", "Otro cliente"))
+        encabezados = [c.value for ws in wb if ws.title != "Filtros" for c in ws[1]]  # Filtros es Dato · Valor
+        self.assertFalse([e for e in encabezados if e and ("precio" in e.lower() or "valor" in e.lower())])
+
+    def test_cada_filtro_deja_solo_lo_suyo(self):
+        s1, s2, rem = self.s1["numero"], self.s2["numero"], self.rem.numero_texto
+        casos = [
+            ({"proyecto": self.p2.pk}, [s2], []),
+            ({"cliente": self.p2.cliente_id}, [s2], []),
+            ({"servicio": 777}, [s2], []),
+            ({"conductor": "lui"}, [s1], [rem]),
+            ({"receptor": self.op2.pk}, [s1], [rem]),
+            ({"solicitante": self.op2.pk}, [], []),
+            ({"estado": "AUTORIZADA"}, [s2], [rem]),  # un estado de solicitud no filtra las remisiones
+            ({"estado": "ANULADA"}, [s1, s2], []),
+            ({"estado": "AUTORIZADA,RECIBIDA_NOVEDADES"}, [s2], [rem]),
+            ({"desde": "2099-01-01"}, [], []),
+        ]
+        for filtros, sols, rems in casos:
+            with self.subTest(filtros):
+                _, h = self.leer(self.bajar(**filtros))
+                got_sols, got_rems = self.numeros(h)
+                self.assertEqual((sorted(got_sols), got_rems), (sorted(sols), rems))
+
+    def test_filtro_de_materiales_tambien_en_las_hojas_de_elementos(self):
+        _, h = self.leer(self.bajar(materiales=str(self.tubo.pk)))
+        self.assertEqual({f[1] for f in h["Elementos de solicitudes"]}, {"200"})
+        self.assertEqual({f[2] for f in h["Elementos de remisiones"]}, {"200"})
+        _, h = self.leer(self.bajar(materiales=str(self.extra.pk)))
+        self.assertEqual(self.numeros(h), ([], []))
+
+    def test_nombres_de_la_foto_y_lo_recibido_solo_para_la_version_firmada(self):
+        Material.objects.filter(pk=self.cable.pk).update(nombre="Cable renombrado")
+        _, h = self.leer(self.bajar())
+        self.assertIn("Cable", [f[3] for f in h["Elementos de remisiones"]])  # RN9: la foto, no el catálogo
+        g = self.como(self.alm).get(f"/api/despachos/{self.rem.pk}/").json()
+        r = self.como(self.alm).post(
+            f"/api/despachos/{self.rem.pk}/modificar/",
+            {
+                "version": g["version"],
+                "motivo": "Corrección",
+                "elementos": [{"material": self.cable.id, "cantidad": "3"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        _, h = self.leer(self.bajar())
+        self.assertEqual((h["Remisiones"][0][1], h["Remisiones"][0][15]), (2, 1))
+        self.assertEqual([(f[1], f[6]) for f in h["Elementos de remisiones"]], [(2, None)])  # RN8
+
+    def test_permisos_borradores_y_bitacora(self):
+        borrador = str(uuid.uuid4())
+        self.como(self.op).post(
+            "/api/solicitudes/",
+            {"id": borrador, "proyecto": self.p.id, "elementos": [{"material": self.cable.id, "cantidad": "1"}]},
+            format="json",
+        )
+        for u in (self.alm, self.lider, self.dir, self.admin):
+            _, h = self.leer(self.bajar(u))
+            self.assertEqual(len(h["Solicitudes"]), 2, u.username)  # el borrador no sale
+        self.assertEqual(self.bajar(self.op).status_code, 403)
+        self.assertEqual(self.como(self.op).get("/api/reportes/personas/").status_code, 403)
+        self.assertIn(APIClient().get("/api/reportes/consolidado/").status_code, (401, 403))
+        self.bajar(proyecto=self.p2.pk)
+        reg = Registro.objects.filter(accion=Registro.Accion.GENERAR, detalle="Excel consolidado").latest("fecha")
+        self.assertEqual((reg.usuario, reg.cambios["filtros"]), (self.alm, {"Proyecto": "Obra 2"}))
+
+    def test_filtros_invalidos(self):
+        for filtros, campo in (
+            ({"estado": "INVENTADO"}, "estado"),
+            ({"desde": "2030-02-01", "hasta": "2030-01-01"}, "hasta"),
+            ({"materiales": "abc"}, "materiales"),
+            ({"proyecto": "x"}, "proyecto"),
+        ):
+            with self.subTest(filtros):
+                r = self.bajar(**filtros)
+                self.assertEqual(r.status_code, 400)
+                self.assertIn(campo, r.json()["errores"])
+
+    def test_tope_de_filas_lo_dice_en_la_hoja_filtros(self):
+        with mock.patch.object(consolidado, "TOPE", 1):
+            _, h = self.leer(self.bajar())
+        self.assertEqual(len(h["Solicitudes"]), 1)
+        datos = dict(h["Filtros"])
+        self.assertEqual(datos["Solicitudes"], 2)
+        self.assertIn("primeras 1 de 2", datos["Aviso: solicitudes"])
+
+    def test_personas_para_los_filtros(self):
+        r = self.como(self.dir).get("/api/reportes/personas/").json()
+        self.assertEqual([p["id"] for p in r["solicitantes"]], [self.op.pk])
+        self.assertEqual([p["nombre"] for p in r["receptores"]], ["Ana Ruiz"])

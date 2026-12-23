@@ -118,7 +118,7 @@ Modelo completo: [`diseno/01-modelo-de-datos.md`](diseno/01-modelo-de-datos.md).
 | `notificaciones` | Avisos guardados (`/api/notificaciones/`) y canal en vivo (`/ws/avisos/`) |
 | `auditoria` | `Registro` (bitácora solo-agregar con trigger) |
 | `sincronizacion` | `AccionSincronizada` (idempotencia) y paquete de descarga al celular |
-| `reportes` | Exportación completa (#67). Pendiente: Excel consolidado (#53) |
+| `reportes` | Exportación completa (#67) y Excel consolidado con filtros (#53) |
 
 Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`](diseno/06-donde-vive-cada-dato.md). **Meta (D25): todo en PostgreSQL**, firmas y PDF oficiales incluidos, sin servicio externo de archivos en V1. Estado en `main`: el PDF oficial de cada versión de remisión está en `VersionRemision.pdf_oficial` y las firmas de autorización y de recepción en `auditoria.ImagenFirma` (#156). Solo las tablas del prototipo siguen usando el disco.
 
@@ -151,7 +151,7 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
 | 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho, incluido el soporte de recepción en PDF y Excel (#51, `docs/criterios/51-soporte-recepcion.md`). Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
-| 5 | Excel consolidado (#53), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
+| 5 | Excel consolidado (#53, hecho), historial y bitácora con filtros (#54), centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 
 Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues y ya se corrigieron (#156, #157).
