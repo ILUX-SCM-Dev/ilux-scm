@@ -1,6 +1,7 @@
 """API de la recepción (#48–#50). `remision/<token>/` abre la remisión del QR; POST `recepciones/` recibe y firma
 (también desde la cola sin señal, con Idempotency-Key)."""
 
+from django.http import HttpResponse
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
@@ -12,7 +13,7 @@ from remisiones.models import Remision
 from remisiones.serializers import FirmaEntradaSerializer
 from sincronizacion.idempotencia import idempotente
 
-from . import servicios
+from . import documentos, servicios
 from .models import RecepcionElemento
 
 
@@ -115,6 +116,16 @@ class RecepcionesView(APIView):
         )
         rem.refresh_from_db()
         return Response(para_recibir(rem), status=status.HTTP_201_CREATED)
+
+
+class SoporteView(APIView):
+    """GET: el PDF del soporte de recepción (#51). El permiso y el armado de los viejos están en el servicio."""
+
+    def get(self, request, pk):
+        rec = servicios.soporte(request.user, pk, request)
+        resp = HttpResponse(bytes(rec.pdf_oficial), content_type="application/pdf")
+        resp["Content-Disposition"] = f'attachment; filename="{documentos.nombre_archivo(rec)}"'
+        return resp
 
 
 def paquete(usuario):

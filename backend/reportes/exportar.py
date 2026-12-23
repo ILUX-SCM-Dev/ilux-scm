@@ -62,6 +62,9 @@ def exportar_todo():
             ("Formato de solicitud", e.formato_solicitud_codigo),
             ("Versión del formato de solicitud", e.formato_solicitud_version),
             ("Vigencia del formato de solicitud", e.formato_solicitud_vigencia),
+            ("Formato del soporte de recepción", e.formato_recepcion_codigo),
+            ("Versión del formato del soporte de recepción", e.formato_recepcion_version),
+            ("Vigencia del formato del soporte de recepción", e.formato_recepcion_vigencia),
             ("Exportado el", timezone.now()),
         ],
     )

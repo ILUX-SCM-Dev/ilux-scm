@@ -516,6 +516,7 @@ describe('Preparar el despacho (#40)', () => {
           estado_nombre: 'Recibida con novedades',
           acciones: ['modificar'],
           recepcion: {
+            id: 'rc1',
             receptor_nombre: 'Ana Ruiz',
             recibida_en: '2030-01-06T15:00:00Z',
             con_novedades: true,
@@ -533,6 +534,33 @@ describe('Preparar el despacho (#40)', () => {
       montar()
       expect(await screen.findByText(/Recibida por/)).toHaveTextContent('Ana Ruiz')
       expect(screen.getByText(/200 Tubo: llegó 3 de 4 · Uno roto/)).toBeInTheDocument()
+      // #51: el soporte de recepción guardado
+      descargar.mockResolvedValue()
+      await userEvent.click(screen.getByRole('button', { name: 'Soporte de recepción' }))
+      expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/pdf/', 'Soporte_recepcion.pdf')
+    })
+
+    it('#51: sin señal el soporte no se descarga y la pantalla lo dice', async () => {
+      app.online = false
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'RECIBIDA',
+          estado_nombre: 'Recibida',
+          recepcion: {
+            id: 'rc1',
+            receptor_nombre: 'Ana Ruiz',
+            recibida_en: '2030-01-06T15:00:00Z',
+            con_novedades: false,
+            version: 1,
+            firmo_esta_version: true,
+            aviso: '',
+            elementos: [],
+          },
+        }),
+      )
+      montar()
+      expect(await screen.findByRole('button', { name: 'Soporte de recepción' })).toBeDisabled()
+      expect(screen.getByText('Necesitas conexión para descargarlo.')).toBeInTheDocument()
     })
 
     it('#157 (RN8): si la firma es de otra versión lo avisa y compara con la versión firmada', async () => {
@@ -565,13 +593,15 @@ describe('Preparar el despacho (#40)', () => {
             version_desactualizada: false,
             firmo_esta_version: false,
             aviso:
-              'Esta versión (2) no tiene firma de recepción. La recepción que firmó Ana Ruiz el 06/01/2030 10:00 corresponde a la versión 1.',
+              'Esta versión (2) no tiene firma de recepción. La recepción que firmó Ana Ruiz el 06/01/2030 10:00 corresponde a la versión 1. Su soporte de recepción tiene la firma.',
             elementos: [{ elemento: 9, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' }],
           },
         }),
       )
       montar()
-      expect(await screen.findByText(/no tiene firma de recepción/)).toHaveTextContent('corresponde a la versión 1')
+      expect(await screen.findByText(/no tiene firma de recepción/)).toHaveTextContent(
+        'corresponde a la versión 1. Su soporte de recepción tiene la firma.',
+      )
       expect(screen.queryByText(/Recibida por/)).not.toBeInTheDocument()
       expect(screen.getByText('Novedades de la versión 1:')).toBeInTheDocument()
       expect(screen.getByText(/200 Tubo: llegó 3 de 6 · Uno roto/)).toBeInTheDocument() // la cantidad de la versión 1

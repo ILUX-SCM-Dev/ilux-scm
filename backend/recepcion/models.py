@@ -29,6 +29,10 @@ class Recepcion(models.Model):
     firmada_en_dispositivo = models.DateTimeField(null=True, blank=True)
     recibida_en = models.DateTimeField(auto_now_add=True)
     con_novedades = models.BooleanField(default=False)
+    # #51 (D25, RN9): PDF oficial del soporte de recepción, armado al recibir desde la foto de la versión firmada;
+    # se guarda una sola vez y nunca se sobrescribe. Las recepciones anteriores al #51 lo arman al primer pedido
+    pdf_oficial = models.BinaryField(null=True, blank=True, editable=False)
+    pdf_sha256 = models.CharField(max_length=64, blank=True, editable=False)
 
     def __str__(self):
         return f"Recepción de {self.remision}"
