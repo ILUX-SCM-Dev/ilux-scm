@@ -2,11 +2,12 @@ import uuid
 
 from django.utils import timezone
 from rest_framework import serializers, status
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import Notificacion
+from . import servicios
 from .serializers import NotificacionSerializer
 
 MAXIMO = 50
@@ -17,6 +18,8 @@ DE_SOLICITUD = {
     "remision.modificada",
     "remision.anulada",
     "remision.pendiente_entrega",
+    "remision.recibida",  # #55
+    "remision.recibida_novedades",
 }
 
 
@@ -44,13 +47,33 @@ class NotificacionesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        qs = Notificacion.objects.filter(destinatario=request.user)
-        no_leidas = qs.filter(leida_en__isnull=True).count()
-        if request.query_params.get("no_leidas") == "1":
-            qs = qs.filter(leida_en__isnull=True)
-        lista = list(qs[:MAXIMO])
+        estado = "no_leidas" if request.query_params.get("no_leidas") == "1" else ""
+        lista = list(servicios.mias(request.user, estado)[:MAXIMO])
         datos = NotificacionSerializer(lista, many=True, context={"numeros": _numeros(lista)}).data
-        return Response({"no_leidas": no_leidas, "results": datos})
+        return Response({"no_leidas": servicios.sin_leer(request.user), "results": datos})
+
+
+class FiltroBandeja(serializers.Serializer):
+    estado = serializers.ChoiceField(choices=servicios.ESTADOS, required=False, allow_blank=True)
+
+
+class BandejaView(APIView):
+    """Centro de avisos (#55): todas mis notificaciones, de a 50, con `?estado=no_leidas|leidas`. Trae también cuántas
+    faltan por leer, para el contador."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        f = FiltroBandeja(data=request.query_params)
+        f.is_valid(raise_exception=True)
+        paginador = PageNumberPagination()
+        pagina = paginador.paginate_queryset(
+            servicios.mias(request.user, f.validated_data.get("estado", "")), request, view=self
+        )
+        datos = NotificacionSerializer(pagina, many=True, context={"numeros": _numeros(pagina)}).data
+        resp = paginador.get_paginated_response(datos)
+        resp.data["no_leidas"] = servicios.sin_leer(request.user)
+        return resp
 
 
 class LeerSerializer(serializers.Serializer):
@@ -66,7 +89,7 @@ class LeerView(APIView):
     def post(self, request):
         s = LeerSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        qs = Notificacion.objects.filter(destinatario=request.user, leida_en__isnull=True)
+        qs = servicios.mias(request.user, "no_leidas")
         if not s.validated_data["todas"]:
             qs = qs.filter(pk__in=s.validated_data.get("ids", []))
         n = qs.update(leida_en=timezone.now())

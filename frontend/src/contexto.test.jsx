@@ -411,6 +411,33 @@ describe('recuperación al volver la red y notificaciones (AUD-10, AUD-12)', () 
     window.removeEventListener('ilux:aviso', f)
   })
 
+  it('#55: al volver la señal dice cuántos avisos llegaron mientras tanto (no en la primera conexión)', async () => {
+    Ws.todos = []
+    vi.stubGlobal('WebSocket', Ws)
+    const n = (id, leida_en = null) => ({ id, tipo: 'solicitud.enviada', objeto_id: 's', texto: 't', leida_en })
+    let lista = [n(1), n(2, '2030-01-01T00:00:00Z')] // ya estaban: uno sin leer y uno leído
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/notificaciones/')) return json({ no_leidas: 1, results: lista })
+        if (String(url).includes('/paquete/')) return json({ catalogo: [], proyectos: [], unidades: [] })
+        return Promise.reject(new TypeError('x'))
+      }),
+    )
+    montar(B)
+    await waitFor(() => expect(Ws.todos.length).toBe(1))
+    await abrir(Ws.todos[0])
+    await waitFor(() => expect(ctx.notificaciones.results).toHaveLength(2))
+    expect(ctx.toast).toBeNull() // lo que ya había no es «llegó sin señal»
+    // Sin señal llegan dos avisos; uno de ellos ya se leyó en otro equipo
+    lista = [n(4), n(3, '2030-01-02T00:00:00Z'), ...lista]
+    await act(async () => window.dispatchEvent(new Event('offline')))
+    await act(async () => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(Ws.todos.length).toBe(2))
+    await abrir(Ws.todos[1])
+    await waitFor(() => expect(ctx.toast?.texto).toBe('Mientras no tenías señal llegó 1 aviso. Míralo en la campana.'))
+  })
+
   it('una respuesta vieja de notificaciones no pisa una más nueva', async () => {
     Ws.todos = []
     vi.stubGlobal('WebSocket', Ws)

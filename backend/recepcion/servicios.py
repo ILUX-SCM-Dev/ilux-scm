@@ -142,7 +142,9 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
         request=request,
     )
     sol = rem.solicitud
-    publicar("remision.recibida", sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN, LIDER])
+    # #55: con novedades es otro aviso, para que la campana lo diga sin pedir nada más (solo viaja tipo e id, D22)
+    tipo = "remision.recibida_novedades" if novedades else "remision.recibida"
+    publicar(tipo, sol.pk, usuarios=[sol.solicitante_id], perfiles=[ALMACEN, LIDER])
     publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
     sol_servicios.avisar_cambio(sol)
     return rec

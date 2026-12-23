@@ -151,7 +151,7 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 | 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
 | 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
 | 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho, incluido el soporte de recepción en PDF y Excel (#51, `docs/criterios/51-soporte-recepcion.md`). Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
-| 5 | Excel consolidado (#53, hecho), historial de la solicitud y de la remisión (#165) y bitácora con filtros (#166), las dos partes del #54, centro de avisos (#55), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
+| 5 | Excel consolidado (#53, hecho), historial de la solicitud y de la remisión (#165) y bitácora con filtros (#166), las dos partes del #54, centro de avisos (#55: bandeja completa, avisos de recepción y de cotización aprobada, aviso al volver la señal), búsqueda y filtros (#56). El panel de catálogo y la exportación completa ya salieron en el #67 | Pendiente, después de la etapa 4 |
 | 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
 
 Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues y ya se corrigieron (#156, #157).
