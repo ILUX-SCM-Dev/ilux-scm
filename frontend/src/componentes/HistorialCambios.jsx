@@ -57,6 +57,7 @@ export function ListaCambios({ accion, cambios, plegada = ACCIONES_CON_FOTO.has(
       {lineas.map((l) => (
         <li key={l.campo}>
           <strong>{l.nombre}:</strong> {l.par ? `${l.antes} → ${l.despues}` : l.texto}
+          {l.tecnico && <span className="muted"> ({l.tecnico})</span>}
         </li>
       ))}
     </ul>
