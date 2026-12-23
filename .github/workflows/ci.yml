@@ -84,7 +84,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
       - name: Dependencias sin vulnerabilidades conocidas (pip-audit)
-        # CVE-2026-137940 (Pillow, ImageMath): aún sin versión corregida. El SCM no usa ImageMath, solo Image.open para validar el logo. Quitar el --ignore-vuln cuando salga la corrección.
+        # CVE-2026-137940 (Pillow, ImageMath): aún sin versión corregida. El SCM no usa ImageMath, solo Image.open para validar el logo. Quitar el --ignore-vuln (aquí, en CLAUDE.md y en README.md) cuando salga la corrección. Última revisión: 23 dic 2026, la 13.0.0 es la más nueva y sigue afectada (GHSA-rr9w-vmjp-9cg9).
         run: pip-audit -r requirements.txt --ignore-vuln CVE-2026-137940
 
       - name: Pruebas con cobertura
