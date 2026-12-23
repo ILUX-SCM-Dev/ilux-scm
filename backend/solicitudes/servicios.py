@@ -316,7 +316,9 @@ def _firma(sol, usuario, imagen):
 
 
 def _avisar_autorizada(sol):
-    publicar("solicitud.autorizada", sol.pk, perfiles=[ALMACEN], usuarios=[sol.solicitante_id])
+    # #174: dos avisos con su propio texto: a Almacén le toca despacharla; a quien la pidió, saber que la autorizaron
+    publicar("solicitud.autorizada", sol.pk, perfiles=[ALMACEN])
+    publicar("solicitud.autorizada_solicitante", sol.pk, usuarios=[sol.solicitante_id])
 
 
 def _avisar_pendiente(sol):

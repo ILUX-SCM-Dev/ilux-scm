@@ -12,6 +12,11 @@ describe('destinoAviso', () => {
       '/solicitudes/s2',
     )
   })
+  it('el aviso de autorizada de quien hizo la solicitud lleva a su solicitud (#174)', () => {
+    expect(
+      destinoAviso({ tipo: 'solicitud.autorizada_solicitante', objeto_id: 's3' }, puede(['solicitud.crear'])),
+    ).toBe('/solicitudes/s3')
+  })
   it('sin un perfil que vea solicitudes, o con otro tipo de aviso, no lleva a ningún lado', () => {
     expect(destinoAviso({ tipo: 'solicitud.enviada', objeto_id: 's2' }, puede([]))).toBeNull()
     expect(destinoAviso({ tipo: 'catalogo.cambio', objeto_id: '*' }, puede(['solicitud.crear']))).toBeNull()

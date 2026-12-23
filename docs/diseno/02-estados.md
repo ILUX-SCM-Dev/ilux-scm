@@ -35,7 +35,7 @@ stateDiagram-v2
 | devolver | Líder | Comentario obligatorio | `solicitud.devuelta` → solicitante |
 | aprobar revisión | Líder | Pasa a aprobación del cliente si tiene Cotización y la opción está activa en la configuración (D20); si no, a Pendiente de autorización | `solicitud.pendiente_autorizacion` → DIRECTOR (solo si queda pendiente) |
 | marcar aprobación del cliente | Líder | Pendiente de aprobación del cliente | — |
-| firmar | Líder o Director | Pendiente de autorización (o En revisión con "aprobar y firmar"); con una firma basta (D2) | `solicitud.autorizada` → ALMACEN y solicitante |
+| firmar | Líder o Director | Pendiente de autorización (o En revisión con "aprobar y firmar"); con una firma basta (D2) | `solicitud.autorizada` → ALMACEN · `solicitud.autorizada_solicitante` → solicitante (#174) |
 | primera remisión | Sistema (al crear almacén la remisión en preparación) | Autorizada | `solicitud.en_despacho` → solicitante |
 | remisionada completamente | Sistema (al generar la remisión marcada como última) | En proceso de despacho | `solicitud.remisionada` → solicitante, LIDER |
 | cancelar | Solicitante antes de cualquier autorización; Líder o Admin hasta Autorizada sin remisiones generadas (Q3) | Motivo obligatorio; el número no se reutiliza (D7) | `solicitud.cancelada` → solicitante, LIDER, y ALMACEN si estaba autorizada |
