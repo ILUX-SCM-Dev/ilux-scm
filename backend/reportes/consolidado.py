@@ -13,7 +13,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from openpyxl import Workbook
 from rest_framework.exceptions import PermissionDenied
@@ -73,11 +73,15 @@ def solicitudes(usuario, f):
         qs = qs.filter(solicitante_id=f["solicitante"])
     if f.get("servicio"):
         qs = qs.filter(numero_servicio=f["servicio"])
-    # Conductor y receptor son de la remisión: quedan las solicitudes que tienen una remisión así
+    # Conductor y receptor son de la remisión: quedan las solicitudes que tienen UNA remisión que cumple los dos
+    # (AUD-55). Con un .filter() por cada uno, el conductor podía ser de una remisión y el receptor de otra.
+    de_la_remision = {}
     if f.get("conductor"):
-        qs = qs.filter(remisiones__conductor__icontains=f["conductor"])
+        de_la_remision["conductor__icontains"] = f["conductor"]
     if f.get("receptor"):
-        qs = qs.filter(remisiones__recepcion__receptor_id=f["receptor"])
+        de_la_remision["recepcion__receptor_id"] = f["receptor"]
+    if de_la_remision:
+        qs = qs.filter(Exists(Remision.objects.filter(solicitud=OuterRef("pk"), **de_la_remision)))
     estados = [e for e in f.get("estado", []) if e in ESTADOS_SOLICITUD]
     if estados:
         qs = qs.filter(estado__in=estados)
