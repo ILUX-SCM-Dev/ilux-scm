@@ -3,7 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const app = { avisar: vi.fn() }
+const app = {
+  avisar: vi.fn(),
+  maestros: { proyectos: [{ id: 7, nombre: 'Obra norte' }], clientes: [{ id: 3, nombre: 'Cliente Demo' }] },
+}
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
@@ -53,7 +56,7 @@ describe('Panel de la líder (#33)', () => {
     expect(screen.queryByRole('option', { name: /Todas/ })).toBeNull() // la lista no lo muestra todo
   })
 
-  it('filtra por estado y por cotización; buscar un número busca en todos los estados', async () => {
+  it('filtra por estado y por cotización; buscar busca en todos los estados (#170)', async () => {
     api.get.mockResolvedValue({ results: [], next: null })
     montar()
     await screen.findByText(/No hay solicitudes en este estado/)
@@ -61,9 +64,27 @@ describe('Panel de la líder (#33)', () => {
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA'))
     await userEvent.selectOptions(screen.getByLabelText('Cotización'), '1')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA&cotizacion=1'))
-    await userEvent.type(screen.getByLabelText('Número'), '0042')
-    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?numero=0042&cotizacion=1'))
+    await userEvent.type(screen.getByLabelText('Buscar'), '0042')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?q=0042&cotizacion=1'))
     expect(screen.getByLabelText('Estado')).toBeDisabled()
+  })
+
+  it('#170: más filtros por proyecto, cliente y fechas, junto con el estado', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar()
+    await screen.findByText(/No hay solicitudes en este estado/)
+    await userEvent.click(screen.getByRole('button', { name: 'Más filtros' }))
+    await userEvent.selectOptions(screen.getByLabelText('Proyecto'), '7')
+    await userEvent.selectOptions(screen.getByLabelText('Cliente'), '3')
+    await userEvent.type(screen.getByLabelText('Creada desde'), '2030-01-01')
+    await userEvent.type(screen.getByLabelText('Hasta'), '2030-01-31')
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith(
+        '/solicitudes/?proyecto=7&cliente=3&desde=2030-01-01&hasta=2030-01-31' +
+          '&estado=EN_REVISION%2CPENDIENTE_APROBACION_CLIENTE%2CPENDIENTE_AUTORIZACION',
+      ),
+    )
+    expect(await screen.findByText('No hay solicitudes con esos filtros.')).toBeInTheDocument()
   })
 
   it('las nuevas llegan en vivo y se marcan; la fila abre el detalle', async () => {

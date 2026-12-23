@@ -78,6 +78,27 @@ describe('Mis solicitudes (#32)', () => {
     expect(screen.getByText('SOL-2030-0002')).toBeInTheDocument()
   })
 
+  it('#170: filtra por estado en el servidor y, sin señal, en la copia del celular', async () => {
+    api.get.mockResolvedValueOnce({ results: [fila(1), fila(2, 'CANCELADA'), fila(3, 'EN_REVISION')], next: null })
+    const { unmount } = montar()
+    await screen.findByText('SOL-2030-0003')
+    api.get.mockResolvedValue({ results: [fila(1)], next: null })
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Por terminar o corregir')
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?mias=1&estado=EN_ELABORACION%2CDEVUELTA'),
+    )
+    unmount()
+    api.get.mockRejectedValue(new ApiError('Sin conexión', 0))
+    montar()
+    expect(await screen.findByText(/descargado en este celular/)).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Canceladas')
+    await waitFor(() => expect(screen.queryByText('SOL-2030-0001')).toBeNull())
+    expect(screen.getByText('SOL-2030-0002')).toBeInTheDocument()
+    expect(screen.queryByText('SOL-2030-0003')).toBeNull()
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Remisionadas')
+    expect(await screen.findByText('No hay solicitudes con esos filtros.')).toBeInTheDocument()
+  })
+
   it('ver más trae la página siguiente', async () => {
     api.get
       .mockResolvedValueOnce({ results: [fila(1)], next: 'http://x/api/solicitudes/?mias=1&page=2' })

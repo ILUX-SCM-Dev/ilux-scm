@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Count, Prefetch, Q
 from django.http import HttpResponse
 from django.utils.dateparse import parse_datetime
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from auditoria import consulta
 from cuentas.permisos import puede
 from remisiones.models import Remision
+from reportes.api import ListaDeTexto
 from sincronizacion.idempotencia import idempotente
 
 from . import documentos, servicios
@@ -52,6 +53,33 @@ def visibles(user):
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+class FiltrosSolicitudes(serializers.Serializer):
+    """Los filtros de las listas (#170): uno que no vale responde 400 `validacion`, nunca 500 ni una lista vacía."""
+
+    mias = serializers.ChoiceField(choices=["1"], required=False, allow_blank=True)
+    estado = ListaDeTexto(required=False, allow_blank=True)
+    proyecto = serializers.IntegerField(required=False, min_value=1)
+    cliente = serializers.IntegerField(required=False, min_value=1)
+    cotizacion = serializers.ChoiceField(choices=["0", "1"], required=False, allow_blank=True)
+    numero = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+    orden = serializers.ChoiceField(choices=["requerida"], required=False, allow_blank=True)
+
+    def validate_estado(self, v):
+        v = [e.upper() for e in v]
+        malos = [e for e in v if e not in E.values]
+        if malos:
+            raise serializers.ValidationError(f"Estado desconocido: {', '.join(malos)}.")
+        return v
+
+    def validate(self, d):
+        if d.get("desde") and d.get("hasta") and d["desde"] > d["hasta"]:
+            raise serializers.ValidationError({"hasta": ["La fecha final es anterior a la inicial."]})
+        return d
+
+
 class SinNumero(APIException):
     status_code = status.HTTP_409_CONFLICT
     default_code = "sin_numero"
@@ -74,16 +102,26 @@ class SolicitudViewSet(
         return SolicitudListaSerializer if self.action == "list" else SolicitudSerializer
 
     def get_queryset(self):
-        qs = visibles(self.request.user)
-        p = self.request.query_params
-        if p.get("mias") == "1":
+        qs = visibles(self.request.user)  # los filtros solo acotan lo que el perfil ya puede ver (D12)
+        if self.action != "list":
+            return qs
+        f = FiltrosSolicitudes(data=self.request.query_params)
+        f.is_valid(raise_exception=True)
+        p = f.validated_data
+        if p.get("mias"):
             qs = qs.filter(solicitante=self.request.user)
         if p.get("estado"):
-            qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
+            qs = qs.filter(estado__in=p["estado"])
         if p.get("proyecto"):
             qs = qs.filter(proyecto_id=p["proyecto"])
-        if p.get("cotizacion") in ("0", "1"):  # con o sin la casilla Cotización (D2)
+        if p.get("cliente"):  # el de la copia al enviar o, en borrador, el del proyecto (como el consolidado, #53)
+            qs = qs.filter(Q(cliente_id=p["cliente"]) | Q(cliente__isnull=True, proyecto__cliente_id=p["cliente"]))
+        if p.get("cotizacion"):  # con o sin la casilla Cotización (D2)
             qs = qs.filter(tipo_cotizacion=p["cotizacion"] == "1")
+        if p.get("desde"):  # días de Colombia (TIME_ZONE)
+            qs = qs.filter(creada_en__date__gte=p["desde"])
+        if p.get("hasta"):
+            qs = qs.filter(creada_en__date__lte=p["hasta"])
         numero = (p.get("numero") or "").strip()
         if numero:
             qs = qs.filter(numero__icontains=numero)
@@ -92,29 +130,27 @@ class SolicitudViewSet(
             qs = qs.filter(
                 Q(numero__icontains=q)
                 | Q(proyecto__nombre__icontains=q)
+                | Q(cliente__nombre__icontains=q)
                 | Q(proyecto__cliente__nombre__icontains=q)
                 | Q(solicitante__first_name__icontains=q)
                 | Q(solicitante__last_name__icontains=q)
             )
-        if self.action == "list":
-            # Bandeja de almacén (#39): cuántos elementos y quién firmó, sin una consulta por fila
-            qs = qs.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
-                Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha")),
-                # Quién está preparando el despacho (#40): la bandeja lo muestra para no duplicar trabajo
-                Prefetch(
-                    "remisiones",
-                    queryset=Remision.objects.filter(estado=Remision.Estado.EN_PREPARACION).select_related(
-                        "creada_por"
-                    ),
-                    to_attr="preparaciones",
-                ),
-            )
-            # Con Count(), Django no aplica el orden de Meta (GROUP BY): sin un orden explícito las páginas podrían
-            # repetir o saltarse solicitudes. La bandeja ordena por la fecha requerida más cercana (#39)
-            if p.get("orden") == "requerida":
-                qs = qs.order_by("fecha_requerida", "numero", "id")
-            else:
-                qs = qs.order_by("-creada_en", "id")
+        # Bandeja de almacén (#39): cuántos elementos y quién firmó, sin una consulta por fila
+        qs = qs.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
+            Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha")),
+            # Quién está preparando el despacho (#40): la bandeja lo muestra para no duplicar trabajo
+            Prefetch(
+                "remisiones",
+                queryset=Remision.objects.filter(estado=Remision.Estado.EN_PREPARACION).select_related("creada_por"),
+                to_attr="preparaciones",
+            ),
+        )
+        # Con Count(), Django no aplica el orden de Meta (GROUP BY): sin un orden explícito las páginas podrían
+        # repetir o saltarse solicitudes. La bandeja ordena por la fecha requerida más cercana (#39)
+        if p.get("orden") == "requerida":
+            qs = qs.order_by("fecha_requerida", "numero", "id")
+        else:
+            qs = qs.order_by("-creada_en", "id")
         return qs
 
     def _responder(self, sol, codigo=status.HTTP_200_OK):
