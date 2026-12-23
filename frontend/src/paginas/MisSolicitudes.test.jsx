@@ -84,9 +84,8 @@ describe('Mis solicitudes (#32)', () => {
     await screen.findByText('SOL-2030-0003')
     api.get.mockResolvedValue({ results: [fila(1)], next: null })
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Por terminar o corregir')
-    await waitFor(() =>
-      expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?mias=1&estado=EN_ELABORACION%2CDEVUELTA'),
-    )
+    // toHaveBeenCalledWith, no «la última»: después la pantalla baja el detalle de las corregibles (sin señal)
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/solicitudes/?mias=1&estado=EN_ELABORACION%2CDEVUELTA'))
     unmount()
     api.get.mockRejectedValue(new ApiError('Sin conexión', 0))
     montar()
