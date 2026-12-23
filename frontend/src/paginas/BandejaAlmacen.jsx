@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
+import CamposFiltro from '../componentes/CamposFiltro.jsx'
+import { FILTROS_VACIOS, hayFiltros, ponerFiltros } from '../componentes/filtrosSolicitudes.js'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { hoy } from '../formato.js'
@@ -31,7 +33,7 @@ export default function BandejaAlmacen() {
   const { avisar } = useApp()
   const nav = useNavigate()
   const [filtro, setFiltro] = useState('todas')
-  const [numero, setNumero] = useState('')
+  const [f, setF] = useState(FILTROS_VACIOS) // #170: buscar y proyecto, dentro de lo que muestra la bandeja
   const [datos, setDatos] = useState(null)
   const [nuevas, setNuevas] = useState(() => new Set())
   const vistas = useRef(null) // ids que ya estaban al abrir: lo demás llegó en vivo
@@ -39,7 +41,7 @@ export default function BandejaAlmacen() {
 
   const cargar = useCallback(async () => {
     const p = new URLSearchParams({ estado: FILTROS_BANDEJA.find(([k]) => k === filtro)[2], orden: 'requerida' })
-    if (numero.trim()) p.set('numero', numero.trim())
+    ponerFiltros(p, f)
     const turno = consulta.nueva()
     try {
       const r = await api.get('/solicitudes/?' + p)
@@ -50,12 +52,12 @@ export default function BandejaAlmacen() {
     } catch (e) {
       if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
-  }, [filtro, numero, avisar, consulta])
+  }, [filtro, f, avisar, consulta])
 
   useEffect(() => {
-    const t = setTimeout(cargar, numero ? 300 : 0)
+    const t = setTimeout(cargar, f.q ? 300 : 0)
     return () => clearTimeout(t)
-  }, [cargar, numero])
+  }, [cargar, f.q])
   // solicitud.autorizada trae las nuevas; solicitud.cambio, las canceladas o las que pasan a despacho
   useAviso(['solicitud.', 'remision.'], () => cargar())
 
@@ -73,16 +75,24 @@ export default function BandejaAlmacen() {
     }
   }
 
-  const buscando = numero.trim() !== ''
   return (
     <div className="stack">
       <div className="cab-pagina">
         <h1>Bandeja de almacén</h1>
         <p className="muted">Solicitudes autorizadas, la que se necesita antes primero. Las nuevas llegan solas.</p>
       </div>
-      <div className="fila-form">
-        <label className="campo">
-          <span className="campo-etiqueta">Mostrar</span>
+      <section className="card filtros">
+        <label className="filtro-buscar">
+          Buscar
+          <input
+            type="search"
+            value={f.q}
+            onChange={(e) => setF({ ...f, q: e.target.value })}
+            placeholder="Número, proyecto, cliente o solicitante"
+          />
+        </label>
+        <label>
+          Mostrar
           <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
             {FILTROS_BANDEJA.map(([k, texto]) => (
               <option key={k} value={k}>
@@ -91,25 +101,14 @@ export default function BandejaAlmacen() {
             ))}
           </select>
         </label>
-        <div className="campo">
-          <label className="campo-etiqueta" htmlFor="bandeja-numero">
-            Número
-          </label>
-          <input
-            id="bandeja-numero"
-            type="search"
-            placeholder="SOL-…"
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-          />
-        </div>
-      </div>
+        <CamposFiltro f={f} cambiar={setF} conCliente={false} conFechas={false} />
+      </section>
 
       {datos === null ? (
         <p className="muted">Cargando…</p>
       ) : datos.results.length === 0 ? (
         <p className="muted">
-          {buscando ? 'No hay solicitudes autorizadas con ese número.' : 'No hay solicitudes por despachar.'}
+          {hayFiltros(f) ? 'No hay solicitudes por despachar con esos filtros.' : 'No hay solicitudes por despachar.'}
         </p>
       ) : (
         <div className="tabla-scroll" role="region" aria-label="Bandeja de almacén" tabIndex={0}>

@@ -4,7 +4,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hoy } from '../formato.js'
 
-const app = { avisar: vi.fn() }
+const app = {
+  avisar: vi.fn(),
+  maestros: { proyectos: [{ id: 7, nombre: 'Obra norte' }], clientes: [{ id: 3, nombre: 'Cliente Demo' }] },
+}
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
@@ -61,7 +64,7 @@ describe('Bandeja de almacén (#39)', () => {
     expect(filas[3]).not.toHaveTextContent(/Vencida|Para hoy/)
   })
 
-  it('filtra por estado y busca por número dentro de la bandeja', async () => {
+  it('filtra por estado, busca y filtra por proyecto dentro de la bandeja (#170)', async () => {
     api.get.mockResolvedValue({ results: [], next: null })
     montar()
     await screen.findByText('No hay solicitudes por despachar.')
@@ -69,11 +72,15 @@ describe('Bandeja de almacén (#39)', () => {
     await waitFor(() =>
       expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=EN_PROCESO_DESPACHO&orden=requerida'),
     )
-    await userEvent.type(screen.getByLabelText('Número'), '0042')
+    await userEvent.type(screen.getByLabelText('Buscar'), 'obra')
+    await userEvent.selectOptions(screen.getByLabelText('Proyecto'), '7')
     await waitFor(() =>
-      expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=EN_PROCESO_DESPACHO&orden=requerida&numero=0042'),
+      expect(api.get).toHaveBeenLastCalledWith(
+        '/solicitudes/?estado=EN_PROCESO_DESPACHO&orden=requerida&q=obra&proyecto=7',
+      ),
     )
-    expect(await screen.findByText('No hay solicitudes autorizadas con ese número.')).toBeInTheDocument()
+    expect(await screen.findByText('No hay solicitudes por despachar con esos filtros.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Cliente')).toBeNull() // la bandeja solo filtra por proyecto
   })
 
   it('una autorizada nueva llega sola y se marca como nueva', async () => {
@@ -90,7 +97,8 @@ describe('Bandeja de almacén (#39)', () => {
   it('al tocar una fila abre el detalle', async () => {
     api.get.mockResolvedValue({ results: [fila(1)], next: null })
     montar()
-    await userEvent.click(await screen.findByText('Obra norte'))
+    const tabla = await screen.findByRole('region', { name: 'Bandeja de almacén' })
+    await userEvent.click(within(tabla).getByText('Obra norte')) // el filtro de proyecto también dice «Obra norte»
     expect(await screen.findByText('DETALLE')).toBeInTheDocument()
   })
 })

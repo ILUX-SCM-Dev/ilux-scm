@@ -13,6 +13,15 @@ import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
 
 const EDITABLES = ['EN_ELABORACION', 'DEVUELTA']
+// #170: el estado se elige por grupos que entiende quien pide. Sin señal se filtra la copia del celular (D11)
+const ESTADOS = [
+  ['', 'Todas'],
+  ['EN_ELABORACION,DEVUELTA', 'Por terminar o corregir'],
+  ['EN_REVISION,PENDIENTE_APROBACION_CLIENTE,PENDIENTE_AUTORIZACION', 'En revisión o por autorizar'],
+  ['AUTORIZADA,EN_PROCESO_DESPACHO', 'Autorizadas o en despacho'],
+  ['REMISIONADA', 'Remisionadas'],
+  ['CANCELADA', 'Canceladas'],
+]
 
 // Mis solicitudes (#31, #32): las del servidor, lo que está en la cola sin enviar y la que se está llenando.
 // Búsqueda por número. Sin respuesta del servidor se ve todo lo descargado en este celular (todas las páginas y
@@ -26,6 +35,7 @@ export default function MisSolicitudes() {
   const [deCopia, setDeCopia] = useState(false)
   const [enCurso, setEnCurso] = useState(null)
   const [numero, setNumero] = useState('')
+  const [estado, setEstado] = useState('')
   const [error, setError] = useState('')
   const consulta = useConsultaVigente()
 
@@ -50,6 +60,7 @@ export default function MisSolicitudes() {
     const buscado = numero.trim()
     const p = new URLSearchParams({ mias: '1' })
     if (buscado) p.set('numero', buscado)
+    if (estado) p.set('estado', estado)
     const marca = await marcaSesion()
     try {
       const r = await api.get('/solicitudes/?' + p)
@@ -71,12 +82,17 @@ export default function MisSolicitudes() {
       }
       const copia = await leerLista(user.id)
       if (!consulta.vigente(turno)) return
-      setLista(buscado ? copia.filter((s) => coincide(s.numero_mostrado, buscado)) : copia)
+      const estados = estado ? estado.split(',') : null
+      setLista(
+        copia.filter(
+          (s) => (!buscado || coincide(s.numero_mostrado, buscado)) && (!estados || estados.includes(s.estado)),
+        ),
+      )
       setSiguiente(null)
       setDeCopia(true)
       setError('')
     }
-  }, [user.id, numero, consulta, guardar])
+  }, [user.id, numero, estado, consulta, guardar])
 
   useEffect(() => {
     const t = setTimeout(cargar, numero ? 300 : 0)
@@ -130,13 +146,27 @@ export default function MisSolicitudes() {
           <Link to="/pendientes">Ver Pendientes</Link>
         </section>
       )}
-      <input
-        type="search"
-        aria-label="Buscar por número"
-        placeholder="Buscar por número (SOL-…)"
-        value={numero}
-        onChange={(e) => setNumero(e.target.value)}
-      />
+      <div className="filtros">
+        <label>
+          <span className="oculto-visual">Buscar por número</span>
+          <input
+            type="search"
+            placeholder="Buscar por número (SOL-…)"
+            value={numero}
+            onChange={(e) => setNumero(e.target.value)}
+          />
+        </label>
+        <label>
+          Estado
+          <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+            {ESTADOS.map(([v, t]) => (
+              <option key={t} value={v}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       {deCopia && <p className="ayuda">Sin respuesta del servidor: esto es lo descargado en este celular.</p>}
       {error && (
         <p className="msg-error" role="alert">
@@ -148,7 +178,9 @@ export default function MisSolicitudes() {
         <p className="muted">Cargando…</p>
       ) : lista.length === 0 ? (
         <p className="muted">
-          {numero.trim() ? 'No hay solicitudes con ese número.' : 'Todavía no tienes solicitudes guardadas.'}
+          {numero.trim() || estado
+            ? 'No hay solicitudes con esos filtros.'
+            : 'Todavía no tienes solicitudes guardadas.'}
         </p>
       ) : (
         <div className="tabla-scroll" role="region" aria-label="Solicitudes" tabIndex={0}>

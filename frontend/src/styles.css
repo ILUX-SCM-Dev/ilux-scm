@@ -2376,3 +2376,10 @@ fieldset.grupo-solicitud {
 .avisos-lista button {
   overflow-wrap: anywhere;
 }
+
+/* #170: en pantallas anchas «Buscar» ocupa dos columnas para que se lea lo que busca */
+@media (min-width: 720px) {
+  .filtros > .filtro-buscar {
+    grid-column: span 2;
+  }
+}
