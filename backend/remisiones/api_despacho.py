@@ -348,7 +348,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             "anulada_por",
             "no_entregada_por",
             "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
-        )
+        ).defer("recepcion__pdf_oficial")  # el PDF guardado no viaja en cada fila (AUD-65)
         if self.action != "list":
             return qs
         f = FiltrosDespachos(data=self.request.query_params)
