@@ -3,7 +3,7 @@ import { NOMBRES_CAMPO, valorTexto } from '../solicitudes/revisionDatos.js'
 // #165 (§12): cómo se lee lo que guardó la bitácora en `cambios`. No siempre es {campo: [antes, después]}: al crear
 // solo trae lo nuevo y hay campos que son listas de textos (lo que quedó pendiente, las novedades, los elementos de
 // una remisión generada). Un arreglo de dos valores se muestra como «antes → después» solo cuando se sabe que lo es.
-const ACCIONES_CON_PARES = new Set(['MODIFICAR']) // salen de auditoria.servicios.diferencias o son [antes, después]
+const ACCIONES_CON_PARES = new Set(['MODIFICAR', 'CONFIGURAR']) // salen de auditoria.servicios.diferencias o son [antes, después]
 const CAMPOS_CON_PAR = new Set(['estado', 'conductor']) // cuando vienen como lista, siempre [antes, después]
 const LISTAS = new Set(['quedo_pendiente', 'novedades']) // listas de textos, nunca un par
 // Crear y eliminar guardan la foto completa: se muestra plegada para no llenar la pantalla
