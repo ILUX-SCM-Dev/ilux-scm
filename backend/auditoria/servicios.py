@@ -16,6 +16,8 @@ from decimal import Decimal
 
 from django.db.models import Model
 
+from config.red import ip_de
+
 from .models import Registro
 
 LARGO_DISPOSITIVO = 255
@@ -49,12 +51,6 @@ def diferencias(antes, despues):
     """{"campo": [antes, despues]} solo con lo que cambió."""
     claves = list(dict.fromkeys([*antes, *despues]))
     return {c: [antes.get(c), despues.get(c)] for c in claves if antes.get(c) != despues.get(c)}
-
-
-def ip_de(request):
-    """IP del cliente. En producción Uvicorn ya pone en REMOTE_ADDR la IP real (--proxy-headers), así que no se
-    lee X-Forwarded-For a mano: cualquiera puede escribir esa cabecera."""
-    return (request.META.get("REMOTE_ADDR") or None) if request is not None else None
 
 
 def registrar(

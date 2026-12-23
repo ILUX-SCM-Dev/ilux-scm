@@ -2,7 +2,7 @@
 
 Variables: DJANGO_SECRET_KEY, DATABASE_URL, DJANGO_ALLOWED_HOSTS, DJANGO_CSRF_TRUSTED_ORIGINS y, en producción,
 VALKEY_URL. Opcionales: DATABASE_CA_CERT (certificado PEM: verifica el servidor de PostgreSQL), SCM_HSTS_SEGUNDOS,
-SCM_URL_PUBLICA, SCM_REDIRIGIR_HTTPS.
+SCM_CABECERA_IP (cabecera del proveedor con la IP del cliente), SCM_URL_PUBLICA, SCM_REDIRIGIR_HTTPS.
 """
 
 import os
