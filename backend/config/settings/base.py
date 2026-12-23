@@ -8,6 +8,7 @@ Todo lo que cambia entre entornos o es secreto sale de variables de entorno (D26
 """
 
 import os
+import tempfile
 from pathlib import Path
 
 import dj_database_url
@@ -95,6 +96,18 @@ WSGI_APPLICATION = "config.wsgi.application"  # sin WebSockets; queda solo por c
 # PostgreSQL en todos los entornos (ADR 0002): SQLite ignora select_for_update, que protege los consecutivos.
 # conn_max_age=0: con ASGI cada petición puede ir en otro hilo; en producción se usa el pool del proveedor.
 DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=0)}
+
+# TLS verificado (D26, ADR 0002): con `sslmode=require` la conexión va cifrada, pero nadie comprueba con quién se está
+# hablando. Con el certificado de la autoridad (texto PEM) se comprueba también que el servidor sea el correcto.
+CERTIFICADO_BD = os.environ.get("DATABASE_CA_CERT", "").strip()
+if CERTIFICADO_BD:
+    if "-----BEGIN CERTIFICATE-----" not in CERTIFICADO_BD:
+        raise ImproperlyConfigured("DATABASE_CA_CERT no es un certificado PEM")
+    _ca = Path(tempfile.mkdtemp(prefix="scm-ca-")) / "ca.pem"  # libpq solo lo recibe en un archivo
+    _ca.write_text(CERTIFICADO_BD + "\n", encoding="ascii")
+    _tls = DATABASES["default"].setdefault("OPTIONS", {})
+    # verify-ca (sin comprobar el nombre) solo si la URL lo pide: algunos nombres privados no están en el certificado
+    _tls |= {"sslmode": "verify-ca" if _tls.get("sslmode") == "verify-ca" else "verify-full", "sslrootcert": str(_ca)}
 
 # Valkey (compatible con Redis): caché compartida por todos los procesos. La usan el bloqueo por intentos fallidos
 # y el límite de peticiones; sin ella, cada proceso contaría aparte. Desde #61 también la capa de Channels.
