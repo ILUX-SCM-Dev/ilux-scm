@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Historial de remisiones (#46): las nuevas, con búsqueda y filtros. Datos sintéticos
-const app = { maestros: { proyectos: [{ id: 3, nombre: 'Obra norte' }] } }
+const app = {
+  maestros: { proyectos: [{ id: 3, nombre: 'Obra norte' }], clientes: [{ id: 4, nombre: 'Cliente Demo' }] },
+}
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
@@ -37,5 +39,37 @@ describe('Historial de remisiones (#46)', () => {
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/despachos/?generadas=1&q=Luis'))
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'ANULADA')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/despachos/?generadas=1&q=Luis&estado=ANULADA'))
+  })
+
+  it('#171: filtra por cliente, por quién recibió y por la fecha de recepción, y dice quién la recibió', async () => {
+    api.get.mockImplementation(async (ruta) =>
+      ruta === '/reportes/personas/'
+        ? { solicitantes: [], receptores: [{ id: 9, nombre: 'Ana Ruiz' }] }
+        : {
+            results: [
+              { ...fila, recibida_por_nombre: 'Ana Ruiz', recibida_el: '2030-01-06T15:00:00-05:00' },
+              { ...fila, id: 'r2', numero_texto: '5122', recibida_por_nombre: '', recibida_el: null },
+            ],
+            count: 2,
+            next: null,
+          },
+    )
+    render(
+      <MemoryRouter>
+        <Historial />
+      </MemoryRouter>,
+    )
+    const filas = await screen.findAllByRole('row')
+    expect(filas[1]).toHaveTextContent('Ana Ruiz')
+    expect(filas[2]).toHaveTextContent('—')
+    await userEvent.selectOptions(screen.getByLabelText('Cliente'), '4')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Recibió' }), 'Ana Ruiz')
+    await userEvent.type(screen.getByLabelText('Recibida desde'), '2030-01-06')
+    await userEvent.type(screen.getByLabelText('Recibida hasta'), '2030-01-07')
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith(
+        '/despachos/?generadas=1&cliente=4&receptor=9&recibida_desde=2030-01-06&recibida_hasta=2030-01-07',
+      ),
+    )
   })
 })
