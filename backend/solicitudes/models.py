@@ -8,6 +8,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from cuentas.nombres import nombre_al_firmar
+
 
 class Solicitud(models.Model):
     class Estado(models.TextChoices):
@@ -113,6 +115,8 @@ class Autorizacion(models.Model):
     solicitud = models.ForeignKey(Solicitud, on_delete=models.PROTECT, related_name="autorizaciones")
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    # AUD-52: el nombre con que firmó. Vacío en firmas anteriores a este campo
+    usuario_nombre = models.CharField(max_length=310, blank=True, default="", db_default="", editable=False)
     # La imagen vive en la base (D25, #156). Vacía solo en firmas anteriores cuyo archivo ya no estaba al migrarlas
     imagen_firma = models.ForeignKey(
         "auditoria.ImagenFirma", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="+"
@@ -133,6 +137,10 @@ class Autorizacion(models.Model):
 
     def __str__(self):
         return f"{self.get_tipo_display()} – {self.solicitud}"
+
+    @property
+    def firmante(self):
+        return nombre_al_firmar(self.usuario_nombre, self.usuario)
 
 
 class AprobacionCliente(models.Model):

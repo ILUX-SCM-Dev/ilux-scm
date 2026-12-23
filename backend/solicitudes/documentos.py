@@ -355,8 +355,7 @@ def generar_pdf(sol, ver_firmas):
         celdas = []
         for a in auts:
             pie = Paragraph(
-                f"<b>{_escape(_nombre(a.usuario))}</b><br/>{_escape(a.get_tipo_display())}<br/>"
-                f"Firmó el {_fecha(a.fecha)}",
+                f"<b>{_escape(a.firmante)}</b><br/>{_escape(a.get_tipo_display())}<br/>Firmó el {_fecha(a.fecha)}",
                 ST["peq"],
             )
             # Imagen (o espacio) sobre la línea; debajo, quién firmó
@@ -413,7 +412,7 @@ def generar_excel(sol):
     if aprobacion:
         datos.append(("Aprobación del cliente", f"{_nombre(aprobacion.marcada_por)} · {_fecha(aprobacion.fecha)}"))
     for a in _autorizaciones(sol):
-        datos.append(("Autorizada por", f"{_nombre(a.usuario)} ({a.get_tipo_display()}) · {_fecha(a.fecha)}"))
+        datos.append(("Autorizada por", f"{a.firmante} ({a.get_tipo_display()}) · {_fecha(a.fecha)}"))
     if sol.estado == E.CANCELADA:
         datos.append(("Motivo de cancelación", sol.motivo_cancelacion))
 
