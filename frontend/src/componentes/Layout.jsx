@@ -81,6 +81,12 @@ export default function Layout() {
                 <span>Historial</span>
               </NavLink>
             )}
+            {puede('reportes.ver') && (
+              <NavLink to="/reportes">
+                <Icono n="excel" />
+                <span>Reportes</span>
+              </NavLink>
+            )}
             {gestiona && (
               <NavLink to="/gestion">
                 <Icono n="ajustes" />

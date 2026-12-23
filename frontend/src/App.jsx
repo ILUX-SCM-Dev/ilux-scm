@@ -14,6 +14,7 @@ import DetalleSolicitud from './paginas/DetalleSolicitud.jsx'
 import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import PrepararDespacho from './paginas/PrepararDespacho.jsx'
+import Reportes from './paginas/Reportes.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
 import RequiereConexion from './componentes/RequiereConexion.jsx'
 import SesionVencida from './paginas/SesionVencida.jsx'
@@ -81,6 +82,16 @@ export default function App() {
             <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
           )}
           {puede('remision.ver_todas') && <Route path="/remisiones" element={<Historial />} />}
+          {puede('reportes.ver') && (
+            <Route
+              path="/reportes"
+              element={
+                <RequiereConexion>
+                  <Reportes />
+                </RequiereConexion>
+              }
+            />
+          )}
           {/* #46: Herramientas, devoluciones y el panel de indicadores son de la fase 2: su código se conserva
               (paginas/Herramientas.jsx y paginas/Panel.jsx) pero la app no los muestra */}
           {gestiona && (

@@ -47,7 +47,8 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/notificaciones/?no_leidas=1` · `leer/` | GET · POST | Avisos guardados y perdidos (ver «Notificaciones guardadas»). La bandeja completa es del #55 | #55 #66 |
 | `/api/bitacora/?modelo=&objeto=&usuario=&desde=&hasta=` | GET | Bitácora con filtros. **Pendiente** | #21 #54 |
 | `/api/sincronizacion/paquete/?desde=` | GET | Lo que el celular guarda para trabajar sin señal | #25 |
-| `/api/reportes/consolidado/` | GET | Excel consolidado con filtros. **Pendiente** | #53 |
+| `/api/reportes/consolidado/` | GET | Excel consolidado: `desde`, `hasta`, `proyecto`, `cliente`, `solicitante`, `receptor`, `conductor` (contiene), `servicio`, `estado` y `materiales` (listas separadas por comas). Se arma al pedirlo; 400 si un filtro no vale; queda en la bitácora. Perfil con `reportes.ver` | #53 |
+| `/api/reportes/personas/` | GET | Quiénes han pedido y quiénes han recibido (id y nombre), para los filtros del reporte. `reportes.ver` | #53 |
 | `/api/exportar/` | GET | Exportación completa (administrador) | #67 |
 
 Retiradas en #46: la remisión del prototipo (`/api/remisiones/…`), sus receptores (`/api/empleados/`) y la verificación pública del QR (`/api/verificar/`, §14: el QR no da acceso libre). `/api/herramientas/…`, `/api/items/…/devolver/` y `/api/resumen/` siguen en el código para la fase 2, pero la app no los muestra. El listado `/api/despachos/` acepta `generadas=1`, `q` (número, solicitud, proyecto o conductor), `proyecto`, `desde` y `hasta` para el historial.
