@@ -73,7 +73,7 @@ Si las migraciones no están al día, la copia es de una versión anterior de la
 |---|---|
 | Base de prueba | 36 tablas, 2.117 filas, 24 firmas, 17 PDF de remisión, 8 soportes, logo |
 | Copia cifrada | 1,5 MB, hecha en 2 s |
-| Restaurar y comprobar | 9 s; igual tabla por tabla y todas las huellas coinciden |
+| Restaurar y comprobar | 9 s; iguales tabla por tabla, con los disparadores que protegen la bitácora, y todas las huellas coinciden |
 | Copia dañada, base con datos, carpeta del repositorio | Las tres rechazadas |
 | Aplicación (imagen Docker) contra la base restaurada, sin carpeta de archivos | Entra; se ven las firmas, el logo y el historial; salen los PDF de la solicitud, la remisión y el soporte |
 

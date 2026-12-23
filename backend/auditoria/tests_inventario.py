@@ -7,6 +7,7 @@ from io import StringIO
 from pathlib import Path
 
 from django.core.management import CommandError, call_command
+from django.db import connection
 from rest_framework.test import APITestCase
 
 from proyectos.models import Cliente
@@ -51,6 +52,14 @@ class InventarioTests(Base, APITestCase):
             self.correr(comparar=self.antes)
         self.assertIn("auditoria_registro › filas", str(e.exception))
         self.assertIn("recepcion.9999_otra solo está antes", str(e.exception))
+
+    def test_dice_si_se_perdio_la_proteccion_de_la_bitacora(self):
+        self.correr(salida=self.antes)
+        with connection.cursor() as c:
+            c.execute("SET CONSTRAINTS ALL IMMEDIATE")
+            c.execute("ALTER TABLE auditoria_registro DISABLE TRIGGER USER")
+        with self.assertRaisesMessage(CommandError, "protecciones › disparadores: auditoria_registro."):
+            self.correr(comparar=self.antes)
 
     def test_un_documento_o_una_firma_que_no_coinciden_con_su_huella_son_error(self):
         otra = ImagenFirma.guardar(base64.b64decode(FIRMA.split(",", 1)[1]) + b"otra")

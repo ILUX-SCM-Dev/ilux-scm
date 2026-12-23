@@ -4,7 +4,8 @@
     python manage.py inventario_integridad --comparar antes.json      # en la restaurada: falla si algo difiere
 
 Por cada tabla guarda cuántas filas tiene y una huella de su contenido; de las firmas, los PDF y el logo, cuántos hay
-y si su huella todavía coincide con la que se guardó. Solo lee, y el archivo no lleva datos: solo cuentas y huellas.
+y si su huella todavía coincide con la que se guardó. También compara los disparadores que protegen la bitácora y las
+firmas. Solo lee, y el archivo no lleva datos: solo cuentas y huellas.
 """
 
 import json
@@ -38,6 +39,20 @@ def _tablas():
     return filas
 
 
+def _protecciones():
+    """Los disparadores que impiden cambiar la bitácora y las firmas, y cuántos índices y restricciones hay."""
+    with connection.cursor() as c:
+        c.execute(
+            "SELECT c.relname || '.' || t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+            "WHERE NOT t.tgisinternal AND t.tgenabled <> 'D' AND c.relnamespace = 'public'::regnamespace"
+        )
+        disparadores = sorted(x for (x,) in c.fetchall())
+        c.execute("SELECT count(*) FROM pg_indexes WHERE schemaname = 'public'")
+        indices = c.fetchone()[0]
+        c.execute("SELECT count(*) FROM pg_constraint WHERE connamespace = 'public'::regnamespace")
+        return {"disparadores": disparadores, "indices": indices, "restricciones": c.fetchone()[0]}
+
+
 def _pdf(Modelo):
     """De los PDF guardados: cuántos hay y cuántos no coinciden con la huella que se anotó al generarlos."""
     n = mal = 0
@@ -58,6 +73,7 @@ def inventario(carpeta):
     return {
         "migraciones": sorted(f"{a}.{n}" for a, n in MigrationRecorder(connection).applied_migrations()),
         "tablas": _tablas(),
+        "protecciones": _protecciones(),
         "documentos": {
             "firmas": dict(sorted(firmas.items())),
             "pdf_remision": _pdf(VersionRemision),
