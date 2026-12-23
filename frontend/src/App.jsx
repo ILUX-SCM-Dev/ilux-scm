@@ -83,7 +83,17 @@ export default function App() {
           {['solicitud.crear', 'solicitud.ver_todas', 'solicitud.ver_autorizadas'].some(puede) && (
             <Route path="/solicitudes/:id" element={<DetalleSolicitud />} />
           )}
-          {puede('remision.ver_todas') && <Route path="/remisiones" element={<Historial />} />}
+          {/* #171: el historial pide a la API cada filtro; sin señal la pantalla lo avisa (D11) */}
+          {puede('remision.ver_todas') && (
+            <Route
+              path="/remisiones"
+              element={
+                <RequiereConexion>
+                  <Historial />
+                </RequiereConexion>
+              }
+            />
+          )}
           {puede('reportes.ver') && (
             <Route
               path="/reportes"

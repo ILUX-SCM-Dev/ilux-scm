@@ -42,3 +42,32 @@ Respuestas del equipo (23 dic):
 **Entonces** la pantalla avisa que requiere conexión (D11).
 
 Las listas de proyecto y cliente traen los vigentes; uno archivado se encuentra escribiéndolo en «Buscar».
+
+## Parte 2 · Remisiones y recepciones (#171)
+
+Respuestas del equipo (23 dic): la fecha de recepción es la de la firma en el celular o, si no la trae, la de llegada al servidor (la misma regla del PDF, el soporte y el Excel); la tabla del historial muestra quién recibió y cuándo.
+
+**Dado** el historial de remisiones abierto por Almacén, la Líder, el Director o el Administrador
+**Cuando** escribe en «Buscar» el nombre de un cliente o de quien recibió
+**Entonces** ve las remisiones que coinciden, además de lo que ya encontraba (número, solicitud, proyecto, conductor).
+
+**Dado** el mismo historial
+**Cuando** abre «Más filtros» y elige cliente, «Recibió» o «Recibida desde / hasta»
+**Entonces** ve solo las remisiones de ese cliente, recibidas por esa persona o en esos días
+**Y** una recepción firmada sin señal a las 11:30 p. m. del 6 de enero y subida dos días después cuenta el 6
+**Y** las que tienen novedades se siguen encontrando con el estado «Recibidas con novedades».
+
+**Dado** el historial
+**Entonces** cada fila dice quién la recibió y cuándo, o «—» si todavía no se recibe.
+
+**Dado** un filtro que no vale (un estado que no existe, un receptor que no es un número, una fecha mal escrita o una fecha final anterior a la inicial)
+**Cuando** se pide el listado
+**Entonces** la API responde 400 `validacion` con el campo que falló.
+
+**Dado** un Operativo
+**Cuando** pide el listado de remisiones
+**Entonces** recibe 403, como antes: las ve en cada solicitud y al escanear el QR (D12, D16).
+
+**Dado** el historial sin señal
+**Entonces** la pantalla avisa que requiere conexión (D11). Antes del #171 no lo avisaba: la ruta no estaba dentro de `RequiereConexion`.
+
