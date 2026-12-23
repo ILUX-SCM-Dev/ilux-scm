@@ -10,7 +10,9 @@ from rest_framework.test import APIClient, APITestCase
 from cuentas.permisos import ALMACEN, OPERATIVO
 from cuentas.pruebas import usuario
 from recepcion.tests_soporte import Recibida
+from remisiones.tests import png_b64
 from solicitudes.models import Solicitud
+from solicitudes.tests_auditoria import Base as BaseSolicitudes
 
 from .models import Notificacion
 from .serializers import TEXTOS
@@ -91,6 +93,45 @@ class AvisosDeRecepcionTests(Recibida, APITestCase):
         self.assertFalse(self.avisos("remision.recibida"))
         n = como(self.alm).get("/api/notificaciones/").json()["results"][0]
         self.assertEqual((n["texto"], bool(n["numero"])), ("Se recibió una remisión con novedades", True))
+
+
+class AvisoDeAutorizadaTests(BaseSolicitudes):
+    """#174: «Solicitud autorizada para almacén» le hablaba también a quien hizo la solicitud."""
+
+    def autorizar(self, camino):
+        if camino == "cotizacion":
+            s = self.enviada(tipo_cotizacion=True)
+            pasos = [(self.lider, "aprobar-revision", {"firma": png_b64()}), (self.lider, "aprobacion-cliente", {})]
+        elif camino == "director":
+            s = self.enviada()
+            pasos = [(self.lider, "aprobar-revision", {}), (self.dir, "firmar", {"firma": png_b64()})]
+        else:  # la líder aprueba y firma de una vez
+            s = self.enviada()
+            pasos = [(self.lider, "aprobar-revision", {"firma": png_b64()})]
+        for u, accion, datos in pasos:
+            r = self.accion(u, s, accion, **datos)
+            self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["estado"], Solicitud.Estado.AUTORIZADA)
+        return s
+
+    def avisos(self, u):
+        return [(n["tipo"], n["texto"], n["numero"]) for n in como(u).get("/api/notificaciones/").json()["results"]]
+
+    def test_el_solicitante_ve_su_propio_texto(self):
+        for camino in ("lider", "director", "cotizacion"):
+            with self.subTest(camino=camino):
+                Notificacion.objects.all().delete()
+                s = self.autorizar(camino)
+                avisos = self.avisos(self.op)
+                self.assertIn(("solicitud.autorizada_solicitante", "Tu solicitud fue autorizada", s["numero"]), avisos)
+                self.assertNotIn("solicitud.autorizada", [tipo for tipo, _, _ in avisos])
+                self.assertFalse([texto for _, texto, _ in avisos if "almacén" in texto])
+
+    def test_almacen_conserva_su_aviso(self):
+        """De resguardo: Almacén sigue recibiendo el aviso de siempre, y solo ese."""
+        s = self.autorizar("lider")
+        avisos = self.avisos(self.alm)
+        self.assertEqual(avisos, [("solicitud.autorizada", "Solicitud autorizada para almacén", s["numero"])])
 
 
 class TextosTests(APITestCase):

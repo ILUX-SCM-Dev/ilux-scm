@@ -20,6 +20,8 @@ TEXTOS = {
     "solicitud.cotizacion_aprobada": "El cliente aprobó la cotización",
     "remision.recibida": "Se recibió una remisión en la obra",
     "remision.recibida_novedades": "Se recibió una remisión con novedades",
+    # #174: «solicitud.autorizada» (para almacén) le llega solo a Almacén; quien hizo la solicitud recibe este
+    "solicitud.autorizada_solicitante": "Tu solicitud fue autorizada",
 }
 
 
