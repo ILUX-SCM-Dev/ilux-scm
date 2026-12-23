@@ -430,9 +430,17 @@ describe('AUD-15 / AUD-20: cambios en vivo y conflictos', () => {
     rutas(sol({ version: 4, tecnicos: 7 }))
     api.patch.mockRejectedValueOnce(new ApiError('Versión vieja', 409, 'version'))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Descartar mis cambios y ver la versión actual' }))
+    const descartar = await screen.findByRole('button', { name: 'Descartar mis cambios y ver la versión actual' })
+    // #158: al descartar se cierra el formulario y se vuelve a pedir la solicitud; mientras llega se ve la anterior.
+    // La respuesta se retiene para pasar siempre por ese momento y no solo cuando la máquina va lenta
+    let llega
+    const recarga = new Promise((r) => (llega = () => r(sol({ version: 4, tecnicos: 7 }))))
+    api.get.mockImplementation((p) => (p.endsWith('/historial/') ? Promise.resolve([]) : recarga))
+    await userEvent.click(descartar)
     expect(await screen.findByRole('button', { name: 'Modificar' })).toBeInTheDocument()
-    expect(screen.getByText('7')).toBeInTheDocument()
+    expect(screen.queryByText('7')).not.toBeInTheDocument()
+    llega()
+    expect(await screen.findByText('7')).toBeInTheDocument()
   })
 
   it('con el diálogo de firma abierto cambia la solicitud: no deja firmar', async () => {
