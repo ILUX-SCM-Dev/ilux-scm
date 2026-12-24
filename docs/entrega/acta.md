@@ -88,7 +88,7 @@ Todas las cuentas quedan **a nombre de ILUX**. El equipo solo entra como miembro
 ## 7. Código y datos
 
 - El equipo conserva la propiedad del código. ILUX recibe una licencia de uso interno perpetua y no exclusiva, sin límite de usuarios, con copia del código (D27).
-- Los datos son de ILUX. El equipo no los reutiliza ni conserva copias después de la entrega, salvo las que ILUX autorice para el soporte.
+- Los datos son de ILUX y el equipo no los reutiliza (D27).
 - Con lo entregado, otro proveedor puede mantener el sistema.
 - ILUX es responsable del tratamiento de los datos personales (Ley 1581 de 2012). El equipo los trata solo para prestar el servicio.
 
