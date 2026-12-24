@@ -63,7 +63,8 @@ class ConfiguracionView(APIView):
     def patch(self, request):
         s = EmpresaSerializer(Empresa.actual(), data=request.data, partial=True)
         s.is_valid(raise_exception=True)
-        e = servicios.actualizar_empresa(request.user, s.validated_data, request.data.get("version"), request)
+        version = serializers.IntegerField(allow_null=True).run_validation(request.data.get("version"))
+        e = servicios.actualizar_empresa(request.user, s.validated_data, version, request)
         return Response(EmpresaSerializer(e).data)
 
 

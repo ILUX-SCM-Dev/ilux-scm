@@ -206,7 +206,7 @@ def generar(rec, despues_de_la_firma=False):
         P("Recibido por", "etq"),
         img,
         Paragraph(
-            f"<b>{_escape(_nombre(rec.receptor))}</b> · {_escape(_fecha(firmada))}"
+            f"<b>{_escape(rec.firmante)}</b> · {_escape(_fecha(firmada))}"
             + (" · <b>con novedades</b>" if rec.con_novedades else " · sin novedades"),
             ST["peq"],
         ),
@@ -254,7 +254,7 @@ def generar_excel(rec):
         ("N.° del proyecto o servicio", " · ".join(x for x in (proyecto.get("codigo"), proyecto.get("nombre")) if x)),
         ("Solicitud", d["solicitud"]["numero"]),
         ("Solicitante", d.get("solicitante") or ""),
-        ("Recibido por", _nombre(rec.receptor)),
+        ("Recibido por", rec.firmante),
         ("Firmada", _fecha(rec.firmada_en_dispositivo or rec.recibida_en)),
         ("Registrada en el sistema", _fecha(rec.recibida_en)),
         ("Novedades", "Sí" if rec.con_novedades else "No"),

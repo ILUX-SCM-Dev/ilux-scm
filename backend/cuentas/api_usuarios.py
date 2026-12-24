@@ -2,7 +2,7 @@
 
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -42,6 +42,22 @@ def _perfil_aunque_inactivo(u):
     return next((p for p in PERFILES if p in nombres), None)
 
 
+class DatosUsuario(serializers.Serializer):
+    """Solo que sean textos (AUD-69). Qué es obligatorio y qué vale lo dice gestion.py."""
+
+    username = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    first_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    last_name = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    perfil = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    cedula = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+
+    @classmethod
+    def de(cls, request):
+        s = cls(data=request.data)
+        s.is_valid(raise_exception=True)
+        return s.validated_data
+
+
 class UsuariosView(APIView):
     permission_classes = [Puede("usuarios.gestionar")]
 
@@ -55,7 +71,7 @@ class UsuariosView(APIView):
         return Response([datos(u) for u in qs])
 
     def post(self, request):
-        d = request.data
+        d = DatosUsuario.de(request)
         u, clave = gestion.crear(
             request.user,
             username=d.get("username"),
@@ -73,7 +89,7 @@ class UsuarioView(APIView):
 
     def patch(self, request, pk):
         u = get_object_or_404(User, pk=pk, is_superuser=False)
-        d = request.data
+        d = DatosUsuario.de(request)
         gestion.editar(
             request.user,
             u,

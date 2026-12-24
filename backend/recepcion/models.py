@@ -11,6 +11,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from cuentas.nombres import nombre_al_firmar
+
 
 class Recepcion(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # se crea en el celular (D11)
@@ -21,6 +23,8 @@ class Recepcion(models.Model):
     # La remisión se modificó mientras el receptor estaba sin señal: se acepta lo que firmó y se avisa (05-sin-conexion)
     version_desactualizada = models.BooleanField(default=False)
     receptor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recepciones")
+    # AUD-52: el nombre con que firmó, el mismo del PDF del soporte. Vacío en recepciones anteriores a este campo
+    receptor_nombre = models.CharField(max_length=310, blank=True, default="", db_default="", editable=False)
     # La imagen vive en la base (D25, #156). Vacía solo si el archivo ya no estaba al migrar una recepción anterior
     imagen_firma = models.ForeignKey(
         "auditoria.ImagenFirma", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="+"
@@ -36,6 +40,10 @@ class Recepcion(models.Model):
 
     def __str__(self):
         return f"Recepción de {self.remision}"
+
+    @property
+    def firmante(self):
+        return nombre_al_firmar(self.receptor_nombre, self.receptor)
 
 
 class RecepcionElemento(models.Model):
