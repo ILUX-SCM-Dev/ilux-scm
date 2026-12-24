@@ -82,24 +82,26 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
           <p className="msg-error">
             Corrige estas filas en el archivo y revísalo de nuevo: no se aplica nada a medias.
           </p>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Fila</th>
-                <th>Código</th>
-                <th>Problema</th>
-              </tr>
-            </thead>
-            <tbody>
-              {previa.errores.map((e) => (
-                <tr key={e.fila}>
-                  <td>{e.fila}</td>
-                  <td>{e.codigo || '—'}</td>
-                  <td>{e.motivo}</td>
+          <div className="tabla-scroll" role="region" aria-label="Filas con problemas" tabIndex={0}>
+            <table className="tabla">
+              <thead>
+                <tr>
+                  <th>Fila</th>
+                  <th>Código</th>
+                  <th>Problema</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {previa.errores.map((e) => (
+                  <tr key={e.fila}>
+                    <td>{e.fila}</td>
+                    <td>{e.codigo || '—'}</td>
+                    <td>{e.motivo}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </>
       )}
       {!conErrores && previa.muestra.length > 0 && (

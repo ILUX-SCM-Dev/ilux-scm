@@ -404,39 +404,41 @@ export function Unidades() {
         </div>
       </form>
       <div className="card">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Nombre</th>
-              <th>Decimales</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lista.map((u) => (
-              <tr key={u.id}>
-                <td>{u.codigo}</td>
-                <td>{u.nombre}</td>
-                <td>
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={u.admite_decimales}
-                      onChange={() => cambiar(u, { admite_decimales: !u.admite_decimales })}
-                    />
-                    {u.admite_decimales ? 'Sí' : 'No'}
-                  </label>
-                </td>
-                <td>
-                  <button type="button" className="btn btn-sec" onClick={() => cambiar(u, { activa: !u.activa })}>
-                    {u.activa ? 'Desactivar' : 'Activar'}
-                  </button>
-                </td>
+        <div className="tabla-scroll" role="region" aria-label="Unidades" tabIndex={0}>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Decimales</th>
+                <th>Estado</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lista.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.codigo}</td>
+                  <td>{u.nombre}</td>
+                  <td>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={u.admite_decimales}
+                        onChange={() => cambiar(u, { admite_decimales: !u.admite_decimales })}
+                      />
+                      {u.admite_decimales ? 'Sí' : 'No'}
+                    </label>
+                  </td>
+                  <td>
+                    <button type="button" className="btn btn-sec" onClick={() => cambiar(u, { activa: !u.activa })}>
+                      {u.activa ? 'Desactivar' : 'Activar'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )

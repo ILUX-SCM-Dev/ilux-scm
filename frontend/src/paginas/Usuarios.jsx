@@ -201,64 +201,66 @@ export default function Usuarios() {
       </form>
 
       <div className="card">
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Usuario</th>
-              <th>Perfil</th>
-              <th>Cédula</th>
-              <th>Último ingreso</th>
-              <th>Acciones</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lista.map((u) => (
-              <tr key={u.id} className={u.activo ? undefined : 'fila-inactiva'}>
-                <td>
-                  {u.first_name} {u.last_name}
-                  {!u.activo && <span className="pill pill-gray"> Desactivado</span>}
-                </td>
-                <td>{u.username}</td>
-                <td>{u.perfil_nombre}</td>
-                <td>{u.cedula || '—'}</td>
-                <td>{u.ultimo_ingreso ? fmtFecha(u.ultimo_ingreso) : '—'}</td>
-                <td>
-                  {puedeTocar(u) && u.id !== user.id && (
-                    <div className="fila-izq">
-                      <button type="button" className="btn btn-sec" onClick={() => setEditando({ ...u })}>
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sec"
-                        onClick={() => accion(u, 'restablecer-clave', 'Clave restablecida.')}
-                      >
-                        Restablecer clave
-                      </button>
-                      <button
-                        type="button"
-                        className={'btn btn-sec' + (u.activo ? ' txt-bad' : '')}
-                        onClick={() =>
-                          u.activo
-                            ? accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.')
-                            : accion(u, 'activar', 'Usuario activado.')
-                        }
-                      >
-                        {u.activo ? 'Desactivar' : 'Activar'}
-                      </button>
-                      {u.eliminable && (
-                        <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar(u)}>
-                          Eliminar
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </td>
+        <div className="tabla-scroll" role="region" aria-label="Usuarios" tabIndex={0}>
+          <table className="tabla">
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Usuario</th>
+                <th>Perfil</th>
+                <th>Cédula</th>
+                <th>Último ingreso</th>
+                <th>Acciones</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {lista.map((u) => (
+                <tr key={u.id} className={u.activo ? undefined : 'fila-inactiva'}>
+                  <td>
+                    {u.first_name} {u.last_name}
+                    {!u.activo && <span className="pill pill-gray"> Desactivado</span>}
+                  </td>
+                  <td>{u.username}</td>
+                  <td>{u.perfil_nombre}</td>
+                  <td>{u.cedula || '—'}</td>
+                  <td>{u.ultimo_ingreso ? fmtFecha(u.ultimo_ingreso) : '—'}</td>
+                  <td>
+                    {puedeTocar(u) && u.id !== user.id && (
+                      <div className="fila-izq">
+                        <button type="button" className="btn btn-sec" onClick={() => setEditando({ ...u })}>
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sec"
+                          onClick={() => accion(u, 'restablecer-clave', 'Clave restablecida.')}
+                        >
+                          Restablecer clave
+                        </button>
+                        <button
+                          type="button"
+                          className={'btn btn-sec' + (u.activo ? ' txt-bad' : '')}
+                          onClick={() =>
+                            u.activo
+                              ? accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.')
+                              : accion(u, 'activar', 'Usuario activado.')
+                          }
+                        >
+                          {u.activo ? 'Desactivar' : 'Activar'}
+                        </button>
+                        {u.eliminable && (
+                          <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar(u)}>
+                            Eliminar
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {editando && (
