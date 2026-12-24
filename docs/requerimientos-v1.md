@@ -60,7 +60,7 @@ Paneles dentro de la app: usuarios (crear, desactivar, perfil, restablecer contr
 Indicadores de gestión para gerencia; devoluciones con SAG; avisos por correo.
 
 ## Decisiones
-Ver `docs/decisiones.md` (D1–D29, pendientes P1–P12 y T1–T4) y `docs/adr/` (arquitectura). Diseño de datos, estados, permisos, API, eventos y sin conexión: `docs/diseno/`.
+Ver `docs/decisiones.md` (D1–D31, pendientes P1–P12 y T1–T4) y `docs/adr/` (arquitectura). Diseño de datos, estados, permisos, API, eventos y sin conexión: `docs/diseno/`.
 
 ## Roadmap V1 (orden)
 0. **Alineación:** arranque con ILUX (contrato, información, accesos, pendientes), decisiones en `docs/`, diseño del modelo, estados, permisos, eventos y sin conexión; tag `v0.1-prototipo`.

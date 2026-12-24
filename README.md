@@ -10,14 +10,21 @@ Aplicación web (PWA) para **ILUX Ingeniería S.A.S.**, su primer cliente. El fl
 
 Funciona sin señal dentro del alcance de D11 y avisa en vivo.
 
-Proyecto de Sistemas de Información (EAFIT, 2026-2). La V1 se construye por fases según [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md); qué está hecho y qué falta está en [`docs/PRD.md`](docs/PRD.md). Desde el #46 ya no queda el prototipo de remisiones: el flujo es solicitud → autorización → despacho → remisión → recepción con QR y firma.
+Proyecto de Sistemas de Información (EAFIT, 2026-2). **La V1 está construida y probada en local.** Para producción falta lo que depende de ILUX: cuentas, dominio, catálogo y pruebas de aceptación ([lista completa](docs/entrega/pendientes-ilux.md)).
+
+| Buscas… | Está en |
+|---|---|
+| Cómo se usa | [Manuales por perfil](docs/manuales/README.md) |
+| Qué hace, qué no y en qué estado va | [PRD](docs/PRD.md) |
+| Cómo se instala, se respalda y se mantiene | [Manual técnico](docs/manuales/tecnico.md) |
+| Todo lo demás | [Índice de la documentación](docs/README.md) |
 
 | Capa | Tecnología |
 |---|---|
 | Servidor | Django 6 + Django REST Framework, ASGI (Uvicorn / Daphne) con Django Channels |
 | Datos | PostgreSQL 17 · Valkey 8 (caché, bloqueo de intentos y avisos en vivo) |
 | Cliente | React 18 + Vite (PWA instalable, IndexedDB para trabajar sin señal) |
-| Producción | Docker (una imagen) en DigitalOcean App Platform (Etapa 6, D24) |
+| Producción | Docker (una imagen) en DigitalOcean App Platform (D24; [guía](docs/operacion/despliegue.md)) |
 
 ## Estructura
 
@@ -35,11 +42,12 @@ backend/            Django (manage.py, requirements*.txt, iniciar.* y demo_https
   notificaciones/   Avisos guardados y en vivo por WebSocket (/ws/avisos/)
   auditoria/        Bitácora: solo se agrega (#21)
   sincronizacion/   Idempotencia de la cola sin conexión y paquete para el celular
-  reportes/         Exportación completa (#67)
+  reportes/         Excel consolidado (#53), exportación completa (#67) y documentos de ejemplo
   data/             Catálogo real de ILUX (no va en git)
 frontend/           React + Vite (PWA). src/paginas, src/solicitudes, src/despacho, src/recepcion,
                     src/sinconexion (IndexedDB y cola), src/vivo (avisos); src/componentes/campos (#24)
-docs/               PRD, requerimientos, decisiones, diseño, ADR y flujo de trabajo
+docs/               PRD, decisiones, diseño, ADR, manuales, operación, aceptación, entrega y flujo de trabajo
+scripts/            Respaldos y restauración (operacion/) y prueba de carga (carga/)
 CLAUDE.md           Reglas para trabajar con Claude Code (y para cualquiera que programe)
 docker-compose.yml  PostgreSQL y Valkey para desarrollo
 Dockerfile          Imagen de producción (compila el front y sirve todo con Uvicorn)
