@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse
+from django.utils.functional import cached_property
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -18,6 +19,8 @@ from rest_framework.response import Response
 
 from auditoria import consulta
 from catalogo.models import Material
+from configuracion.consecutivos import formato_remision
+from configuracion.models import Empresa
 from cuentas.permisos import puede
 from reportes.api import ListaDeTexto
 from solicitudes.views import visibles
@@ -81,7 +84,7 @@ class RemisionLista(serializers.ModelSerializer):
     creada_por_nombre = serializers.SerializerMethodField()
     generada_por_nombre = serializers.SerializerMethodField()
     despachada_por_nombre = serializers.SerializerMethodField()
-    numero_texto = serializers.CharField(read_only=True)
+    numero_texto = serializers.SerializerMethodField()
     total_elementos = serializers.IntegerField(read_only=True)
     # #171: quién la recibió y cuándo se firmó (en el celular o, si no lo trae, al llegar al servidor)
     recibida_por_nombre = serializers.SerializerMethodField()
@@ -112,6 +115,14 @@ class RemisionLista(serializers.ModelSerializer):
             "recibida_por_nombre",
             "recibida_el",
         ]
+
+    @cached_property
+    def _empresa(self):
+        # Una vez por respuesta: `Remision.numero_texto` la lee (con su logo) en cada fila (AUD-72)
+        return Empresa.actual()
+
+    def get_numero_texto(self, o):
+        return formato_remision(o.numero, self._empresa)
 
     def _recepcion(self, o):
         try:

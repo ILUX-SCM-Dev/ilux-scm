@@ -2,8 +2,11 @@
 
 from datetime import UTC, datetime
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APITestCase
 
+from configuracion.models import Empresa
 from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
@@ -84,6 +87,20 @@ class FiltrosDespachosTests(Recibida, APITestCase):
         self.assertEqual(filas[d["id"]]["recibida_el"][:10], "2030-01-06")  # la firma del celular
         self.assertEqual(filas[sin_recibir["id"]]["recibida_por_nombre"], "")
         self.assertIsNone(filas[sin_recibir["id"]]["recibida_el"])
+
+    def test_el_historial_no_consulta_mas_con_mas_remisiones(self):
+        # AUD-72: cada fila leía otra vez la configuración de la empresa, con su logo, para escribir el número
+        self.recibida_por(self.op2)
+        c = self.como(self.alm)
+        with CaptureQueriesContext(connection) as una:
+            c.get("/api/despachos/?generadas=1")
+        for _ in range(3):
+            self.recibida_por(self.op3)
+        Empresa.objects.filter(pk=1).update(digitos_remision=6)
+        with CaptureQueriesContext(connection) as cuatro:
+            filas = c.get("/api/despachos/?generadas=1").json()["results"]
+        self.assertEqual(len(cuatro), len(una))
+        self.assertEqual({len(x["numero_texto"]) for x in filas}, {6})  # el formato sigue saliendo de la configuración
 
     def test_el_permiso_y_lo_que_ya_se_pedia_no_cambian(self):
         s, d = self.despachada()
