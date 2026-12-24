@@ -18,6 +18,16 @@ const fila = (n, estado = 'DEVUELTA') => ({
   creada_en: `2030-01-${String(10 + n).padStart(2, '0')}T10:00:00Z`,
   version: 1,
 })
+// Responde según la ruta, no por turnos: la pantalla baja en segundo plano el detalle de las corregibles, y el de una
+// prueba puede llegar durante la siguiente y gastarse la respuesta de un mockResolvedValueOnce (AUD-83)
+const responde = (results, siguiente) => (ruta) => {
+  if (!ruta.startsWith('/solicitudes/?')) return Promise.resolve({ id: ruta.split('/')[2], estado: 'DEVUELTA' })
+  const hayMas = siguiente && !ruta.includes('page=2')
+  return Promise.resolve({
+    results: siguiente && !hayMas ? siguiente : results,
+    next: hayMas ? 'http://x/api/solicitudes/?mias=1&page=2' : null,
+  })
+}
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
 const { default: MisSolicitudes } = await import('./MisSolicitudes.jsx')
@@ -64,7 +74,7 @@ describe('Mis solicitudes (#32)', () => {
   })
 
   it('sin señal: última lista descargada, búsqueda local y lo que espera en la cola', async () => {
-    api.get.mockResolvedValueOnce({ results: [fila(1), fila(2)], next: null })
+    api.get.mockImplementation(responde([fila(1), fila(2)]))
     const { unmount } = montar()
     await screen.findByText('SOL-2030-0002')
     unmount()
@@ -79,7 +89,7 @@ describe('Mis solicitudes (#32)', () => {
   })
 
   it('#170: filtra por estado en el servidor y, sin señal, en la copia del celular', async () => {
-    api.get.mockResolvedValueOnce({ results: [fila(1), fila(2, 'CANCELADA'), fila(3, 'EN_REVISION')], next: null })
+    api.get.mockImplementation(responde([fila(1), fila(2, 'CANCELADA'), fila(3, 'EN_REVISION')]))
     const { unmount } = montar()
     await screen.findByText('SOL-2030-0003')
     api.get.mockResolvedValue({ results: [fila(1)], next: null })
@@ -99,9 +109,7 @@ describe('Mis solicitudes (#32)', () => {
   })
 
   it('ver más trae la página siguiente', async () => {
-    api.get
-      .mockResolvedValueOnce({ results: [fila(1)], next: 'http://x/api/solicitudes/?mias=1&page=2' })
-      .mockResolvedValue({ results: [fila(2)], next: null })
+    api.get.mockImplementation(responde([fila(1)], [fila(2)]))
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Ver más' }))
     expect(await screen.findByText('SOL-2030-0002')).toBeInTheDocument()
@@ -165,7 +173,7 @@ describe('Mis solicitudes (#32)', () => {
   })
 
   it('AUD-21: un 403 no muestra la copia local; un 500 sí, con aviso', async () => {
-    api.get.mockResolvedValueOnce({ results: [fila(1)], next: null })
+    api.get.mockImplementation(responde([fila(1)]))
     const { unmount } = montar()
     await screen.findByText('SOL-2030-0001')
     unmount()
