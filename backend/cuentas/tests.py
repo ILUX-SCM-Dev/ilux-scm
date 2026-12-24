@@ -154,6 +154,30 @@ class BloqueoTests(Base):
         self.assertEqual(r.status_code, 429)
         self.assertIn("minuto", r.data["detail"])
 
+    def test_una_rafaga_simultanea_no_pasa_de_los_intentos_permitidos(self):
+        """AUD-68: cada intento empieza antes de que termine el anterior, como si llegaran todos a la vez."""
+        revisadas, respuestas = [], []
+
+        def revisar(request, **datos):
+            revisadas.append(datos["password"])
+            if len(revisadas) < 12:
+                respuestas.append(self.login(f"mala-{len(revisadas)}", c=APIClient()).status_code)
+            return None
+
+        with mock.patch("cuentas.api.authenticate", side_effect=revisar):
+            respuestas.append(self.login("mala-0").status_code)
+        self.assertEqual(len(revisadas), MAX_INTENTOS)
+        self.assertEqual(sorted(respuestas), [400] * MAX_INTENTOS + [429])
+        self.assertEqual(self.login().status_code, 429)
+
+    def test_los_intentos_rechazados_no_alargan_la_espera(self):
+        ahora = timezone.now()
+        for _ in range(MAX_INTENTOS):
+            self.login("mala")
+        with mock.patch("cuentas.seguridad.timezone.now", return_value=ahora + timedelta(minutes=10)):
+            self.assertIn("5 minuto", self.login().data["detail"])
+            self.assertIn("5 minuto", self.login().data["detail"])
+
     def test_un_login_correcto_reinicia_el_conteo(self):
         for _ in range(MAX_INTENTOS - 1):
             self.login("mala")
