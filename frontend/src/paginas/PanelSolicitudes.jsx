@@ -7,7 +7,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
-import { useAviso } from '../vivo/useAviso.js'
+import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 
 // Grupos de estados del filtro. "Por atender" es lo que espera a la líder o al director; el resto se elige uno a uno.
 // No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscándola (#33, #170)
@@ -58,7 +58,7 @@ export default function PanelSolicitudes() {
     const t = setTimeout(cargar, f.q ? 300 : 0)
     return () => clearTimeout(t)
   }, [cargar, f.q])
-  useAviso(['solicitud.'], () => cargar())
+  useAviso(['solicitud.'], () => cargar(), CADA_LISTA)
 
   async function masResultados() {
     const turno = consulta.actual() // la página siguiente es de la consulta que se está viendo

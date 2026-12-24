@@ -11,6 +11,7 @@ import {
   migrarDesdeLocalStorage,
 } from './sinconexion/almacen.js'
 import { accionRemision, CAIDAS, entidadDe, esTemporal, procesar, sesionVigente } from './sinconexion/cola.js'
+import { agrupar } from './vivo/agrupar.js'
 import { conectarAvisos } from './vivo/avisos.js'
 import { armarRecuperacion, cadena } from './solicitudes/recuperar.js'
 import { guardarEnCurso, leerEnCurso } from './solicitudes/formulario.js'
@@ -457,14 +458,33 @@ export function AppProvider({ children }) {
     conocidas.current = null // #55: lo de la cuenta anterior no cuenta como «llegó sin señal»
     setNotificaciones({ no_leidas: 0, results: [] })
   }, [user?.id])
+  // AUD-73: con mucho movimiento llegan varios avisos por segundo. Cada cosa se pide una vez, y otra al final si llegó
+  // algo más. Si el paquete ya venía bajando, se espera y se pide de nuevo: pudo salir antes del cambio.
+  const alAvisar = useRef(null)
+  useEffect(() => {
+    if (!user?.id) return
+    const paquete = agrupar(async () => {
+      await paqueteEnCamino.current
+      await cargarMaestros()
+    }, 5000)
+    const notificaciones = agrupar(cargarNotificaciones, 2000)
+    alAvisar.current = { paquete, notificaciones }
+    return () => {
+      paquete.cancelar()
+      notificaciones.cancelar()
+      alAvisar.current = null
+    }
+  }, [user?.id, cargarMaestros, cargarNotificaciones])
   const alAvisoRef = useRef(null)
   alAvisoRef.current = (m) => {
     // Las pantallas abiertas escuchan 'ilux:aviso' y vuelven a pedir lo suyo a la API
     window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: m }))
-    if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') cargarMaestros()
+    const pedir = alAvisar.current
+    if (!pedir) return
+    if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') pedir.paquete()
     // Quien recibe guarda en el celular las remisiones en camino: se actualizan cuando una cambia (#48)
-    else if (m.tipo.startsWith('remision.') && user?.permisos?.includes('remision.recibir')) cargarMaestros()
-    else if (!m.tipo.endsWith('.cambio')) cargarNotificaciones() // un aviso dirigido a esta persona
+    else if (m.tipo.startsWith('remision.') && user?.permisos?.includes('remision.recibir')) pedir.paquete()
+    else if (!m.tipo.endsWith('.cambio')) pedir.notificaciones() // un aviso dirigido a esta persona
   }
   // AUD-10: ¿esta cuenta ya tuvo una conexión antes? Se recuerda aunque el efecto se rehaga al perder y volver la
   // red; solo se reinicia al cambiar de cuenta. Así la primera conexión tras volver la red cuenta como reconexión.

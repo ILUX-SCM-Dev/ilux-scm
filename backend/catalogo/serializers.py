@@ -41,15 +41,25 @@ class MaterialSerializer(serializers.ModelSerializer):
         return instance
 
 
-class MaterialCompactoSerializer(serializers.ModelSerializer):
-    """Formato liviano para guardar el catálogo completo en el dispositivo (modo sin conexión)."""
+def catalogo_compacto():
+    """El catálogo activo completo, para guardarlo en el dispositivo (modo sin conexión).
 
-    grupo = serializers.CharField(source="grupo.nombre")
-    admite_decimales = serializers.BooleanField()
-
-    class Meta:
-        model = Material
-        fields = ["id", "codigo", "nombre", "grupo", "unidad", "tipo", "admite_decimales"]
+    Son miles de filas y se pide mucho: se arma directo de la consulta, sin un objeto ni un serializer por fila
+    (AUD-73)."""
+    decimales = {c: u["admite_decimales"] for c, u in unidades().items()}
+    campos = ("id", "codigo", "nombre", "grupo__nombre", "unidad", "tipo")
+    return [
+        {
+            "id": pk,
+            "codigo": codigo,
+            "nombre": nombre,
+            "grupo": grupo,
+            "unidad": unidad,
+            "tipo": tipo,
+            "admite_decimales": decimales.get(unidad, False),
+        }
+        for pk, codigo, nombre, grupo, unidad, tipo in Material.objects.filter(activo=True).values_list(*campos)
+    ]
 
 
 class GrupoSerializer(serializers.ModelSerializer):

@@ -7,7 +7,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { hoy } from '../formato.js'
 import { fmtDia, fmtFecha } from '../util.js'
-import { useAviso } from '../vivo/useAviso.js'
+import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 
 // Qué se ve en la bandeja. Almacén solo recibe lo autorizado; lo ya remisionado queda en el historial (#39)
 const FILTROS_BANDEJA = [
@@ -59,7 +59,7 @@ export default function BandejaAlmacen() {
     return () => clearTimeout(t)
   }, [cargar, f.q])
   // solicitud.autorizada trae las nuevas; solicitud.cambio, las canceladas o las que pasan a despacho
-  useAviso(['solicitud.', 'remision.'], () => cargar())
+  useAviso(['solicitud.', 'remision.'], () => cargar(), CADA_LISTA)
 
   async function masResultados() {
     const turno = consulta.actual()

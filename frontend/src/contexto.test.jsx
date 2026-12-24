@@ -255,6 +255,33 @@ describe('avisos en vivo en la app (#66)', () => {
     await waitFor(() => expect(avisos).toContain('reconexion'))
   })
 
+  it('AUD-73: una remisión que cambia mientras baja el paquete también queda en el celular', async () => {
+    vi.stubGlobal('WebSocket', Ws)
+    const bajadas = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/notificaciones/')) return json({ no_leidas: 0, results: [] })
+        if (!String(url).includes('/sincronizacion/paquete/')) return Promise.reject(new TypeError('x'))
+        return new Promise((r) =>
+          bajadas.push((ids) =>
+            r(json({ catalogo: [], proyectos: [], unidades: [], remisiones: ids.map((id) => ({ id })) })),
+          ),
+        )
+      }),
+    )
+    montar({ ...B, permisos: ['remision.recibir'] })
+    await waitFor(() => expect(bajadas.length).toBe(1)) // la de entrar, que va lenta
+    await act(async () => Ws.ultimo.onopen())
+    // El servidor ya leyó las remisiones de esa bajada cuando almacén despacha otra. Llegan varios avisos
+    for (const id of ['r2', 'r3', 'r4'])
+      await act(async () => Ws.ultimo.onmessage({ data: JSON.stringify({ tipo: 'remision.cambio', id }) }))
+    await act(async () => bajadas[0](['r1']))
+    await waitFor(() => expect(bajadas.length).toBe(2)) // una más, no tres
+    await act(async () => bajadas[1](['r1', 'r2', 'r3', 'r4']))
+    await waitFor(() => expect(ctx.maestros.remisiones).toHaveLength(4))
+  })
+
   it('sin sesión no abre el canal', async () => {
     vi.stubGlobal('WebSocket', Ws)
     Ws.ultimo = null

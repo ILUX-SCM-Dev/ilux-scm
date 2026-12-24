@@ -12,7 +12,7 @@ from cuentas.permisos import Puede, PuedeEscribir
 from notificaciones.eventos import publicar
 
 from .models import Grupo, Material
-from .serializers import GrupoSerializer, MaterialCompactoSerializer, MaterialSerializer
+from .serializers import GrupoSerializer, MaterialSerializer, catalogo_compacto
 from .services import ErrorImportacion, importar
 
 
@@ -79,8 +79,7 @@ class MaterialViewSet(
     @action(detail=False, methods=["get"], url_path="catalogo")
     def catalogo(self, request):
         """Catálogo completo (solo activos), sin paginar: se guarda en el dispositivo."""
-        qs = Material.objects.select_related("grupo").filter(activo=True)
-        return Response(MaterialCompactoSerializer(qs, many=True).data)
+        return Response(catalogo_compacto())
 
     @action(detail=False, methods=["get"], url_path=r"por-codigo/(?P<codigo>[^/]+)")
     def por_codigo(self, request, codigo):
