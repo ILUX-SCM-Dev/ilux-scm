@@ -117,8 +117,9 @@ def _tocar_solicitud(sol):
 def contenido_remision(rem, version, sol):
     """AUD-36: foto comercial de una versión generada. Lo que dice la remisión al emitirse: número, solicitud,
     proyecto y cliente heredados (D21), y cada elemento con el código, el nombre y la unidad del catálogo de ese
-    momento, lo enviado (columna E) y lo que seguía faltando (columna P). No incluye el despacho (conductor) ni la
-    recepción: son hechos posteriores que se guardan aparte."""
+    momento, lo enviado (columna E) y lo que seguía faltando (columna P). También si la unidad admitía decimales: con
+    eso se valida la recepción de esta versión aunque después cambie el catálogo (AUD-50). No incluye el despacho
+    (conductor) ni la recepción: son hechos posteriores que se guardan aparte."""
     pedido = {mid: p for mid, (_, p, _) in pendientes(sol).items()}
     return {
         "numero": rem.numero,
@@ -147,6 +148,7 @@ def contenido_remision(rem, version, sol):
                 "nombre": e.material.nombre,
                 "unidad": e.material.unidad,
                 "unidad_nombre": e.material.unidad_nombre,
+                "admite_decimales": e.material.admite_decimales,
                 "cantidad": str(e.cantidad),
                 "pendiente": None if e.pendiente is None else str(e.pendiente),
                 "observacion": e.observacion,

@@ -205,6 +205,11 @@ URL_PUBLICA = var_scm("URL_PUBLICA", "")
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["cuentas.autenticacion.SesionConCookie"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    "DEFAULT_PARSER_CLASSES": [
+        "config.entrada.ObjetoJson",
+        "rest_framework.parsers.FormParser",
+        "rest_framework.parsers.MultiPartParser",
+    ],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
@@ -225,5 +230,10 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {"simple": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
     "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "simple"}},
-    "loggers": {"scm": {"handlers": ["consola"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        "scm": {"handlers": ["consola"], "level": "INFO", "propagate": False},
+        # Los errores 500, con su traza (AUD-70). De fábrica Django solo los escribe con DEBUG; en producción los manda
+        # por correo, que aquí no está configurado: se perdían
+        "django": {"handlers": ["consola"], "level": "INFO", "propagate": False},
+    },
 }

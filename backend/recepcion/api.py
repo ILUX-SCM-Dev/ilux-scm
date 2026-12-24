@@ -1,6 +1,7 @@
 """API de la recepción (#48–#50). `remision/<token>/` abre la remisión del QR; POST `recepciones/` recibe y firma
 (también desde la cola sin señal, con Idempotency-Key)."""
 
+from django.db import transaction
 from django.http import HttpResponse
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -20,21 +21,18 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def para_recibir(rem):
-    """La remisión tal como la ve quien recibe: la versión vigente, con los nombres de su foto (AUD-36)."""
+    """La remisión tal como la ve quien recibe: la versión vigente, con los nombres y las unidades de su foto (AUD-36,
+    AUD-50). Es también lo que descarga el celular para recibir sin señal."""
     v = rem.versiones.defer("pdf_oficial").get(vigente=True)
-    foto = {e["material"]: e for e in (v.contenido or {}).get("elementos", [])}
+    datos = servicios.datos_de_la_version(v)
     sol = rem.solicitud
     elementos = []
-    for e in v.elementos.select_related("material").order_by("orden", "id"):
-        f = foto.get(e.material_id, {})
+    for e in v.elementos.order_by("orden", "id"):
         elementos.append(
             {
                 "id": e.pk,
                 "material": e.material_id,
-                "codigo": f.get("codigo", e.material.codigo),
-                "nombre": f.get("nombre", e.material.nombre),
-                "unidad": f.get("unidad", e.material.unidad),
-                "admite_decimales": e.material.admite_decimales,
+                **datos[e.material_id],
                 "cantidad": str(e.cantidad),
                 "observacion": e.observacion,
             }
@@ -98,6 +96,7 @@ class RecibirEntrada(serializers.Serializer):
 
 
 class RecepcionesView(APIView):
+    @transaction.atomic  # la recepción y su clave se guardan juntas, como en las solicitudes (AUD-63)
     @idempotente  # la cola del celular la reenvía con Idempotency-Key (D11)
     def post(self, request):
         e = RecibirEntrada(data=request.data)
