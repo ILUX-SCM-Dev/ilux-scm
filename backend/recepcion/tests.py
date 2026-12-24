@@ -1,9 +1,13 @@
 """Recepción con QR, confirmación por elemento y firma (#48, #49, #50). Datos sintéticos."""
 
 import tempfile
+import threading
+import time
 import uuid
 from datetime import UTC, datetime
+from unittest import mock
 
+from django.db import OperationalError
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
@@ -16,7 +20,9 @@ from remisiones.documentos import token_qr
 from remisiones.models import Remision
 from remisiones.tests import png_b64
 from remisiones.tests_auditoria4 import Ayudas
+from sincronizacion.models import AccionSincronizada
 
+from . import documentos
 from .models import Recepcion
 
 FIRMA = png_b64()
@@ -200,6 +206,18 @@ class RecibirTests(Base, APITestCase):
         self.assertEqual(r2["Idempotent-Replayed"], "true")
         self.assertEqual(Recepcion.objects.count(), 1)
 
+    def test_si_se_corta_antes_de_guardar_la_clave_el_reenvio_la_recibe(self):
+        """AUD-63: la recepción y su clave se guardan juntas o no se guarda ninguna."""
+        _, d = self.despachada()
+        q = self.escanear(d).json()
+        clave = {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}
+        with mock.patch.object(AccionSincronizada.objects, "create", side_effect=OperationalError("se cortó")):
+            with self.assertRaises(OperationalError):
+                self.recibir(q, cabeceras=clave)
+        res, _ = self.recibir(q, cabeceras=clave)
+        self.assertEqual(res.status_code, 201, res.content)  # antes: 409 «Ya la recibió Ana Ruiz»
+        self.assertEqual(Recepcion.objects.count(), 1)
+
     def test_paquete_sin_senal_trae_las_que_estan_en_camino(self):
         _, d = self.despachada()
         g = self.remision(self.autorizada(), [{"material": self.cable.id, "cantidad": "1"}])  # sin despachar
@@ -246,3 +264,39 @@ class ALaVezTests(Base, TransactionTestCase):
         # La imagen de la que perdió no queda guardada (#156): va en el mismo punto de guardado que la recepción
         self.assertEqual(ImagenFirma.objects.count(), antes + 1)
         self.assertEqual(Recepcion.objects.get().imagen_firma, ImagenFirma.objects.latest("pk"))
+
+    def test_el_celular_reenvia_mientras_la_primera_se_procesa(self):
+        """AUD-63: la copia que llega mientras la primera termina no se rechaza; el siguiente intento recibe el 201."""
+        _, d = self.despachada()
+        q = self.escanear(d).json()
+        clave = {"HTTP_IDEMPOTENCY_KEY": str(uuid.uuid4())}
+        _, cuerpo = self.recibir({**q, "id": str(uuid.uuid4())})  # no existe esa remisión: solo arma el cuerpo
+        cuerpo["remision"] = q["id"]
+        dentro = threading.Event()
+        armar, guardar_clave = documentos.guardar, AccionSincronizada.objects.create
+
+        def lento(rec):
+            dentro.set()  # la primera ya tiene la remisión; ahora sale la segunda copia
+            time.sleep(0.5)
+            return armar(rec)
+
+        def clave_lenta(**campos):
+            if campos["estado_http"] == 201:
+                time.sleep(0.5)
+            return guardar_clave(**campos)
+
+        def enviar(esperar=False):
+            if esperar:
+                dentro.wait(10)
+            return self.como(self.op2).post("/api/recepciones/", cuerpo, format="json", **clave)
+
+        with (
+            mock.patch("recepcion.servicios.documentos.guardar", side_effect=lento),
+            mock.patch.object(AccionSincronizada.objects, "create", side_effect=clave_lenta),
+        ):
+            r1, r2 = en_hilos(enviar, lambda: enviar(esperar=True))
+        self.assertEqual(r1.status_code, 201, r1.content)
+        self.assertEqual((r2.status_code, r2.json()["codigo"]), (409, "en_proceso"))  # la cola lo reintenta sola
+        r3 = enviar()
+        self.assertEqual((r3.status_code, r3["Idempotent-Replayed"]), (201, "true"))
+        self.assertEqual(Recepcion.objects.count(), 1)
