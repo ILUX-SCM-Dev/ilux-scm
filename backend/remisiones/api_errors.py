@@ -2,8 +2,9 @@
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
+from django.http import Http404
 from rest_framework import status
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.response import Response
 from rest_framework.views import exception_handler
 
@@ -24,6 +25,8 @@ def manejador(exc, context):
             {"detail": "No se pudo guardar por una restricción de datos (¿duplicado?)."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+    if isinstance(exc, Http404):  # el texto de Django viene en inglés (AUD-77)
+        exc = NotFound("No lo encontramos, o tu perfil no puede verlo.")
     resp = exception_handler(exc, context)
     if resp is not None and "detail" not in (resp.data if isinstance(resp.data, dict) else {}):
         # Unifica: siempre {"detail": "texto legible", "errores": {...}}
