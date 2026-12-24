@@ -59,7 +59,7 @@ Respuestas del 14 dic (P1–P9). Sigue abierto P10; P11 y P12 se resuelven en el
 | P5 | Conductor: ¿solo el nombre o también placa? | Solo el nombre | Cerrada (D15) |
 | P6 | Catálogo: ¿solo la líder y el administrador crean elementos, sin aprobación? | Sí | Cerrada (D17) |
 | P7 | ¿En "Recibido con novedad" se registra la cantidad real recibida? | Sí (columna R) | Cerrada (D10) |
-| P8 | ¿Cuántas solicitudes y remisiones hay al mes? | 200 o más | Cerrada |
+| P8 | ¿Cuántas solicitudes y remisiones hay al mes? | 200 o más. Es el margen con el que se diseña y se prueba: en la práctica se crean unas 100 al mes, o menos (equipo, 24 dic 2026) | Cerrada |
 | P9 | ¿Solo la líder y el administrador crean proyectos? ¿El cliente también va en lista? | Sí a ambas; el cliente se llena al elegir el proyecto | Cerrada (D21) |
 | P10 | ¿Qué es el número de servicio y pertenece al proyecto o a cada solicitud? | — | Abierta: preguntar a ILUX qué es |
 | P11 | ¿La cuenta de DigitalOcean queda a nombre de ILUX y con su tarjeta? | — | En el arranque |

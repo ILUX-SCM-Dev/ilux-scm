@@ -1,0 +1,3 @@
+# Solo para la prueba de carga (docs/operacion/carga.md). No va en la imagen ni en el CI.
+locust==2.48.0
+websocket-client==1.9.2
