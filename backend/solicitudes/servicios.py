@@ -18,6 +18,7 @@ from auditoria.servicios import diferencias, registrar
 from configuracion.consecutivos import formato_solicitud, siguiente_solicitud
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
+from cuentas.nombres import nombre_de
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, perfil_de, puede
 from notificaciones.eventos import publicar
 
@@ -297,6 +298,7 @@ def _firma(sol, usuario, imagen):
         solicitud=sol,
         tipo=perfil,
         usuario=usuario,
+        usuario_nombre=nombre_de(usuario),  # AUD-52: si después se edita el usuario, el documento no cambia
         imagen_firma=ImagenFirma.guardar(imagen),  # en la base, no en el disco (D25, #156)
         sha256=hashlib.sha256(imagen).hexdigest(),
         contenido=contenido,

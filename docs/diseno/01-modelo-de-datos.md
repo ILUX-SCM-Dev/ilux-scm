@@ -36,6 +36,7 @@ erDiagram
 
 - Se mantiene el `User` de Django (cambiar `AUTH_USER_MODEL` a mitad de proyecto es riesgoso). Cada usuario tiene **un** perfil, que es un grupo de Django (#19). El perfil Conductor no existe (D15).
 - La imagen de cada firma vive en `auditoria.ImagenFirma` (#156, D25): tabla aparte en la base, nunca en el disco, y solo se agrega (modelo, QuerySet y trigger en PostgreSQL, como la bitácora). La enlazan `Autorizacion.imagen_firma` y `Recepcion.imagen_firma`; quién firmó, cuándo y desde dónde quedan en esas filas y en la bitácora.
+- Las dos firmas guardan el nombre con que se firmó (AUD-52, #186): `Autorizacion.usuario_nombre` y `Recepcion.receptor_nombre`. Los documentos, el consolidado y las pantallas de detalle usan ese nombre aunque después se edite el usuario. Las firmas anteriores no lo tienen: sus documentos usan el de hoy y dicen «(nombre actual)». Las listas y los filtros usan el nombre de hoy, y quien despachó, anuló o marcó la aprobación del cliente también (son hechos del estado, no firmas; el nombre de ese momento está en la bitácora).
 - Cédula opcional en `Ficha.cedula` (D31, reemplaza Q7): única si se escribe, solo la ve quien gestiona usuarios, enmascarada en la bitácora. Sin teléfono. Desde el #46 recibe el usuario con sesión (`Recepcion.receptor`, D16). `Empleado` y las tablas del prototipo (`RemisionPrototipo`, `ItemRemisionPrototipo`, su `Firma` y `Devolucion`) ya no se usan ni se llenan; se conservan solo porque el código de Herramientas (fase 2) las lee. Se borran cuando la fase 2 se rehaga sobre la remisión nueva.
 
 ## Configuración (`configuracion`)
@@ -196,6 +197,7 @@ erDiagram
         uuid solicitud FK
         string tipo "LIDER o DIRECTOR"
         int usuario FK
+        string usuario_nombre "con el que firmó (AUD-52)"
         int imagen_firma FK "ImagenFirma; solo la ven LIDER, DIRECTOR y ADMIN (D1)"
         string sha256 "huella de la imagen, también en la bitácora"
         datetime fecha
@@ -313,6 +315,7 @@ erDiagram
         int remision FK "UNIQUE: gana la primera"
         int version_recibida "versión escaneada"
         int receptor FK "quien escanea con sesión"
+        string receptor_nombre "con el que firmó (AUD-52)"
         int imagen_firma FK "ImagenFirma (#156)"
         datetime firmada_en_dispositivo
         datetime recibida_en "llegada al servidor"

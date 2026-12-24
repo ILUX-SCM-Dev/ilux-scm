@@ -125,6 +125,7 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
         version=v,
         version_desactualizada=not v.vigente,
         receptor=usuario,
+        receptor_nombre=_nombre(usuario),  # AUD-52: si después se edita el usuario, los documentos no cambian
         firma_sha256=hashlib.sha256(firma).hexdigest(),
         firmada_en_dispositivo=firmada_en,
         con_novedades=bool(novedades),
@@ -181,7 +182,7 @@ def aviso_otra_version(rec, version):
     """Texto para la pantalla, el PDF y el Excel cuando la versión que se muestra no es la firmada (RN8)."""
     cuando = timezone.localtime(rec.firmada_en_dispositivo or rec.recibida_en).strftime("%d/%m/%Y %H:%M")
     return (
-        f"Esta versión ({version.numero}) no tiene firma de recepción. La recepción que firmó {_nombre(rec.receptor)} "
+        f"Esta versión ({version.numero}) no tiene firma de recepción. La recepción que firmó {rec.firmante} "
         f"el {cuando} corresponde a la versión {rec.version.numero}. Su soporte de recepción tiene la firma."
     )
 
@@ -196,7 +197,7 @@ def resumen(rec, version=None):
         "aviso": "" if firmo else aviso_otra_version(rec, version),
         "id": str(rec.pk),
         "receptor": rec.receptor_id,
-        "receptor_nombre": _nombre(rec.receptor),
+        "receptor_nombre": rec.receptor_nombre or _nombre(rec.receptor),
         "recibida_en": rec.recibida_en,
         "firmada_en_dispositivo": rec.firmada_en_dispositivo,
         "version": rec.version.numero,

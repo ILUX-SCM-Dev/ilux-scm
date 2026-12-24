@@ -391,12 +391,11 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
                 img = Image(BytesIO(png), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
         except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
             pass
-        quien = rec.receptor.get_full_name() or rec.receptor.username
         recepcion = [
             P("Recibido por", "etq"),
             img,
             Paragraph(
-                f"<b>{_escape(quien)}</b> · {_escape(_fecha(rec.firmada_en_dispositivo or rec.recibida_en))}"
+                f"<b>{_escape(rec.firmante)}</b> · {_escape(_fecha(rec.firmada_en_dispositivo or rec.recibida_en))}"
                 + (" · <b>con novedades</b>" if rec.con_novedades else " · sin novedades")
                 + (f" · firmó la versión {rec.version.numero}" if rec.version_desactualizada else ""),
                 ST["peq"],
@@ -471,8 +470,7 @@ def generar_excel(rem, version=None):
         datos.append(("Recepción", aviso_otra_version(rec, mostrada)))  # RN8 (#157)
     elif rec is not None:
         recibidos_excel = {x.elemento.material_id: x.recibido for x in rec.elementos.select_related("elemento")}
-        quien = rec.receptor.get_full_name() or rec.receptor.username
-        datos.append(("Recibido por", f"{quien} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))
+        datos.append(("Recibido por", f"{rec.firmante} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))
         datos += [
             (f"Novedad {x.elemento.material.codigo}", x.novedad)
             for x in rec.elementos.select_related("elemento__material")
