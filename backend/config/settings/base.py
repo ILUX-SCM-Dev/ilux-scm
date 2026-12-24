@@ -95,7 +95,7 @@ ASGI_APPLICATION = "config.asgi.application"
 WSGI_APPLICATION = "config.wsgi.application"  # sin WebSockets; queda solo por compatibilidad
 
 # PostgreSQL en todos los entornos (ADR 0002): SQLite ignora select_for_update, que protege los consecutivos.
-# conn_max_age=0: con ASGI cada petición puede ir en otro hilo; en producción se usa el pool del proveedor.
+# conn_max_age=0: con ASGI cada petición puede ir en otro hilo; en producción se usa un pool (prod.py).
 DATABASES = {"default": dj_database_url.parse(env("DATABASE_URL"), conn_max_age=0)}
 
 # TLS verificado (D26, ADR 0002): con `sslmode=require` la conexión va cifrada, pero nadie comprueba con quién se está

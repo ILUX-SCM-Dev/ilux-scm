@@ -57,6 +57,7 @@ Primero se hace todo esto en el **entorno de pruebas**, con datos inventados, y 
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Los mismos, con `https://` | Sí |
 | `SCM_URL_PUBLICA` | Dirección que queda en los QR | En producción, sí |
 | `SCM_CABECERA_IP` | Cabecera donde la plataforma pone la IP del cliente: `do-connecting-ip`. Sin ella, todas las personas comparten el mismo límite de peticiones y la bitácora guarda la IP de la plataforma | En producción, sí |
+| `SCM_BD_CONEXIONES` | Conexiones a PostgreSQL por proceso. La imagen arranca 2 procesos: 2 × 5 = 10. Al actualizar, la versión nueva y la vieja corren juntas un momento: 20 de las 22 que da el plan de 1 GiB. Subirla solo si se contrata uno más grande | No (5) |
 | `SCM_HSTS_SEGUNDOS` | Cuánto recuerda el navegador que solo use HTTPS | No (un día) |
 
 ## Actualizar
