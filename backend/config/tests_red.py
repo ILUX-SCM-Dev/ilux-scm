@@ -1,5 +1,6 @@
 """AUD-61: el límite de peticiones y la bitácora no confían en una cabecera que escribe el cliente."""
 
+import re
 from unittest import mock
 
 from django.conf import settings
@@ -51,3 +52,9 @@ class IpDelClienteTests(TestCase):
         orden = (settings.BASE_DIR.parent / "Dockerfile").read_text(encoding="utf-8").split("CMD")[-1]
         self.assertIn("--no-proxy-headers", orden)
         self.assertNotIn("forwarded-allow-ips", orden)
+
+    def test_las_conexiones_quietas_duran_mas_que_las_de_quien_esta_delante(self):
+        """AUD-82: con los 5 s de fábrica, una petición que llegaba justo cuando la app cerraba la conexión fallaba."""
+        orden = (settings.BASE_DIR.parent / "Dockerfile").read_text(encoding="utf-8").split("CMD")[-1]
+        segundos = re.search(r'"--timeout-keep-alive", "(\d+)"', orden)
+        self.assertGreater(int(segundos[1]) if segundos else 5, 60)
