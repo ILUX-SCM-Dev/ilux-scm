@@ -20,3 +20,6 @@ htmlcov/
 
 # Configuración del IDE (JetBrains)
 .idea/
+
+# Documentos, capturas y resultados de prueba que se generan (#202)
+artefactos/
