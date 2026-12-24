@@ -12,6 +12,10 @@ from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 from remisiones.tests import png_b64
+from remisiones.tests_documentos import textos_del_pdf
+
+from . import documentos
+from .models import Solicitud
 
 TMP = tempfile.mkdtemp(prefix="scm-rev-")
 
@@ -166,6 +170,18 @@ class CancelarYDocumentosTests(Base):
         sin = self.como(self.op).get(f"/api/solicitudes/{s['id']}/pdf/").content
         self.assertIn(b"/Subtype /Image", con)
         self.assertNotIn(b"/Subtype /Image", sin)
+
+    def test_una_cancelada_sin_firma_no_dice_que_puede_cambiar(self):
+        # AUD-76: decía «puede cambiar» y «Sin firma de autorización todavía»
+        s = self.enviada()
+        r = self.como(self.lider).post(
+            f"/api/solicitudes/{s['id']}/cancelar/", {"motivo": "Se aplazó", "version": s["version"]}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        textos = " ".join(textos_del_pdf(documentos, Solicitud.objects.get(pk=s["id"]), True))
+        self.assertIn("Se canceló sin firma de autorización", textos)
+        self.assertIn("Se canceló antes de firmarse.", textos)
+        self.assertNotIn("todavía", textos)
 
     def test_sin_numero_oficial_no_hay_documento(self):
         c = self.como(self.op)

@@ -120,7 +120,7 @@ def datos_operativos(v):
     ]
 
 
-def origen(v):
+def origen(sol, v):
     """Una línea que dice de dónde salen los datos del documento (AUD-16)."""
     if v["fuente"] == "firmada":
         return f"Contenido tal como se firmó (versión {v['version_firmada']} de la solicitud)."
@@ -129,6 +129,8 @@ def origen(v):
             "Firmada antes de guardar el contenido firmado: el documento usa los datos actuales del catálogo "
             "y del proyecto."
         )
+    if sol.estado == E.CANCELADA:
+        return "Se canceló sin firma de autorización: el documento usa los datos actuales del catálogo y del proyecto."
     return "Aún sin firma de autorización: el documento usa los datos actuales y puede cambiar."
 
 
@@ -270,7 +272,7 @@ def generar_pdf(sol, ver_firmas):
         )
     )
     v = vista(sol)
-    story += [cab, Spacer(1, 1.5 * mm), P(origen(v), "peq"), Spacer(1, 3 * mm)]
+    story += [cab, Spacer(1, 1.5 * mm), P(origen(sol, v), "peq"), Spacer(1, 3 * mm)]
     story += [_bloque_datos(datos_generales(sol, v), ancho), Spacer(1, 6 * mm)]
 
     if sol.estado == E.CANCELADA:
@@ -390,7 +392,8 @@ def generar_pdf(sol, ver_firmas):
                 P("La imagen de la firma solo la ven la líder, el director y el administrador.", "peq"),
             ]
     else:
-        bloque.append(P("Sin firma de autorización todavía.", "peq"))
+        cancelada = sol.estado == E.CANCELADA
+        bloque.append(P("Se canceló antes de firmarse." if cancelada else "Sin firma de autorización todavía.", "peq"))
     bloque += [Spacer(1, 3 * mm), P(f"ID: {sol.id}", "peq")]
     story.append(KeepTogether(bloque))
 
@@ -404,7 +407,7 @@ def generar_pdf(sol, ver_firmas):
 def generar_excel(sol):
     """Dos hojas con tabla de Excel en la fila 1 (como los demás Excel): los datos y los elementos."""
     v = vista(sol)
-    datos = [("Número", sol.numero), ("Estado", sol.get_estado_display()), ("Origen de los datos", origen(v))]
+    datos = [("Número", sol.numero), ("Estado", sol.get_estado_display()), ("Origen de los datos", origen(sol, v))]
     datos += datos_generales(sol, v)
     datos += datos_operativos(v)
     datos += [(f"Actividad {i}", a) for i, a in enumerate(v["actividades"], 1)]
