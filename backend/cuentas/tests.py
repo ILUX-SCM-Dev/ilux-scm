@@ -172,8 +172,9 @@ class BloqueoTests(Base):
 
     def test_los_intentos_rechazados_no_alargan_la_espera(self):
         ahora = timezone.now()
-        for _ in range(MAX_INTENTOS):
-            self.login("mala")
+        with mock.patch("cuentas.seguridad.timezone.now", return_value=ahora):  # sin depender de cuánto tarden
+            for _ in range(MAX_INTENTOS):
+                self.login("mala")
         with mock.patch("cuentas.seguridad.timezone.now", return_value=ahora + timedelta(minutes=10)):
             self.assertIn("5 minuto", self.login().data["detail"])
             self.assertIn("5 minuto", self.login().data["detail"])
