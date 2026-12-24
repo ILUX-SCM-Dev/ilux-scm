@@ -31,4 +31,7 @@ EXPOSE 8080
 # 2 procesos: el pico es la sincronización de la tarde; Valkey reparte los avisos entre los dos (D22)
 # Uvicorn no lee X-Forwarded-For: su primer valor lo escribe el cliente (AUD-61). La IP sale de SCM_CABECERA_IP, y que la
 # petición llegó por HTTPS lo lee Django (SECURE_PROXY_SSL_HEADER)
-CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", "--no-proxy-headers"]
+# Las conexiones quietas se cierran a los 75 s, después de quien esté delante (los balanceadores suelen cortar a los 60).
+# Con los 5 s de fábrica, una petición podía llegar justo cuando la app cerraba y fallar (AUD-82)
+CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", "--no-proxy-headers", \
+     "--timeout-keep-alive", "75"]
