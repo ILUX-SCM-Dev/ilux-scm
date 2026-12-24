@@ -48,6 +48,9 @@ services:
       - key: DJANGO_CSRF_TRUSTED_ORIGINS
         scope: RUN_TIME
         value: ${APP_URL}
+      - key: SCM_CABECERA_IP # la pone la plataforma: límite de peticiones y bitácora por persona (AUD-61)
+        scope: RUN_TIME
+        value: do-connecting-ip
       - key: SCM_URL_PUBLICA # la dirección que queda impresa en los QR: el dominio definitivo (P12)
         scope: RUN_TIME
         value: ${APP_URL}
