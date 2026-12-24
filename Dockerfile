@@ -29,5 +29,6 @@ RUN DJANGO_SECRET_KEY=solo-para-construir DATABASE_URL=sqlite:///:memory: DJANGO
 USER scm
 EXPOSE 8080
 # 2 procesos: el pico es la sincronización de la tarde; Valkey reparte los avisos entre los dos (D22)
-CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", \
-     "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Uvicorn no lee X-Forwarded-For: su primer valor lo escribe el cliente (AUD-61). La IP sale de SCM_CABECERA_IP, y que la
+# petición llegó por HTTPS lo lee Django (SECURE_PROXY_SSL_HEADER)
+CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8080", "--workers", "2", "--no-proxy-headers"]

@@ -8,17 +8,17 @@ import hashlib
 import json
 from decimal import Decimal
 
-from django.core.files.base import ContentFile
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied, ValidationError
 
-from auditoria.models import Registro
+from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import diferencias, registrar
 from configuracion.consecutivos import formato_solicitud, siguiente_solicitud
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
+from cuentas.nombres import nombre_de
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, perfil_de, puede
 from notificaciones.eventos import publicar
 
@@ -298,12 +298,13 @@ def _firma(sol, usuario, imagen):
         solicitud=sol,
         tipo=perfil,
         usuario=usuario,
+        usuario_nombre=nombre_de(usuario),  # AUD-52: si después se edita el usuario, el documento no cambia
+        imagen_firma=ImagenFirma.guardar(imagen),  # en la base, no en el disco (D25, #156)
         sha256=hashlib.sha256(imagen).hexdigest(),
         contenido=contenido,
         contenido_sha256=huella(contenido),
         version_firmada=sol.version,  # la que vio quien firma: _version() ya la comprobó (AUD-15)
     )
-    a.imagen.save(f"{sol.pk}-{perfil.lower()}.png", ContentFile(imagen), save=False)
     a.save()
     registrar(
         Registro.Accion.FIRMAR,
@@ -317,7 +318,9 @@ def _firma(sol, usuario, imagen):
 
 
 def _avisar_autorizada(sol):
-    publicar("solicitud.autorizada", sol.pk, perfiles=[ALMACEN], usuarios=[sol.solicitante_id])
+    # #174: dos avisos con su propio texto: a Almacén le toca despacharla; a quien la pidió, saber que la autorizaron
+    publicar("solicitud.autorizada", sol.pk, perfiles=[ALMACEN])
+    publicar("solicitud.autorizada_solicitante", sol.pk, usuarios=[sol.solicitante_id])
 
 
 def _avisar_pendiente(sol):
@@ -503,6 +506,8 @@ def marcar_aprobacion_cliente(usuario, sol, nota="", version=None, request=None)
     _version(sol, version)
     _exigir_requisitos(sol)
     AprobacionCliente.objects.create(solicitud=sol, marcada_por=usuario, nota=(nota or "").strip())
+    # #55: quien pidió la cotización sabe que el cliente la aprobó; el director ya recibe «pendiente de firma»
+    publicar("solicitud.cotizacion_aprobada", sol.pk, usuarios=[sol.solicitante_id])
     if sol.autorizaciones.exists():  # ya la había firmado al aprobar la revisión
         _cambiar(sol, E.AUTORIZADA, usuario, request, detalle="El cliente aprobó")
         _avisar_autorizada(sol)

@@ -13,12 +13,14 @@
 from collections import OrderedDict
 from decimal import Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 
+from auditoria import consulta
 from auditoria.models import Registro
 from auditoria.servicios import registrar
 from configuracion.consecutivos import siguiente_remision
@@ -115,8 +117,9 @@ def _tocar_solicitud(sol):
 def contenido_remision(rem, version, sol):
     """AUD-36: foto comercial de una versión generada. Lo que dice la remisión al emitirse: número, solicitud,
     proyecto y cliente heredados (D21), y cada elemento con el código, el nombre y la unidad del catálogo de ese
-    momento, lo enviado (columna E) y lo que seguía faltando (columna P). No incluye el despacho (conductor) ni la
-    recepción: son hechos posteriores que se guardan aparte."""
+    momento, lo enviado (columna E) y lo que seguía faltando (columna P). También si la unidad admitía decimales: con
+    eso se valida la recepción de esta versión aunque después cambie el catálogo (AUD-50). No incluye el despacho
+    (conductor) ni la recepción: son hechos posteriores que se guardan aparte."""
     pedido = {mid: p for mid, (_, p, _) in pendientes(sol).items()}
     return {
         "numero": rem.numero,
@@ -145,6 +148,7 @@ def contenido_remision(rem, version, sol):
                 "nombre": e.material.nombre,
                 "unidad": e.material.unidad,
                 "unidad_nombre": e.material.unidad_nombre,
+                "admite_decimales": e.material.admite_decimales,
                 "cantidad": str(e.cantidad),
                 "pendiente": None if e.pendiente is None else str(e.pendiente),
                 "observacion": e.observacion,
@@ -694,3 +698,13 @@ def no_entregada(usuario, rem, motivo, version=None, request=None):
 
 def _avisar_cambio_remision(rem):
     publicar("remision.cambio", rem.pk, perfiles=[ALMACEN, OPERATIVO])
+
+
+def historial(usuario, rem):
+    """#165 (§12): la línea de tiempo de la remisión, desde la preparación: sus registros y los de su recepción (el
+    soporte armado después de la firma se registra sobre la recepción). Solo para quien ve la bitácora."""
+    try:
+        rec = rem.recepcion
+    except ObjectDoesNotExist:
+        rec = None
+    return consulta.historial(usuario, rem, rec)

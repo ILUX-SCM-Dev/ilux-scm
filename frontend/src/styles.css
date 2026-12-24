@@ -587,6 +587,19 @@ textarea:disabled {
   flex: none;
   margin-top: 2px;
 }
+/* Aviso que no es error: por ejemplo, la versión que se ve no es la firmada (RN8, #157) */
+.msg-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  color: var(--aviso);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.msg-aviso svg {
+  flex: none;
+  margin-top: 2px;
+}
 .msg-ok {
   color: var(--ok-texto);
   font-size: 0.9375rem;
@@ -2266,6 +2279,25 @@ fieldset.grupo-solicitud {
   padding-left: 1.1rem;
   color: var(--tinta-3);
 }
+/* #165: las huellas SHA-256 son una palabra larga; sin esto desbordan a 360 px */
+.historial li {
+  overflow-wrap: anywhere;
+}
+/* #166: cada registro de la bitácora, separado del siguiente; IP y dispositivo en su propia línea */
+.historial.bitacora {
+  gap: var(--s3);
+}
+.historial.bitacora > li + li {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--linea);
+}
+.bitacora-origen {
+  display: block;
+}
+.historial summary {
+  cursor: pointer;
+  color: var(--tinta-3);
+}
 
 /* Firma de autorización (#35): solo la ven la líder, el director y el administrador (D1) */
 .firma-img {
@@ -2304,7 +2336,56 @@ fieldset.grupo-solicitud {
   padding: 0;
   gap: var(--s4);
 }
+.lista-recepcion label.check {
+  min-height: 44px; /* se toca con el dedo, en la obra */
+}
 .lista-recepcion input[type='radio'] {
+  flex: none; /* sin esto, .fila-izq le daría 140 px (AUD-66) */
   width: 1.25rem;
   height: 1.25rem;
+  min-height: 0;
+  padding: 0;
+}
+
+/* Fichas de los materiales elegidos en Reportes (#53) */
+.chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 2px 2px 2px 12px;
+  border: 1px solid var(--linea);
+  border-radius: 999px;
+  background: var(--superficie);
+  overflow-wrap: anywhere;
+}
+
+/* #55: centro de avisos. El enlace a la bandeja cierra el panel de la campana; la bandeja usa la misma lista */
+.campana-todos {
+  justify-self: center;
+  font-weight: 600;
+}
+.avisos-lista {
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: 0.5rem;
+  padding: 0.35rem;
+}
+.avisos-lista button {
+  overflow-wrap: anywhere;
+}
+
+/* #170: en pantallas anchas «Buscar» ocupa dos columnas para que se lea lo que busca */
+@media (min-width: 720px) {
+  .filtros > .filtro-buscar {
+    grid-column: span 2;
+  }
 }

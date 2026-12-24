@@ -13,11 +13,11 @@ from rest_framework.test import APIClient
 
 from catalogo.models import Grupo, Material
 from configuracion.models import Consecutivo
-from cuentas.permisos import ADMIN, ALMACEN
+from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 
-from .models import Empleado, ItemRemisionPrototipo, RemisionPrototipo
+from .models import Devolucion, Empleado, ItemRemisionPrototipo, RemisionPrototipo
 
 TMP_MEDIA = tempfile.mkdtemp()
 
@@ -172,3 +172,23 @@ class FaseDosTests(Base):
         self.assertEqual(c.get("/api/herramientas/pendientes/excel/").status_code, 200)
         c.force_authenticate(self.admin)
         self.assertEqual(c.get("/api/resumen/").json()["firmadas_total"], 1)
+
+    def test_piden_sesion_y_perfil(self):
+        """AUD-53: que no tengan pantalla no las deja abiertas."""
+        r = self.nueva()
+        pala = ItemRemisionPrototipo.objects.create(remision=r, material=self.pala, cantidad=1)
+        r.firmar(ContentFile(b"x", name="f.png"), "Carlos", "123")
+        lecturas = ["/api/resumen/", "/api/herramientas/pendientes/", "/api/herramientas/pendientes/excel/"]
+        devolver = f"/api/items/{pala.id}/devolver/"
+        perfiles = {p: usuario(f"p_{p.lower()}", p) for p in (OPERATIVO, ALMACEN, LIDER, DIRECTOR, ADMIN)}
+        for perfil, u in {None: None, **perfiles}.items():
+            c = APIClient()
+            if u:
+                c.force_authenticate(u)
+            lee = 401 if u is None else 403 if perfil == OPERATIVO else 200
+            self.assertEqual([c.get(x).status_code for x in lecturas], [lee] * 3, perfil)
+            if perfil != ALMACEN:
+                self.assertEqual(c.post(devolver, {}, format="json").status_code, 403 if u else 401, perfil)
+        self.assertFalse(Devolucion.objects.exists())
+        c.force_authenticate(perfiles[ALMACEN])
+        self.assertEqual(c.post(devolver, {}, format="json").status_code, 201)

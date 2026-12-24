@@ -215,11 +215,14 @@ def _aviso(texto, fg, bg, ancho):
 
 
 def _imagen_firma(aut):
+    # La imagen está en la base (#156); falta solo en firmas viejas cuyo archivo no estaba al migrarlas
     try:
-        with aut.imagen.open("rb") as f:
-            return Image(BytesIO(f.read()), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
-    except Exception:  # noqa: BLE001  (un archivo que falta no impide el documento)
-        return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+        if aut.imagen_firma is not None:
+            png = bytes(aut.imagen_firma.png)
+            return Image(BytesIO(png), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
+    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+        pass
+    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
 
 
 def generar_pdf(sol, ver_firmas):
@@ -352,8 +355,7 @@ def generar_pdf(sol, ver_firmas):
         celdas = []
         for a in auts:
             pie = Paragraph(
-                f"<b>{_escape(_nombre(a.usuario))}</b><br/>{_escape(a.get_tipo_display())}<br/>"
-                f"Firmó el {_fecha(a.fecha)}",
+                f"<b>{_escape(a.firmante)}</b><br/>{_escape(a.get_tipo_display())}<br/>Firmó el {_fecha(a.fecha)}",
                 ST["peq"],
             )
             # Imagen (o espacio) sobre la línea; debajo, quién firmó
@@ -410,7 +412,7 @@ def generar_excel(sol):
     if aprobacion:
         datos.append(("Aprobación del cliente", f"{_nombre(aprobacion.marcada_por)} · {_fecha(aprobacion.fecha)}"))
     for a in _autorizaciones(sol):
-        datos.append(("Autorizada por", f"{_nombre(a.usuario)} ({a.get_tipo_display()}) · {_fecha(a.fecha)}"))
+        datos.append(("Autorizada por", f"{a.firmante} ({a.get_tipo_display()}) · {_fecha(a.fecha)}"))
     if sol.estado == E.CANCELADA:
         datos.append(("Motivo de cancelación", sol.motivo_cancelacion))
 

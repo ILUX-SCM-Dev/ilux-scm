@@ -179,6 +179,40 @@ describe('Preparar el despacho (#40)', () => {
     expect(screen.queryByRole('button', { name: /Guardar|Generar|Descartar/ })).toBeNull()
   })
 
+  it('#165: con permiso de bitácora muestra el historial de la remisión', async () => {
+    const generada = prep({ estado: 'GENERADA', numero: 5121, numero_texto: '5121', acciones: [] })
+    api.get.mockImplementation(async (r) =>
+      r === '/despachos/r1/historial/'
+        ? [
+            {
+              fecha: '2030-01-04T10:00:00Z',
+              usuario_nombre: 'Andrés',
+              accion: 'DESPACHAR',
+              accion_nombre: 'Despachó',
+              cambios: { estado: ['Generada', 'Despachada'] },
+              detalle: '',
+            },
+          ]
+        : generada,
+    )
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Cambios registrados' })).toBeInTheDocument()
+    expect(screen.getByText('Generada → Despachada')).toBeInTheDocument()
+  })
+
+  it('#165: sin permiso de bitácora (almacén) no pide el historial', async () => {
+    app.puede = (a) => a !== 'bitacora.ver'
+    try {
+      api.get.mockResolvedValue(prep({ estado: 'GENERADA', numero: 5121, numero_texto: '5121', acciones: [] }))
+      montar()
+      expect(await screen.findByRole('heading', { name: 'Remisión N.º 5121' })).toBeInTheDocument()
+      expect(api.get).not.toHaveBeenCalledWith('/despachos/r1/historial/')
+      expect(screen.queryByRole('heading', { name: 'Cambios registrados' })).toBeNull()
+    } finally {
+      app.puede = () => true
+    }
+  })
+
   it('generar: hay que guardar antes; sugiere «última» cuando se envía todo y manda la versión', async () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
@@ -516,11 +550,14 @@ describe('Preparar el despacho (#40)', () => {
           estado_nombre: 'Recibida con novedades',
           acciones: ['modificar'],
           recepcion: {
+            id: 'rc1',
             receptor_nombre: 'Ana Ruiz',
             recibida_en: '2030-01-06T15:00:00Z',
             con_novedades: true,
             version: 1,
             version_desactualizada: false,
+            firmo_esta_version: true,
+            aviso: '',
             elementos: [
               { elemento: 1, material: 1, resultado: 'RECIBIDO', recibido: '12.50', novedad: '' },
               { elemento: 2, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' },
@@ -531,6 +568,80 @@ describe('Preparar el despacho (#40)', () => {
       montar()
       expect(await screen.findByText(/Recibida por/)).toHaveTextContent('Ana Ruiz')
       expect(screen.getByText(/200 Tubo: llegó 3 de 4 · Uno roto/)).toBeInTheDocument()
+      // #51: el soporte de recepción guardado
+      descargar.mockResolvedValue()
+      await userEvent.click(screen.getByRole('button', { name: 'Soporte de recepción' }))
+      expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/pdf/', 'Soporte_recepcion.pdf')
+      await userEvent.click(screen.getByRole('button', { name: 'Excel del soporte' }))
+      expect(descargar).toHaveBeenCalledWith('/recepciones/rc1/excel/', 'Soporte_recepcion.xlsx')
+    })
+
+    it('#51: sin señal el soporte no se descarga y la pantalla lo dice', async () => {
+      app.online = false
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'RECIBIDA',
+          estado_nombre: 'Recibida',
+          recepcion: {
+            id: 'rc1',
+            receptor_nombre: 'Ana Ruiz',
+            recibida_en: '2030-01-06T15:00:00Z',
+            con_novedades: false,
+            version: 1,
+            firmo_esta_version: true,
+            aviso: '',
+            elementos: [],
+          },
+        }),
+      )
+      montar()
+      expect(await screen.findByRole('button', { name: 'Soporte de recepción' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Excel del soporte' })).toBeDisabled()
+      expect(screen.getByText('Necesitas conexión para descargarlo.')).toBeInTheDocument()
+    })
+
+    it('#157 (RN8): si la firma es de otra versión lo avisa y compara con la versión firmada', async () => {
+      api.get.mockResolvedValue(
+        generada({
+          estado: 'RECIBIDA_NOVEDADES',
+          estado_nombre: 'Recibida con novedades',
+          version_vigente: 2,
+          versiones: [
+            {
+              numero: 2,
+              motivo: 'Corrección',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-07T10:00:00Z',
+              elementos: [],
+            },
+            {
+              numero: 1,
+              motivo: '',
+              creada_por_nombre: 'Andrés',
+              creada_en: '2030-01-03T10:00:00Z',
+              elementos: [{ material: 2, codigo: '200', nombre: 'Tubo', cantidad: '6.00', unidad: 'UND' }],
+            },
+          ],
+          recepcion: {
+            receptor_nombre: 'Ana Ruiz',
+            recibida_en: '2030-01-06T15:00:00Z',
+            con_novedades: true,
+            version: 1,
+            version_desactualizada: false,
+            firmo_esta_version: false,
+            aviso:
+              'Esta versión (2) no tiene firma de recepción. La recepción que firmó Ana Ruiz el 06/01/2030 10:00 corresponde a la versión 1. Su soporte de recepción tiene la firma.',
+            elementos: [{ elemento: 9, material: 2, resultado: 'NOVEDAD', recibido: '3.00', novedad: 'Uno roto' }],
+          },
+        }),
+      )
+      montar()
+      expect(await screen.findByText(/no tiene firma de recepción/)).toHaveTextContent(
+        'corresponde a la versión 1. Su soporte de recepción tiene la firma.',
+      )
+      expect(screen.queryByText(/Recibida por/)).not.toBeInTheDocument()
+      expect(screen.getByText('Novedades de la versión 1:')).toBeInTheDocument()
+      expect(screen.getByText(/200 Tubo: llegó 3 de 6 · Uno roto/)).toBeInTheDocument() // la cantidad de la versión 1
     })
   })
 })

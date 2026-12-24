@@ -232,7 +232,7 @@ class SolicitudSerializer(SolicitudListaSerializer):
             {
                 "tipo": a.tipo,
                 "tipo_nombre": a.get_tipo_display(),
-                "usuario_nombre": _nombre(a.usuario),
+                "usuario_nombre": a.usuario_nombre or _nombre(a.usuario),  # con el que firmó (AUD-52)
                 "fecha": a.fecha,
                 **({"firma_url": f"/api/solicitudes/{o.pk}/firmas/{a.pk}/"} if ver else {}),
             }

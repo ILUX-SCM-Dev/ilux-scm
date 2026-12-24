@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { TextoSugerencias } from '../componentes/campos/index.js'
 import Dialogo from '../componentes/Dialogo.jsx'
+import HistorialCambios from '../componentes/HistorialCambios.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
@@ -22,7 +23,7 @@ import AccionesRemision from '../despacho/AccionesRemision.jsx'
 export default function PrepararDespacho() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { maestros, avisar, online } = useApp()
+  const { maestros, avisar, online, puede } = useApp()
   const catalogo = maestros.catalogo || []
   const [d, setD] = useState(null)
   const [filas, setFilas] = useState([])
@@ -284,6 +285,8 @@ export default function PrepararDespacho() {
       )}
       {editable && sucio.current && <p className="ayuda">Guarda los cambios antes de generar la remisión.</p>}
       <Link to={`/solicitudes/${s.id}`}>Ver la solicitud</Link>
+      {/* #165: quién hizo qué en esta remisión; solo para quien ve la bitácora */}
+      {puede('bitacora.ver') && <HistorialCambios ruta={`/despachos/${d.id}/historial/`} version={d.version} />}
 
       {generando && (
         <DialogoGenerar
@@ -400,7 +403,7 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar, onVerActual }) {
           {filasVistas.length === 1 ? 'elemento' : 'elementos'}. Desde aquí, un cambio necesita una versión nueva con
           motivo.
         </p>
-        <label className="fila-izq">
+        <label className="check">
           <input type="checkbox" checked={ultima} onChange={(e) => setUltima(e.target.checked)} disabled={bloqueado} />
           <span>Es la última remisión de esta solicitud (queda «Remisionada completamente»)</span>
         </label>

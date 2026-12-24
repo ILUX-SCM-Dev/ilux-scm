@@ -5,6 +5,7 @@ import Campo from '../componentes/campos/Campo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
+import { BotonSoporte } from '../despacho/AccionesRemision.jsx'
 import { formatearDecimal } from '../formato.js'
 import { nuevaAccion } from '../sinconexion/cola.js'
 import { etiquetaUnidad, fmtFecha, uuid } from '../util.js'
@@ -70,6 +71,7 @@ export default function RecibirRemision({ token }) {
             ? 'Recibida y firmada.'
             : 'Firmada sin señal: quedó en Pendientes y se envía sola al volver la señal (si otra persona la firmó antes, te avisamos).'}
         </p>
+        {rem.recepcion && <BotonSoporte rec={rem.recepcion} online={online} onError={(m) => avisar(m, 'error')} />}
         <Link to="/recibir">Escanear otra</Link>
       </div>
     )
@@ -85,11 +87,17 @@ export default function RecibirRemision({ token }) {
         {desdeCelular && <p className="ayuda">Sin señal: datos guardados en este celular.</p>}
       </div>
       {rem.recepcion ? (
-        <p className="msg-error" role="alert">
-          <Icono n="alerta" size={18} />
-          Ya la recibió {rem.recepcion.receptor_nombre} el {fmtFecha(rem.recepcion.recibida_en)}
-          {rem.recepcion.con_novedades ? ', con novedades' : ''}. No se puede firmar de nuevo.
-        </p>
+        <>
+          <p className="msg-error" role="alert">
+            <Icono n="alerta" size={18} />
+            Ya la recibió {rem.recepcion.receptor_nombre} el {fmtFecha(rem.recepcion.recibida_en)}
+            {rem.recepcion.con_novedades ? ', con novedades' : ''}. No se puede firmar de nuevo.
+          </p>
+          {/* #51: quien la recibió puede bajar su soporte (la API revisa el permiso de todos modos) */}
+          {rem.recepcion.receptor === user.id && !desdeCelular && (
+            <BotonSoporte rec={rem.recepcion} online={online} onError={(m) => avisar(m, 'error')} />
+          )}
+        </>
       ) : !['DESPACHADA', 'PENDIENTE_ENTREGA'].includes(rem.estado) ? (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />
@@ -202,7 +210,7 @@ function Formulario({ rem, onListo }) {
                 </p>
                 <fieldset className="fila-izq">
                   <legend className="oculto-visual">Resultado de {e.codigo}</legend>
-                  <label className="fila-izq">
+                  <label className="check">
                     <input
                       type="radio"
                       name={`r-${e.id}`}
@@ -211,7 +219,7 @@ function Formulario({ rem, onListo }) {
                     />
                     Recibido
                   </label>
-                  <label className="fila-izq">
+                  <label className="check">
                     <input
                       type="radio"
                       name={`r-${e.id}`}

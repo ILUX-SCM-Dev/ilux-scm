@@ -13,15 +13,15 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.csrf import csrf_failure
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
+from config.red import LimitePorVista
 from configuracion.models import Empresa
 from notificaciones.eventos import cerrar_sesion
 
@@ -41,31 +41,49 @@ class CsrfView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class Credenciales(serializers.Serializer):
+    """Solo que sean textos (AUD-69): con un número o una lista respondía 500. Vacías son una clave incorrecta."""
+
+    username = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    password = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
+
+
+class CambioDeClave(serializers.Serializer):
+    actual = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
+    nueva = serializers.CharField(required=False, allow_blank=True, allow_null=True, trim_whitespace=False)
+
+
+def _leer(Forma, request):
+    f = Forma(data=request.data)
+    f.is_valid(raise_exception=True)
+    return f.validated_data
+
+
 @method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
     # Límite por IP: la oficina comparte una IP, por eso es holgado; el bloqueo por usuario frena a quien adivina claves
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LimitePorVista]
     throttle_scope = "login"
 
     def throttled(self, request, wait):
         raise Throttled(wait=wait, detail="Demasiados inicios de sesión desde esta red. Espera un momento.")
 
     def post(self, request):
-        usuario = (request.data.get("username") or "").strip()
-        espera = ControlIntentos.segundos_de_bloqueo(usuario)
+        datos = _leer(Credenciales, request)
+        usuario = (datos.get("username") or "").strip()
+        espera, ultimo_intento = ControlIntentos.apartar(usuario)
         if espera:
             minutos = -(-espera // 60)
             raise Throttled(
                 wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s)."
             )
-        user = authenticate(request, username=usuario, password=request.data.get("password") or "")
+        user = authenticate(request, username=usuario, password=datos.get("password") or "")
         if user is None:  # clave mala, usuario inexistente o desactivado: el mismo mensaje
-            bloqueado = ControlIntentos.registrar_fallo(usuario)
             # La bitácora guarda lo que se escribió: sirve para ver ataques a un usuario aunque no exista
             registrar(Registro.Accion.INICIO_FALLIDO, usuario_texto=usuario, request=request)
-            if bloqueado:
+            if ultimo_intento:
                 registrar(Registro.Accion.BLOQUEO, usuario_texto=usuario, request=request)
             raise ValidationError("Usuario o contraseña incorrectos.")
         ControlIntentos.limpiar(usuario)
@@ -104,7 +122,8 @@ class CambiarClaveView(APIView):
     """La persona cambia su propia contraseña (obligatorio si tiene una temporal, #20)."""
 
     def post(self, request):
-        gestion.cambiar_mi_clave(request.user, request.data.get("actual"), request.data.get("nueva"), request)
+        datos = _leer(CambioDeClave, request)
+        gestion.cambiar_mi_clave(request.user, datos.get("actual"), datos.get("nueva"), request)
         update_session_auth_hash(request, request.user)  # la sesión sigue abierta con la clave nueva
         return Response({"user": datos_sesion(request)})
 

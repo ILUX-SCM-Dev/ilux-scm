@@ -26,7 +26,7 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
   const bajar = (ruta) => descargar(`/despachos/${d.id}/${ruta}`).catch((e) => avisarError(e.message))
   return (
     <>
-      <EstadoEspecial d={d} />
+      <EstadoEspecial d={d} online={online} onError={avisarError} />
       {/* #45: PDF de consulta (con lo que pasó después) y Excel; el oficial de cada versión va en Versiones */}
       <div className="fila-izq">
         <button type="button" className="btn btn-sec" onClick={() => bajar('pdf/')} disabled={!online}>
@@ -105,20 +105,31 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
   )
 }
 
-function EstadoEspecial({ d }) {
+function EstadoEspecial({ d, online, onError }) {
   const rec = d.recepcion
   if (rec) {
-    const porElemento = new Map((d.elementos || []).map((e) => [e.material, e]))
+    // RN8 (#157): la API dice si la firma es de la versión que se muestra. Si no, se avisa y las novedades se
+    // comparan con la versión que se firmó, no con la vigente.
+    const otraVersion = rec.firmo_esta_version === false
+    const firmada = otraVersion ? (d.versiones || []).find((v) => v.numero === rec.version) : null
+    const porElemento = new Map(((otraVersion ? firmada?.elementos : d.elementos) || []).map((e) => [e.material, e]))
     const novedades = rec.elementos.filter((x) => x.resultado === 'NOVEDAD')
     return (
       <section className="card stack-sm" aria-labelledby="recepcion-titulo">
         <h2 id="recepcion-titulo">Recepción</h2>
-        <p>
-          Recibida por <strong>{rec.receptor_nombre}</strong> el{' '}
-          {fmtFecha(rec.firmada_en_dispositivo || rec.recibida_en)}{' '}
-          {rec.con_novedades ? 'con novedades' : 'sin novedades'}.
-          {rec.version_desactualizada && ` Firmó la versión ${rec.version}, que después se modificó.`}
-        </p>
+        {otraVersion ? (
+          <p className="msg-aviso" role="status">
+            <Icono n="alerta" size={18} />
+            {rec.aviso}
+          </p>
+        ) : (
+          <p>
+            Recibida por <strong>{rec.receptor_nombre}</strong> el{' '}
+            {fmtFecha(rec.firmada_en_dispositivo || rec.recibida_en)}{' '}
+            {rec.con_novedades ? 'con novedades' : 'sin novedades'}.
+          </p>
+        )}
+        {novedades.length > 0 && otraVersion && <p className="muted">Novedades de la versión {rec.version}:</p>}
         {novedades.length > 0 && (
           <ul>
             {novedades.map((x) => {
@@ -133,6 +144,7 @@ function EstadoEspecial({ d }) {
             })}
           </ul>
         )}
+        <BotonSoporte rec={rec} online={online} onError={onError} />
       </section>
     )
   }
@@ -152,6 +164,26 @@ function EstadoEspecial({ d }) {
       </p>
     )
   return null
+}
+
+// #51: el soporte de recepción. El PDF (versión firmada, guardado al recibir) y su Excel (se arma al pedirlo).
+// Se descargan con señal.
+export function BotonSoporte({ rec, online, onError }) {
+  const bajar = (ext) =>
+    descargar(`/recepciones/${rec.id}/${ext}/`, `Soporte_recepcion.${ext === 'pdf' ? 'pdf' : 'xlsx'}`).catch((e) =>
+      onError(e.message),
+    )
+  return (
+    <div className="fila-izq">
+      <button type="button" className="btn btn-sec" onClick={() => bajar('pdf')} disabled={!online}>
+        <Icono n="pdf" size={18} /> Soporte de recepción
+      </button>
+      <button type="button" className="btn btn-sec" onClick={() => bajar('excel')} disabled={!online}>
+        <Icono n="excel" size={18} /> Excel del soporte
+      </button>
+      {!online && <span className="ayuda">Necesitas conexión para descargarlo.</span>}
+    </div>
+  )
 }
 
 function AvisoCambio({ base, d, onVerActual }) {

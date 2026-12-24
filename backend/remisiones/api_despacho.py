@@ -5,8 +5,10 @@ Vive aparte de `/api/remisiones/`, que sigue siendo del prototipo (y de la cola 
 
 from decimal import Decimal
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Count, Q
+from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
@@ -14,8 +16,10 @@ from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from auditoria import consulta
 from catalogo.models import Material
 from cuentas.permisos import puede
+from reportes.api import ListaDeTexto
 from solicitudes.views import visibles
 
 from . import despacho, documentos
@@ -79,6 +83,9 @@ class RemisionLista(serializers.ModelSerializer):
     despachada_por_nombre = serializers.SerializerMethodField()
     numero_texto = serializers.CharField(read_only=True)
     total_elementos = serializers.IntegerField(read_only=True)
+    # #171: quién la recibió y cuándo se firmó (en el celular o, si no lo trae, al llegar al servidor)
+    recibida_por_nombre = serializers.SerializerMethodField()
+    recibida_el = serializers.SerializerMethodField()
 
     class Meta:
         model = Remision
@@ -102,7 +109,27 @@ class RemisionLista(serializers.ModelSerializer):
             "despachada_por_nombre",
             "total_elementos",
             "version",
+            "recibida_por_nombre",
+            "recibida_el",
         ]
+
+    def _recepcion(self, o):
+        try:
+            return o.recepcion
+        except ObjectDoesNotExist:
+            return None
+
+    def get_recibida_por_nombre(self, o):
+        rec = self._recepcion(o)
+        return _nombre(rec.receptor) if rec else ""
+
+    def get_recibida_el(self, o):
+        rec = self._recepcion(o)
+        return (
+            serializers.DateTimeField().to_representation(rec.firmada_en_dispositivo or rec.recibida_en)
+            if rec
+            else None
+        )
 
     def get_creada_por_nombre(self, o):
         return _nombre(o.creada_por)
@@ -265,13 +292,42 @@ class RemisionDetalle(RemisionLista):
         """#48–#50: quién recibió, cuándo, sobre qué versión y las novedades de cada elemento."""
         from recepcion.servicios import resumen
 
-        return resumen(o.recepcion) if hasattr(o, "recepcion") else None
+        return resumen(o.recepcion, self._vigente(o)) if hasattr(o, "recepcion") else None
 
     def get_anulada_por_nombre(self, o):
         return _nombre(o.anulada_por)
 
     def get_no_entregada_por_nombre(self, o):
         return _nombre(o.no_entregada_por)
+
+
+class FiltrosDespachos(serializers.Serializer):
+    """Los filtros del listado (#46, #171): uno que no vale responde 400 `validacion`, nunca una lista vacía."""
+
+    solicitud = serializers.UUIDField(required=False)
+    estado = ListaDeTexto(required=False, allow_blank=True)
+    generadas = serializers.ChoiceField(choices=["1"], required=False, allow_blank=True)
+    q = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    proyecto = serializers.IntegerField(required=False, min_value=1)
+    cliente = serializers.IntegerField(required=False, min_value=1)
+    receptor = serializers.IntegerField(required=False, min_value=1)
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+    recibida_desde = serializers.DateField(required=False)
+    recibida_hasta = serializers.DateField(required=False)
+
+    def validate_estado(self, v):
+        v = [e.upper() for e in v]
+        malos = [e for e in v if e not in Remision.Estado.values]
+        if malos:
+            raise serializers.ValidationError(f"Estado desconocido: {', '.join(malos)}.")
+        return v
+
+    def validate(self, d):
+        for ini, fin in (("desde", "hasta"), ("recibida_desde", "recibida_hasta")):
+            if d.get(ini) and d.get(fin) and d[ini] > d[fin]:
+                raise serializers.ValidationError({fin: ["La fecha final es anterior a la inicial."]})
+        return d
 
 
 class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
@@ -291,33 +347,57 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             "despachada_por",
             "anulada_por",
             "no_entregada_por",
-        )
-        p = self.request.query_params
+            "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
+        ).defer("recepcion__pdf_oficial")  # el PDF guardado no viaja en cada fila (AUD-65)
+        if self.action != "list":
+            return qs
+        f = FiltrosDespachos(data=self.request.query_params)
+        f.is_valid(raise_exception=True)
+        p = f.validated_data
         if p.get("solicitud"):
             qs = qs.filter(solicitud_id=p["solicitud"])
         if p.get("estado"):
-            qs = qs.filter(estado__in=[e.upper() for e in p["estado"].split(",")])
+            qs = qs.filter(estado__in=p["estado"])
         # Historial de remisiones (#46): solo las generadas, con búsqueda, proyecto y fechas de generación
-        if p.get("generadas") == "1":
+        if p.get("generadas"):
             qs = qs.exclude(estado=Remision.Estado.EN_PREPARACION)
         q = (p.get("q") or "").strip()
         if q:
-            filtro = Q(solicitud__numero__icontains=q) | Q(proyecto__nombre__icontains=q) | Q(conductor__icontains=q)
-            if q.isdigit():
+            filtro = (
+                Q(solicitud__numero__icontains=q)
+                | Q(proyecto__nombre__icontains=q)
+                | Q(conductor__icontains=q)
+                | Q(cliente__nombre__icontains=q)  # #171: también por cliente y por quién recibió
+                | Q(recepcion__receptor__first_name__icontains=q)
+                | Q(recepcion__receptor__last_name__icontains=q)
+            )
+            if q.isdecimal():  # isdigit() acepta «²», que int() no puede leer (AUD-69)
                 filtro |= Q(numero=int(q))
             qs = qs.filter(filtro)
-        if p.get("proyecto", "").isdigit():
+        if p.get("proyecto"):
             qs = qs.filter(proyecto_id=p["proyecto"])
+        if p.get("cliente"):  # el que quedó copiado en la remisión (D21)
+            qs = qs.filter(cliente_id=p["cliente"])
+        if p.get("receptor"):
+            qs = qs.filter(recepcion__receptor_id=p["receptor"])
         if p.get("desde"):
             qs = qs.filter(generada_en__date__gte=p["desde"])
         if p.get("hasta"):
             qs = qs.filter(generada_en__date__lte=p["hasta"])
-        if self.action == "list":
-            # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
+        if p.get("recibida_desde") or p.get("recibida_hasta"):
+            # La fecha de la firma en el celular o, si no la trae, la de llegada (la regla del PDF y del Excel).
+            # TruncDate usa el día de Colombia (TIME_ZONE)
             qs = qs.annotate(
-                total_elementos=Count("versiones__elementos", filter=Q(versiones__vigente=True))  # AUD-41
-            ).order_by("-creada_en", "id")
-        return qs
+                dia_recibida=TruncDate(Coalesce("recepcion__firmada_en_dispositivo", "recepcion__recibida_en"))
+            )
+            if p.get("recibida_desde"):
+                qs = qs.filter(dia_recibida__gte=p["recibida_desde"])
+            if p.get("recibida_hasta"):
+                qs = qs.filter(dia_recibida__lte=p["recibida_hasta"])
+        # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
+        return qs.annotate(
+            total_elementos=Count("versiones__elementos", filter=Q(versiones__vigente=True))  # AUD-41
+        ).order_by("-creada_en", "id")
 
     def _rem(self, pk):
         rem = self.get_queryset().filter(pk=pk).first()
@@ -458,13 +538,21 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         )
         return self._responder(rem)
 
+    @action(detail=True, methods=["get"])
+    def historial(self, request, pk=None):
+        """#165: quién hizo qué en esta remisión, con el valor anterior y el nuevo. Como el de la solicitud, solo para
+        quienes ven la bitácora; a los demás (almacén incluido), 404. Requiere conexión (fuera de D11)."""
+        if not puede(request.user, "bitacora.ver"):
+            raise NotFound()
+        return Response([consulta.fila(r) for r in despacho.historial(request.user, self._rem(pk))])
+
     # ------------------------------------------------------------------ #45: documentos y QR
 
     def _version_pedida(self, rem):
         n = self.request.query_params.get("version")
         if not n:
             return None
-        v = rem.versiones.filter(numero=n).first() if str(n).isdigit() else None
+        v = rem.versiones.filter(numero=n).first() if str(n).isdecimal() else None
         if v is None:
             raise NotFound("No existe esa versión.")
         return v

@@ -13,6 +13,7 @@ from catalogo.models import Grupo, Material
 from configuracion.models import Empresa
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
+from notificaciones.models import Notificacion
 from proyectos.pruebas import proyecto
 from remisiones.tests import png_b64
 
@@ -288,6 +289,17 @@ class SolicitudesTests(APITestCase):
         # Ya estaba firmada: va directo a Autorizada
         self.assertEqual(r.json()["estado"], E.AUTORIZADA)
         self.assertEqual(r.json()["aprobacion_cliente"]["nota"], "Correo del cliente del 3 de feb")
+
+    def test_la_cotizacion_aprobada_avisa_al_solicitante(self):
+        # #55: el aviso de «cotización aprobada» es solo para quien pidió; el director ya recibe «pendiente de firma»
+        s = self.enviada(tipo_cotizacion=True)
+        self.post(self.lider, s, "aprobar-revision")
+        self.assertEqual(self.post(self.lider, s, "aprobacion-cliente").status_code, 200)
+        dest = Notificacion.objects.filter(tipo="solicitud.cotizacion_aprobada", objeto_id=s["id"])
+        self.assertEqual(list(dest.values_list("destinatario", flat=True)), [self.op.pk])
+        self.assertTrue(
+            Notificacion.objects.filter(tipo="solicitud.pendiente_autorizacion", objeto_id=s["id"]).exists()
+        )
 
     def test_con_cotizacion_sin_firma_y_la_opcion_apagada(self):
         s = self.enviada(tipo_cotizacion=True)

@@ -11,6 +11,8 @@ import uuid
 from django.conf import settings
 from django.db import models
 
+from cuentas.nombres import nombre_al_firmar
+
 
 class Recepcion(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # se crea en el celular (D11)
@@ -21,14 +23,27 @@ class Recepcion(models.Model):
     # La remisión se modificó mientras el receptor estaba sin señal: se acepta lo que firmó y se avisa (05-sin-conexion)
     version_desactualizada = models.BooleanField(default=False)
     receptor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="recepciones")
-    firma = models.FileField(upload_to="recepciones/%Y/%m/")
+    # AUD-52: el nombre con que firmó, el mismo del PDF del soporte. Vacío en recepciones anteriores a este campo
+    receptor_nombre = models.CharField(max_length=310, blank=True, default="", db_default="", editable=False)
+    # La imagen vive en la base (D25, #156). Vacía solo si el archivo ya no estaba al migrar una recepción anterior
+    imagen_firma = models.ForeignKey(
+        "auditoria.ImagenFirma", on_delete=models.PROTECT, null=True, blank=True, editable=False, related_name="+"
+    )
     firma_sha256 = models.CharField(max_length=64)
     firmada_en_dispositivo = models.DateTimeField(null=True, blank=True)
     recibida_en = models.DateTimeField(auto_now_add=True)
     con_novedades = models.BooleanField(default=False)
+    # #51 (D25, RN9): PDF oficial del soporte de recepción, armado al recibir desde la foto de la versión firmada;
+    # se guarda una sola vez y nunca se sobrescribe. Las recepciones anteriores al #51 lo arman al primer pedido
+    pdf_oficial = models.BinaryField(null=True, blank=True, editable=False)
+    pdf_sha256 = models.CharField(max_length=64, blank=True, editable=False)
 
     def __str__(self):
         return f"Recepción de {self.remision}"
+
+    @property
+    def firmante(self):
+        return nombre_al_firmar(self.receptor_nombre, self.receptor)
 
 
 class RecepcionElemento(models.Model):

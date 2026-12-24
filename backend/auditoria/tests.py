@@ -40,7 +40,7 @@ class RegistrarTests(TestCase):
         self.assertEqual(r.cambios, {"first_name": ["Ana", "Ana M."]})
 
     def test_no_confia_en_x_forwarded_for(self):
-        # La IP real la pone Uvicorn en REMOTE_ADDR; la cabecera la puede escribir cualquiera
+        # Esa cabecera la puede escribir cualquiera (config/red.py)
         req = RequestFactory().get("/x", REMOTE_ADDR="10.0.0.7", HTTP_X_FORWARDED_FOR="1.2.3.4")
         req.user = self.user
         self.assertEqual(registrar(Registro.Accion.FIRMAR, request=req).ip, "10.0.0.7")
