@@ -73,9 +73,11 @@ class ConsolidadoView(APIView):
     def get(self, request):
         f = FiltrosConsolidado(data=request.query_params)
         f.is_valid(raise_exception=True)
-        contenido = consolidado.consolidado(request.user, f.validated_data, request)
+        contenido, acotado = consolidado.consolidado(request.user, f.validated_data, request)
         resp = HttpResponse(contenido, content_type=XLSX)
         resp["Content-Disposition"] = f'attachment; filename="SCM_consolidado_{timezone.localdate():%Y-%m-%d}.xlsx"'
+        if acotado:
+            resp["X-Excel-Acotado"] = "1"  # la pantalla lo dice; el detalle está en la hoja Filtros (AUD-57)
         return resp
 
 

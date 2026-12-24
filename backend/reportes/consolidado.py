@@ -10,12 +10,13 @@
   (`Autorizacion.contenido`); una remisión, de su versión vigente. Lo que no tiene foto (sin firmar, o anterior a que
   se guardara) usa los datos de hoy y la columna «Origen de los datos» lo dice. El estado siempre es el de hoy.
 - Lo recibido, solo si la versión vigente es la firmada (RN8).
+- Las consultas no dependen de cuántas remisiones haya, y no traen los PDF guardados (AUD-56).
 """
 
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, OuterRef, Prefetch, Q, prefetch_related_objects
 from django.utils import timezone
 from openpyxl import Workbook
 from rest_framework.exceptions import PermissionDenied
@@ -23,16 +24,20 @@ from rest_framework.exceptions import PermissionDenied
 from auditoria.models import Registro
 from auditoria.servicios import registrar
 from catalogo.models import Material
+from configuracion.consecutivos import formato_remision
+from configuracion.models import Empresa
 from cuentas.permisos import puede
 from proyectos.models import Cliente, Proyecto
 from remisiones.documentos import vista
-from remisiones.models import Remision
+from remisiones.models import ElementoRemision, Remision, VersionRemision
 from remisiones.services.excel import _bytes, _hoja, _local
 from solicitudes.models import Solicitud
 
 S = Solicitud.Estado
 R = Remision.Estado
 TOPE = 5000  # filas por hoja principal: más que eso se acota con los filtros
+# Filas por hoja de elementos (AUD-57): con más, el libro tarda y ocupa mucha memoria. Ver docs/operacion/rendimiento.md
+TOPE_ELEMENTOS = 25_000
 ESTADOS_SOLICITUD = [e for e in S.values if e != S.EN_ELABORACION]  # los borradores no salen
 ESTADOS_REMISION = [e for e in R.values if e != R.EN_PREPARACION]  # solo las generadas
 FECHA = "dd/mm/yyyy hh:mm"
@@ -104,8 +109,15 @@ def solicitudes(usuario, f):
 
 
 def remisiones(f):
-    qs = Remision.objects.exclude(estado=R.EN_PREPARACION).select_related(
-        "solicitud__solicitante", "proyecto", "cliente", "generada_por", "recepcion__receptor", "recepcion__version"
+    qs = (
+        Remision.objects.exclude(estado=R.EN_PREPARACION)
+        .select_related(
+            "solicitud__solicitante", "proyecto", "cliente", "generada_por", "recepcion__receptor", "recepcion__version"
+        )
+        .defer("recepcion__pdf_oficial", "recepcion__version__pdf_oficial", "recepcion__version__contenido")
+        .prefetch_related(
+            Prefetch("versiones", VersionRemision.objects.filter(vigente=True).defer("pdf_oficial"), to_attr="vigentes")
+        )
     )
     if f.get("desde"):
         qs = qs.filter(generada_en__date__gte=f["desde"])
@@ -163,6 +175,24 @@ def _descripcion(f):
     return filas
 
 
+class Detalle(list):
+    """Las filas de una hoja de elementos, con tope. Corta entre documentos: el que sale, sale completo."""
+
+    corte = None  # el primer documento que ya no cupo
+
+    def agregar(self, numero, filas):
+        if self.corte is None and len(self) + len(filas) > TOPE_ELEMENTOS:
+            self.corte = numero
+        if self.corte is None:
+            self.extend(filas)
+
+    def avisar(self, nombre, avisos):
+        if self.corte is not None:
+            avisos.append(
+                (f"Aviso: {nombre}", f"No caben todos: faltan los de {self.corte} en adelante. Acota los filtros.")
+            )
+
+
 def _acotar(qs, nombre, avisos):
     total = qs.count()
     if total > TOPE:
@@ -215,12 +245,37 @@ def _vistas_de_solicitudes(sols):
     return vistas
 
 
-def consolidado(usuario, f, request=None):
-    """El libro de Excel con los filtros ya validados (ver la API). Queda en la bitácora con sus filtros."""
-    if not puede(usuario, "reportes.ver"):
-        raise PermissionDenied("Tu perfil no ve reportes.")
+def _completar_sin_foto(rems):
+    """Las remisiones sin foto, o con una anterior a la columna «pedido», leen el catálogo y la solicitud de hoy
+    (`remisiones.documentos.vista`): aquí se traen todas de una vez."""
+    sin_foto = [r.vigentes[0] for r in rems if not r.vigentes[0].contenido]
+    filas = ElementoRemision.objects.select_related("material").order_by("orden", "id")
+    prefetch_related_objects(sin_foto, Prefetch("elementos", filas, to_attr="filas"))
+    sin_pedido = [
+        r for r in rems if any("pedido" not in e for e in (r.vigentes[0].contenido or {}).get("elementos", [{}]))
+    ]
+    prefetch_related_objects(sin_pedido, "solicitud__elementos")
+
+
+def _recibidos(rems):
+    """{remisión: {material: (recibido, novedad)}} de las que tienen firmada la versión vigente (RN8)."""
+    from recepcion.models import RecepcionElemento
     from recepcion.servicios import firmo_la_version
 
+    firmadas = [r.pk for r in rems if firmo_la_version(getattr(r, "recepcion", None), r.vigentes[0])]
+    recibidos = {}
+    for remision, material, recibido, novedad in RecepcionElemento.objects.filter(
+        recepcion__remision__in=firmadas
+    ).values_list("recepcion__remision_id", "elemento__material_id", "recibido", "novedad"):
+        recibidos.setdefault(remision, {})[material] = (recibido, novedad)
+    return recibidos
+
+
+def consolidado(usuario, f, request=None):
+    """El libro de Excel con los filtros ya validados (ver la API), y si quedó acotado por su tamaño. Queda en la
+    bitácora con sus filtros."""
+    if not puede(usuario, "reportes.ver"):
+        raise PermissionDenied("Tu perfil no ve reportes.")
     avisos = []
     sols, n_sols = _acotar(
         solicitudes(usuario, f).select_related("proyecto__cliente", "cliente", "solicitante"), "solicitudes", avisos
@@ -229,7 +284,7 @@ def consolidado(usuario, f, request=None):
     materiales = set(f.get("materiales") or [])
     descripcion = _descripcion(f)
 
-    fila_sol, fila_el_sol = [], []
+    fila_sol, fila_el_sol = [], Detalle()
     vistas = _vistas_de_solicitudes(sols)
     for s in sols:
         d = vistas[s.pk]
@@ -249,21 +304,27 @@ def consolidado(usuario, f, request=None):
                 ORIGEN_SOLICITUD[d["origen"]],
             ]
         )
-        for e in d["elementos"]:
-            if materiales and e["material"] not in materiales:
-                continue
-            fila_el_sol.append(
+        fila_el_sol.agregar(
+            s.numero,
+            [
                 [s.numero or "", e["codigo"], e["nombre"], e["unidad"], Decimal(e["cantidad"]), e["observacion"]]
-            )
+                for e in d["elementos"]
+                if not materiales or e["material"] in materiales
+            ],
+        )
 
-    fila_rem, fila_el_rem = [], []
+    fila_rem, fila_el_rem = [], Detalle()
+    empresa = Empresa.actual()  # una vez: `numero_texto` la leería en cada fila
+    _completar_sin_foto(rems)
+    recibidos_de = _recibidos(rems)
     for r in rems:
         rec = getattr(r, "recepcion", None)
-        v = r.versiones.defer("pdf_oficial").get(vigente=True)
-        d = vista(r, v)
+        v = r.vigentes[0]
+        d = vista(r, v, empresa)
+        numero = formato_remision(r.numero, empresa)
         fila_rem.append(
             [
-                r.numero_texto,
+                numero,
                 v.numero,
                 r.get_estado_display(),
                 r.solicitud.numero or "",
@@ -283,26 +344,27 @@ def consolidado(usuario, f, request=None):
                 ORIGEN_REMISION[d["origen"]],
             ]
         )
-        recibidos = {}
-        if firmo_la_version(rec, v):  # RN8: lo recibido solo vale para la versión firmada
-            recibidos = {x.elemento.material_id: x for x in rec.elementos.select_related("elemento")}
+        recibidos, propias = recibidos_de.get(r.pk, {}), []
         for e in d["elementos"]:
             if materiales and e["material"] not in materiales:
                 continue
-            x = recibidos.get(e["material"])
-            fila_el_rem.append(
+            recibido, novedad = recibidos.get(e["material"], (None, ""))
+            propias.append(
                 [
-                    r.numero_texto,
+                    numero,
                     v.numero,
                     e["codigo"],
                     e["nombre"],
                     e["unidad"],
                     Decimal(e["cantidad"]),
-                    x.recibido if x else None,
+                    recibido,
                     Decimal(e["pendiente"]) if e.get("pendiente") not in (None, "") else None,
-                    x.novedad if x else "",
+                    novedad,
                 ]
             )
+        fila_el_rem.agregar(numero, propias)
+    fila_el_sol.avisar("elementos de solicitudes", avisos)
+    fila_el_rem.avisar("elementos de remisiones", avisos)
 
     datos = [
         ("Documento", "Excel consolidado de solicitudes y remisiones"),
@@ -389,4 +451,4 @@ def consolidado(usuario, f, request=None):
         cambios={"filtros": {k: v for k, v in descripcion} or None, "solicitudes": n_sols, "remisiones": n_rems},
         request=request,
     )
-    return _bytes(wb)
+    return _bytes(wb), bool(avisos)

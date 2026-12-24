@@ -32,6 +32,11 @@ Respuestas del equipo (22 dic): las solicitudes cuentan por su fecha de creació
 **Cuando** hay más de 5.000 solicitudes o remisiones
 **Entonces** se muestran las primeras 5.000 y la hoja Filtros pide acotar los filtros.
 
+**Cuando** una hoja de elementos pasaría de 25.000 filas (AUD-57, #189; mediciones en `docs/operacion/rendimiento.md`)
+**Entonces** se detiene antes de la solicitud o remisión que no cabe completa: ninguna sale a medias
+**Y** la hoja Filtros dice desde cuál faltan
+**Y** la pantalla avisa que el Excel no trae todo, sin borrar los filtros.
+
 ## Permisos, bitácora y conexión
 
 - Un Operativo recibe 403 y no ve «Reportes» en el menú.

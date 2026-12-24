@@ -280,11 +280,27 @@ erDiagram
 - Al **generar** se asignan número y PDF. Desde ahí, cambiar algo crea una versión nueva con motivo; la anterior y su PDF quedan intactos y se avisa al receptor (D7).
 - `pendiente` = lo pedido en la solicitud menos lo enviado en todas las remisiones generadas hasta esa, calculado una vez al generar (el documento oficial no cambia aunque luego haya otra remisión).
 - **Versión vigente (AUD-41):** cada remisión tiene exactamente una versión con `vigente = true` (restricción única parcial). Es la única que suma al saldo y a los conteos. Una versión nueva (#44) apaga la anterior, que se conserva tal cual (elementos, columna P, foto y, cuando exista, su firma de recepción).
-- **Foto comercial (AUD-36):** al generar se guarda en la versión `contenido` (número, solicitud, proyecto y cliente heredados, y cada elemento con código, nombre y unidad del catálogo de ese momento, enviado y pendiente) y su huella `contenido_sha256`, que también va a la bitácora. La pantalla y los documentos (#45) de una remisión generada salen de ahí, aunque después cambien el catálogo o el proyecto. Las remisiones generadas antes de la foto no la tienen: se muestran con los datos actuales y la API lo dice (`origen = "actual"`); no se inventa el pasado. El despacho (conductor) y la recepción son hechos posteriores y se guardan aparte.
+- **Foto comercial (AUD-36):** al generar se guarda en la versión `contenido` (número, solicitud, proyecto y cliente heredados, y cada elemento con código, nombre, unidad del catálogo de ese momento y si esa unidad admitía decimales, enviado y pendiente) y su huella `contenido_sha256`, que también va a la bitácora. La pantalla y los documentos (#45) de una remisión generada salen de ahí, aunque después cambien el catálogo o el proyecto. Las remisiones generadas antes de la foto no la tienen: se muestran con los datos actuales y la API lo dice (`origen = "actual"`); no se inventa el pasado. El despacho (conductor) y la recepción son hechos posteriores y se guardan aparte.
+- **Decimales de la recepción (AUD-50, #184):** la cantidad recibida se valida con la unidad de la versión que se firma, con señal y desde la cola. `admite_decimales` está en la foto desde el #184. Una versión emitida antes no lo tiene: se consulta la unidad que dice su foto en la configuración de hoy; una sin foto usa el catálogo de hoy. Las fotos anteriores no se modifican.
 - **PDF oficial (#45, D25):** al generar o modificar se arma el PDF de esa versión desde su foto y se guarda en `pdf_oficial` con su huella; nunca se sobrescribe. El PDF de consulta (con lo que pasó después) se arma cuando se pide y no se guarda. Tabla del formato OP-I-F-01: Cant (lo pedido) · Und · Material · E · R · P · D, sin valores.
 - La columna D (devolución) queda vacía en V1 (D10).
 - Sugerencias de conductor: `DISTINCT conductor` de remisiones recientes, sin tabla aparte (D15).
-- `Devolucion` e `ItemRemision.devolver_antes_de` del prototipo quedan sin uso desde el #46 (devoluciones fuera de V1, fase 2).
+
+### Qué queda del prototipo (AUD-53, #187)
+
+El prototipo se **retiró de la aplicación** en el #46. Lo que sigue en el código es para rehacer Herramientas en la fase 2; nadie lo llena y ninguna pantalla lo usa.
+
+| Qué | Estado |
+|---|---|
+| `/api/remisiones/…`, `/api/empleados/`, `/api/verificar/`; el escaneo y la firma en el celular de almacén; los receptores en el paquete del celular | Retirado: la API responde 404 |
+| Tablas `Empleado`, `RemisionPrototipo`, `ItemRemisionPrototipo`, `Firma` y `Devolucion` (de `remisiones`, no la de `solicitudes`) | Se conservan con lo que tuvieran. La aplicación no crea filas, salvo `Devolucion` por su ruta |
+| `/api/resumen/` | Activa, sin pantalla. Pide `reportes.ver` (todos menos Operativo). Cuenta solo remisiones del prototipo |
+| `/api/herramientas/pendientes/` y su Excel | Activas, sin pantalla. Piden `remision.ver_todas` (todos menos Operativo) |
+| `/api/items/<id>/devolver/` | Activa, sin pantalla. Pide `herramientas.devolver` (Almacén). Queda en la bitácora |
+| `paginas/Panel.jsx`, `paginas/Herramientas.jsx`, `services/excel.py::excel_herramientas` | Código sin ruta en la aplicación |
+| `/admin` de Django | Solo el superusuario del equipo. `Empleado`, `Firma` y `Devolucion` del prototipo se pueden editar ahí |
+
+No interfiere con la V1: la remisión nueva no lee esas tablas. Solo comparten la **serie de números** (D9), para que una remisión nueva no repita el número de una vieja. Borrarlas es deuda de la fase 2 y pide respaldo previo: `Empleado` y `Firma` pueden tener cédulas.
 
 ## Recepción (`recepcion`)
 
