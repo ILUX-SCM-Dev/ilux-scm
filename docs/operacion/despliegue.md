@@ -92,5 +92,6 @@ Primero se hace todo esto en el **entorno de pruebas**, con datos inventados, y 
 - [ ] Que la conexión cifrada a Valkey (`rediss://`) funcione sin entregar un certificado aparte.
 - [ ] Que un fallo en `migraciones` detenga el despliegue. La documentación solo dice que corre antes.
 - [ ] Que `do-connecting-ip` llegue con la IP de la persona y que, si alguien la escribe a mano, la plataforma la reemplace. Se comprueba iniciando sesión con `curl -H "do-connecting-ip: 1.2.3.4"` y mirando la IP en la bitácora.
+- [ ] Cómo programar `python manage.py limpiar_sincronizacion` una vez al día (AUD-79). El esquema de la API no trae tareas programadas; si el panel tampoco, se corre a mano cada mes. Mientras no corra solo se acumulan filas.
 - [ ] El chequeo de salud y los avisos en vivo durante una jornada completa.
 - [ ] Tiempos con la carga esperada y tamaño de la máquina ([#68](https://github.com/ILUX-SCM-Dev/ilux-scm/issues/68)).

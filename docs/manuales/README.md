@@ -9,6 +9,7 @@ Uno por perfil. Cada persona solo necesita el suyo.
 | Líder de servicios: revisas y apruebas | [Líder](lider.md) |
 | Director operativo: firmas autorizaciones | [Director](director.md) |
 | Administrador: usuarios, catálogo y configuración | [Administrador](administrador.md) |
+| Quien instala y mantiene el sistema | [Técnico](tecnico.md) |
 
 Las capturas son de una empresa inventada: los nombres, los números y las firmas no son reales. El logo y el color que verás son los de tu empresa.
 
