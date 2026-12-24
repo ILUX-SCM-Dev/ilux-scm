@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime
 from unittest import mock
 
-from django.db import OperationalError
+from django.db import OperationalError, connection
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient, APITestCase
 
@@ -277,7 +277,15 @@ class ALaVezTests(Base, TransactionTestCase):
 
         def lento(rec):
             dentro.set()  # la primera ya tiene la remisión; ahora sale la segunda copia
-            time.sleep(0.5)
+            for _ in range(200):  # y no sigue hasta que la segunda quede esperándola, tarde lo que tarde
+                with connection.cursor() as c:
+                    c.execute(
+                        "SELECT count(*) FROM pg_stat_activity"
+                        " WHERE datname = current_database() AND wait_event_type = 'Lock'"
+                    )
+                    if c.fetchone()[0]:
+                        break
+                time.sleep(0.05)
             return armar(rec)
 
         def clave_lenta(**campos):
