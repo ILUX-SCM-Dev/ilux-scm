@@ -54,7 +54,7 @@ class LoginView(APIView):
 
     def post(self, request):
         usuario = (request.data.get("username") or "").strip()
-        espera = ControlIntentos.segundos_de_bloqueo(usuario)
+        espera, ultimo_intento = ControlIntentos.apartar(usuario)
         if espera:
             minutos = -(-espera // 60)
             raise Throttled(
@@ -62,10 +62,9 @@ class LoginView(APIView):
             )
         user = authenticate(request, username=usuario, password=request.data.get("password") or "")
         if user is None:  # clave mala, usuario inexistente o desactivado: el mismo mensaje
-            bloqueado = ControlIntentos.registrar_fallo(usuario)
             # La bitácora guarda lo que se escribió: sirve para ver ataques a un usuario aunque no exista
             registrar(Registro.Accion.INICIO_FALLIDO, usuario_texto=usuario, request=request)
-            if bloqueado:
+            if ultimo_intento:
                 registrar(Registro.Accion.BLOQUEO, usuario_texto=usuario, request=request)
             raise ValidationError("Usuario o contraseña incorrectos.")
         ControlIntentos.limpiar(usuario)
