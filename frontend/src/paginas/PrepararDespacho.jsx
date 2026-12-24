@@ -62,8 +62,8 @@ export default function PrepararDespacho() {
         const r = await api.get(`/despachos/${id}/`)
         if (!consulta.vigente(turno)) return
         const ya = dActual.current
-        // La persona editó mientras llegaba la respuesta: no se le borra nada; si hay versión nueva, se avisa
-        if (!forzar && ya && revision.current !== rev) {
+        // Con cambios sin guardar no se le borra nada a la persona; si hay versión nueva, se avisa
+        if (!forzar && ya && (sucio.current || revision.current !== rev)) {
           if (r.version > ya.version) setCambioAjeno(true)
           return
         }
@@ -73,7 +73,9 @@ export default function PrepararDespacho() {
         setConflicto(false)
         setCambioAjeno(false)
       } catch (e) {
-        if (consulta.vigente(turno)) setError(e.message)
+        if (!consulta.vigente(turno)) return
+        if (forzar || !sucio.current) setError(e.message)
+        else if (e.status === 404) setCambioAjeno(true) // la descartaron mientras se editaba
       }
     },
     [id, consulta, mostrar],
@@ -85,12 +87,10 @@ export default function PrepararDespacho() {
 
   sucio.current = d !== null && !iguales(filas, aFilas(d.elementos))
 
-  // Otra pantalla de almacén cambió o descartó esta preparación: sin cambios propios se recarga; con cambios, se avisa
+  // Esta preparación cambió. El aviso no dice quién fue (D22) y puede ser el de lo que esta misma persona acaba de
+  // guardar: se compara la versión antes de decir que fue otra (AUD-84)
   useAviso(['remision.'], (m) => {
-    if (m.tipo === 'reconexion' || String(m.id) === id) {
-      if (sucio.current) setCambioAjeno(true)
-      else cargar()
-    }
+    if (m.tipo === 'reconexion' || String(m.id) === id) cargar()
   })
 
   // Respuesta de una acción propia: vale más que cualquier consulta en curso (que se pidió antes)

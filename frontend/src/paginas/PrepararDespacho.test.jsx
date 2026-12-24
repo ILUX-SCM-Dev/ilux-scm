@@ -143,9 +143,40 @@ describe('Preparar el despacho (#40)', () => {
     aviso()
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull())
     await userEvent.click(screen.getByRole('button', { name: 'Eliminar 100' }))
+    api.get.mockResolvedValue(prep({ version: 4 }))
     aviso()
     expect(await screen.findByText(/Otra persona de almacén cambió/)).toBeInTheDocument()
     aviso('otra') // de otra preparación: no importa
+  })
+
+  it('AUD-84: el aviso de lo que hizo la misma persona no se confunde con un cambio de otra', async () => {
+    api.get.mockResolvedValue(prep())
+    api.patch.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    const antes = api.get.mock.calls.length
+    aviso() // llega con cambios sin guardar, pero la versión es la que ya se ve
+    await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(antes))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText(/Otra persona de almacén/)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull() // su cambio sigue ahí
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByRole('button', { name: 'Generar remisión' })).toBeEnabled()
+  })
+
+  it('AUD-84: si la descartan mientras se edita, avisa; si solo falló la red, no', async () => {
+    api.get.mockResolvedValue(prep())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    api.get.mockRejectedValue(new ApiError('Sin conexión', 0))
+    const antes = api.get.mock.calls.length
+    aviso()
+    await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(antes))
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText(/Otra persona de almacén|Sin conexión/)).toBeNull()
+    api.get.mockRejectedValue(new ApiError('No lo encontramos', 404))
+    aviso()
+    expect(await screen.findByText(/Otra persona de almacén cambió/)).toBeInTheDocument()
   })
 
   it('descartar pide confirmación y vuelve a la solicitud', async () => {
