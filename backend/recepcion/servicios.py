@@ -111,7 +111,7 @@ def recibir(usuario, rem, *, id, version, elementos, firma, firmada_en=None, req
     """Quien escanea con su sesión recibe y firma (D16). La primera firma gana (P2). Con señal o desde la cola (D11):
     si la remisión se modificó mientras tanto, se acepta lo que se firmó (la versión escaneada) y se avisa."""
     if not puede(usuario, "remision.recibir"):
-        raise PermissionDenied("Reciben los perfiles Operativo e Ingeniería (D16).")
+        raise PermissionDenied("Solo recibe el perfil Operativo / Ingeniería.")
     rem = Remision.objects.select_for_update().get(pk=rem.pk)
     comprobar_recibible(rem)
     v = rem.versiones.defer("pdf_oficial").filter(numero=version).first()
