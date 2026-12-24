@@ -348,7 +348,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             "anulada_por",
             "no_entregada_por",
             "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
-        )
+        ).defer("recepcion__pdf_oficial")  # el PDF guardado no viaja en cada fila (AUD-65)
         if self.action != "list":
             return qs
         f = FiltrosDespachos(data=self.request.query_params)
@@ -371,7 +371,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
                 | Q(recepcion__receptor__first_name__icontains=q)
                 | Q(recepcion__receptor__last_name__icontains=q)
             )
-            if q.isdigit():
+            if q.isdecimal():  # isdigit() acepta «²», que int() no puede leer (AUD-69)
                 filtro |= Q(numero=int(q))
             qs = qs.filter(filtro)
         if p.get("proyecto"):
@@ -552,7 +552,7 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         n = self.request.query_params.get("version")
         if not n:
             return None
-        v = rem.versiones.filter(numero=n).first() if str(n).isdigit() else None
+        v = rem.versiones.filter(numero=n).first() if str(n).isdecimal() else None
         if v is None:
             raise NotFound("No existe esa versión.")
         return v

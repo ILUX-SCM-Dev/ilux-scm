@@ -1,0 +1,106 @@
+# Especificación del SCM en DigitalOcean App Platform (ADR 0005, D24). Paso a paso: docs/operacion/despliegue.md
+#
+# No lleva secretos ni nada propio del cliente. Lo que dice PENDIENTE lo define la empresa (P11, P12).
+# Antes de usarla: doctl apps spec validate .do/app.yaml
+name: scm
+region: nyc # la app de «nyc» solo se conecta a redes privadas de nyc1
+# La app sirve datos con sesión: nada debe quedar guardado en la red de distribución
+disable_edge_cache: true
+# vpc:
+#   id: PENDIENTE # la red privada donde están PostgreSQL y Valkey
+
+services:
+  - name: web
+    github: &repo
+      repo: ILUX-SCM-Dev/ilux-scm
+      branch: main
+      deploy_on_push: false # cada despliegue lo aprueba una persona (D24)
+    dockerfile_path: Dockerfile
+    http_port: 8080
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb # subir a 2 GiB solo si la prueba de carga lo pide y ILUX lo aprueba
+    health_check: # AUD-67: esta ruta responde por la IP interna y no exige Valkey
+      http_path: /api/salud/app/
+      initial_delay_seconds: 15
+      period_seconds: 10
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 6
+    termination:
+      drain_seconds: 15 # deja terminar lo que se está guardando
+    envs:
+      # Si falta, la app no arranca. Los QR se firman con ella: guardarla en el gestor de claves y no cambiarla
+      - key: DJANGO_SECRET_KEY
+        scope: RUN_TIME
+        type: SECRET
+      - key: DATABASE_URL # usuario sin privilegios (scripts/operacion/usuarios_base.sql)
+        scope: RUN_TIME
+        value: ${bd.DATABASE_URL}
+      - key: DATABASE_CA_CERT # con el certificado se comprueba que el servidor sea el correcto (#193)
+        scope: RUN_TIME
+        value: ${bd.CA_CERT}
+      - key: VALKEY_URL
+        scope: RUN_TIME
+        value: ${valkey.DATABASE_URL}
+      - key: DJANGO_ALLOWED_HOSTS
+        scope: RUN_TIME
+        value: ${APP_DOMAIN}
+      - key: DJANGO_CSRF_TRUSTED_ORIGINS
+        scope: RUN_TIME
+        value: ${APP_URL}
+      - key: SCM_URL_PUBLICA # la dirección que queda impresa en los QR: el dominio definitivo (P12)
+        scope: RUN_TIME
+        value: ${APP_URL}
+
+jobs:
+  - name: migraciones # corre antes de cada despliegue, con el usuario dueño de las tablas (D26)
+    kind: PRE_DEPLOY
+    github: *repo
+    dockerfile_path: Dockerfile
+    run_command: python manage.py migrate --noinput
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    envs:
+      - key: DJANGO_SECRET_KEY # la configuración la exige; migrar no la usa, así que va una distinta a la de la web
+        scope: RUN_TIME
+        type: SECRET
+      - key: DJANGO_ALLOWED_HOSTS
+        scope: RUN_TIME
+        value: localhost
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: ${bd-migra.DATABASE_URL}
+      - key: DATABASE_CA_CERT
+        scope: RUN_TIME
+        value: ${bd-migra.CA_CERT}
+
+databases:
+  # El mismo clúster dos veces: cambia el usuario con el que se entra
+  - name: bd
+    engine: PG
+    version: "17"
+    production: true
+    cluster_name: scm-pg # PENDIENTE: el nombre del clúster contratado
+    db_name: scm
+    db_user: scm_app
+  - name: bd-migra
+    engine: PG
+    version: "17"
+    production: true
+    cluster_name: scm-pg
+    db_name: scm
+    db_user: scm_migra
+  - name: valkey
+    engine: VALKEY
+    version: "8"
+    production: true
+    cluster_name: scm-valkey # PENDIENTE
+
+# domains: # PENDIENTE (P12)
+#   - domain: scm.ejemplo.com
+#     type: PRIMARY
+#     minimum_tls_version: "1.2"
+
+alerts:
+  - rule: DEPLOYMENT_FAILED
+  - rule: DOMAIN_FAILED

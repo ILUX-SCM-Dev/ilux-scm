@@ -4,6 +4,7 @@ Las hojas llevan una Tabla de Excel con nombre fijo y el encabezado en la fila 1
 pueda usar 'List rows present in a table'. Por eso el diseño no agrega filas encima de la tabla.
 """
 
+from copy import copy
 from io import BytesIO
 
 from django.utils import timezone
@@ -36,6 +37,19 @@ def _local(dt):
     return timezone.localtime(dt).replace(tzinfo=None) if dt else None
 
 
+def _dar_estilo(c, enc, estado, formato):
+    c.font = Font(name=FUENTE, size=10.5, color=TINTA)
+    c.border = BASE
+    c.alignment = Alignment(vertical="center", horizontal="right" if enc in NUMEROS else "left", indent=1)
+    if estado:
+        letra, fondo = ESTADOS[estado]
+        c.font = Font(name=FUENTE, size=10.5, bold=True, color=letra)
+        c.fill = PatternFill("solid", fgColor=fondo)
+        c.alignment = Alignment(vertical="center", horizontal="center")
+    if formato:
+        c.number_format = formato
+
+
 def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=None):
     empresa = Empresa.actual()
     relleno = PatternFill("solid", fgColor=empresa.color_principal.lstrip("#"))
@@ -51,28 +65,26 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
             vertical="center", horizontal="right" if c.value in NUMEROS else "left", indent=1, wrap_text=True
         )
     ws.row_dimensions[1].height = 28
+    # Armar el estilo de cada celda es lo más lento de un libro grande (AUD-57): se arma una vez por columna y se copia
+    estilos, contenido = {}, [0] * len(encabezados)
     for fila in ws.iter_rows(min_row=2):
         ws.row_dimensions[fila[0].row].height = 20
-        for c in fila:
-            enc = encabezados[c.column - 1]
-            c.font = Font(name=FUENTE, size=10.5, color=TINTA)
-            c.border = BASE
-            c.alignment = Alignment(vertical="center", horizontal="right" if enc in NUMEROS else "left", indent=1)
-            if c.value in ESTADOS and enc in ("Estado", "Vencida"):
-                letra, fondo = ESTADOS[c.value]
-                c.font = Font(name=FUENTE, size=10.5, bold=True, color=letra)
-                c.fill = PatternFill("solid", fgColor=fondo)
-                c.alignment = Alignment(vertical="center", horizontal="center")
-    for i, h in enumerate(encabezados, 1):
+        for i, c in enumerate(fila):
+            enc = encabezados[i]
+            estado = c.value if enc in ("Estado", "Vencida") and c.value in ESTADOS else None
+            clave = (enc, estado, c.number_format)  # openpyxl ya les puso el suyo a las fechas
+            if clave in estilos:
+                c._style = copy(estilos[clave])
+            else:
+                _dar_estilo(c, enc, estado, (formatos or {}).get(enc))
+                estilos[clave] = c._style
+            if c.value is not None:
+                contenido[i] = max(contenido[i], len(str(c.value)))
+    for i, h in enumerate(encabezados):
         # ancho = el mayor entre el indicado, el del encabezado y el del contenido más largo (tope 60)
-        contenido = max((len(str(c.value)) for c in ws[get_column_letter(i)][1:] if c.value is not None), default=0)
-        ws.column_dimensions[get_column_letter(i)].width = min(
-            max((anchos or {}).get(h, 0), len(str(h)) + 4, contenido + 4, 12), 60
+        ws.column_dimensions[get_column_letter(i + 1)].width = min(
+            max((anchos or {}).get(h, 0), len(str(h)) + 4, contenido[i] + 4, 12), 60
         )
-    for col, fmt in (formatos or {}).items():
-        idx = encabezados.index(col) + 1
-        for r in range(2, ws.max_row + 1):
-            ws.cell(row=r, column=idx).number_format = fmt
     ws.freeze_panes = "A2"
     ws.sheet_properties.tabColor = "F3B600"
     ws.sheet_view.showGridLines = False

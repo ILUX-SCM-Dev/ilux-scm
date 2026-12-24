@@ -1,6 +1,7 @@
 """Exportación completa de los datos en un Excel (#67, D19): la empresa saca su información sin llamar al equipo.
 
-Una hoja por tipo de dato. Nunca incluye contraseñas ni imágenes de firmas (solo quién firmó y cuándo).
+Una hoja por tipo de dato. Nunca incluye contraseñas ni imágenes de firmas (solo quién firmó y cuándo). Las consultas
+dejan por fuera los PDF guardados: vendrían una vez por fila y llenarían la memoria (AUD-65).
 """
 
 from io import BytesIO
@@ -112,6 +113,7 @@ def exportar_todo():
     remisiones = (
         Remision.objects.exclude(estado=Remision.Estado.EN_PREPARACION)
         .select_related("solicitud", "proyecto", "cliente", "generada_por", "recepcion__receptor")
+        .defer("recepcion__pdf_oficial")
         .order_by("generada_en")
     )
     nombre = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
@@ -158,7 +160,7 @@ def exportar_todo():
             for r in remisiones
         ],
     )
-    recibido = {x.elemento_id: x for x in RecepcionElemento.objects.select_related("recepcion").all()}
+    recibido = {x.elemento_id: x for x in RecepcionElemento.objects.all()}
     _hoja(
         wb,
         "Ítems de remisión",
@@ -192,6 +194,7 @@ def exportar_todo():
             for i in ElementoRemision.objects.filter(version__vigente=True)
             .exclude(version__remision__estado=Remision.Estado.EN_PREPARACION)
             .select_related("version__remision", "material")
+            .defer("version__pdf_oficial", "version__contenido")
             .order_by("version__remision__generada_en", "orden")
         ],
     )

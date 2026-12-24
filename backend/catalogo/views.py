@@ -1,6 +1,6 @@
 from django.db import transaction
 from django.db.models import Q
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
@@ -14,6 +14,16 @@ from notificaciones.eventos import publicar
 from .models import Grupo, Material
 from .serializers import GrupoSerializer, MaterialCompactoSerializer, MaterialSerializer
 from .services import ErrorImportacion, importar
+
+
+class FiltrosMateriales(serializers.Serializer):
+    """Uno que no vale responde 400 `validacion`, nunca 500 (AUD-69)."""
+
+    search = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    tipo = serializers.CharField(required=False, allow_blank=True)
+    grupo = serializers.CharField(required=False, allow_blank=True)
+    activo = serializers.CharField(required=False, allow_blank=True)
+    todos = serializers.CharField(required=False, allow_blank=True)
 
 
 class MaterialViewSet(
@@ -47,7 +57,9 @@ class MaterialViewSet(
 
     def get_queryset(self):
         qs = Material.objects.select_related("grupo")
-        p = self.request.query_params
+        f = FiltrosMateriales(data=self.request.query_params)
+        f.is_valid(raise_exception=True)
+        p = f.validated_data
         if p.get("activo") in ("0", "1"):
             qs = qs.filter(activo=p["activo"] == "1")
         elif self.action == "list" and p.get("todos") != "1":
@@ -56,7 +68,7 @@ class MaterialViewSet(
             qs = qs.filter(tipo=p["tipo"].upper())
         if p.get("grupo"):
             qs = qs.filter(grupo__nombre=p["grupo"])
-        q = (p.get("search") or "").strip()
+        q = p.get("search")
         if q:
             cond = Q()
             for palabra in q.split():
