@@ -198,6 +198,28 @@ class BloqueoTests(Base):
         self.assertEqual(self.login("x", "fantasma").status_code, 429)
 
 
+class DatosMalFormadosTests(Base):
+    """AUD-69: con un usuario o una clave que no son texto respondía 500, incluso sin sesión."""
+
+    def test_inicio_de_sesion(self):
+        c = APIClient(raise_request_exception=False)
+        for usuario, clave in [({"a": 1}, "x"), ([1], "x"), ("ana", {"a": 1}), ("ana", ["x"]), (5, "x"), ("ana", 5)]:
+            with self.subTest(usuario=usuario, clave=clave):
+                self.assertEqual(self.login(clave, usuario, c=c).status_code, 400)
+
+    def test_cambiar_la_clave(self):
+        c = APIClient(raise_request_exception=False)
+        c.force_authenticate(self.user)
+        for nueva in ({"a": 1}, ["x"], 5):
+            r = c.post("/api/auth/cambiar-clave/", {"actual": CLAVE, "nueva": nueva}, format="json")
+            self.assertEqual(r.status_code, 400, nueva)
+
+    def test_una_clave_con_espacios_al_borde_sigue_sirviendo(self):
+        self.user.set_password(" con espacios 2026 ")
+        self.user.save()
+        self.assertEqual(self.login(" con espacios 2026 ").status_code, 200)
+
+
 class LimiteDePeticionesTests(Base):
     @mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"login": "3/min"})
     def test_el_inicio_de_sesion_tiene_limite_por_ip(self):
