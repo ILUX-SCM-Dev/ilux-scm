@@ -334,7 +334,7 @@ function Consecutivos() {
           onCambio={setNuevo}
           min={estado.remision.siguiente + 1}
           error={error}
-          ayuda="Para seguir la numeración de las remisiones de papel (D9). Solo hacia adelante: un número usado no se repite."
+          ayuda="Para seguir la numeración de las remisiones de papel. Solo hacia adelante: un número usado no se repite."
         />
         <button type="button" className="btn btn-sec" disabled={!nuevo} onClick={fijar}>
           Fijar

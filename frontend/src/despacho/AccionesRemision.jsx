@@ -94,7 +94,7 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
           titulo="La remisión no llegó a la obra"
           ruta="no-entregada"
           boton="Marcar como pendiente de entrega"
-          texto="Para un siniestro, una no entrega u otra causa (D29). Sigue contando como enviada; después se puede volver a despachar, modificar o anular."
+          texto="Para un siniestro, una no entrega u otra causa. Sigue contando como enviada; después se puede volver a despachar, modificar o anular."
           onCerrar={cerrar}
           onHecho={listo}
           onVerActual={onVerActual}
