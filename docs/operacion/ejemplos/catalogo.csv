@@ -1,0 +1,8 @@
+﻿codigo;nombre;grupo;unidad;tipo
+EJ-001;Cable de cobre aislado 12 AWG negro;CABLES;MT;MATERIAL
+EJ-002;Tubería EMT de 3/4 de pulgada;TUBERIA;TR;MATERIAL
+EJ-003;Tornillo autoperforante de 1/2 x 8;TORNILLERIA;UNIDAD;MATERIAL
+EJ-004;Grasa conductora;QUIMICOS;KG;MATERIAL
+EJ-005;Pintura señalización amarilla;PINTURAS;CANECA;MATERIAL
+00126-1;Taladro percutor de 1/2;HERRAMIENTA MANO;UNIDAD;HERRAMIENTA
+H0000102;Planta eléctrica portátil;EQUIPOS;UNIDAD;EQUIPO

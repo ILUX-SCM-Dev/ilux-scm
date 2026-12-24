@@ -1,8 +1,11 @@
 """Panel de catálogo: importador con vista previa, bitácora y exportación completa (#67)."""
 
 import io
+import tempfile
+from pathlib import Path
 from unittest import mock
 
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 from openpyxl import load_workbook
 from rest_framework.test import APIClient
@@ -58,6 +61,43 @@ class ImportadorTests(TestCase):
         r = self.subir(archivo(["400,,CABLES,MT,"]))
         self.assertEqual(r.status_code, 400)
         self.assertFalse(Material.objects.filter(codigo="400").exists())
+
+    def test_una_fila_que_no_cabe_es_un_error_de_esa_fila_y_no_un_500(self):
+        filas = [f"400,{'N' * 256},CABLES,MT,", f"{'4' * 21},A,CABLES,MT,", f"402,B,{'G' * 81},MT,"]
+        d = self.subir(archivo(filas), vista_previa="1").json()
+        self.assertEqual([e["fila"] for e in d["errores"]], [2, 3, 4])
+        self.assertIn("El nombre tiene más de 255 letras", d["errores"][0]["motivo"])
+        self.assertEqual(self.subir(archivo(filas)).status_code, 400)
+
+    def consola(self, filas, *opciones):
+        with tempfile.TemporaryDirectory() as d:
+            ruta = Path(d) / "catalogo.csv"
+            ruta.write_bytes(archivo(filas).getvalue())
+            salida = io.StringIO()
+            try:
+                call_command("importar_catalogo", str(ruta), *opciones, stdout=salida, no_color=True)
+            except CommandError as e:
+                return salida.getvalue(), str(e)
+        return salida.getvalue(), ""
+
+    def test_vista_previa_por_consola_dice_que_haria_y_no_guarda(self):
+        antes = list(Material.objects.order_by("codigo").values())
+        dice, error = self.consola(
+            ["100,Cable 12 AWG,CABLES,MT,", "300,Guantes,EPP,UNIDAD,EQUIPO"], "--vista-previa", "--desactivar-faltantes"
+        )
+        self.assertEqual(error, "")
+        self.assertIn("Nuevos: 1   Cambian: 1   Iguales: 0", dice)
+        self.assertIn("Se archivarían 1", dice)
+        self.assertIn("Grupos que se crearían: EPP", dice)
+        self.assertIn("nombre: Cable 12 → Cable 12 AWG", dice)
+        self.assertEqual(list(Material.objects.order_by("codigo").values()), antes)
+        self.assertFalse(Grupo.objects.filter(nombre="EPP").exists())
+
+    def test_vista_previa_por_consola_explica_cada_fila_mala_y_termina_con_error(self):
+        dice, error = self.consola(["400,,CABLES,MT,", "401,A,G,GALON,", "402,B,G,GALON,"], "--vista-previa")
+        self.assertIn("corregir", error)
+        self.assertIn("2 × Unidad desconocida: GALON", dice)
+        self.assertIn("Fila 2 [400]: Falta el código o el nombre", dice)
 
     def test_aplicar_queda_en_la_bitacora_y_avisa_en_vivo(self):
         with mock.patch("catalogo.views.publicar") as pub, self.captureOnCommitCallbacks(execute=True):
