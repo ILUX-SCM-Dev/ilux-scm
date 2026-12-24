@@ -130,7 +130,7 @@ def _decorar(estado, empresa, titulo="Remisión de materiales", documento="remis
     """Encabezado (logo y banda del color de la empresa), pie y marca de agua.
 
     La solicitud (#37) usa el mismo encabezado con su título, su formato y su marca ("CANCELADA"). `referencia`:
-    de qué documento es cada hoja, junto al número de página (el soporte de recepción, #51).
+    de qué documento es cada hoja, junto al número de página (regla 9 de CLAUDE.md, AUD-75).
     """
     principal = colors.HexColor(empresa.color_principal)
     logo = _logo(empresa)

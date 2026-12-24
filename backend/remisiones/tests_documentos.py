@@ -2,9 +2,13 @@
 
 import hashlib
 from io import BytesIO
+from unittest.mock import patch
 
 from openpyxl import load_workbook
+from reportlab.pdfgen.canvas import Canvas
 from rest_framework.test import APIClient, APITestCase
+
+from catalogo.models import Material
 
 from .documentos import remision_de_token, token_qr, vista
 from .models import Remision, VersionRemision
@@ -99,6 +103,22 @@ class DocumentosTests(Ayudas, APITestCase):
         r = self.como(self.alm).get(f"/api/despachos/{g['id']}/pdf/?version=1")
         self.assertEqual(r.status_code, 200)
         self.assertTrue(VersionRemision.objects.get(remision_id=g["id"]).pdf_sha256)
+
+    def test_cada_hoja_dice_de_que_documento_es(self):
+        # AUD-75: desde la segunda solo decía «Página 2», y sueltas no se sabía de cuál remisión eran
+        otros = [Material.objects.create(codigo=f"H-{i}", nombre=f"M {i}", grupo=self.cable.grupo) for i in range(45)]
+        filas = [{"material": m.id, "cantidad": "2"} for m in otros]
+        s = self.autorizada()
+        g = self.remision(s, filas)
+        for ruta, texto, hojas in (
+            (f"/api/despachos/{g['id']}/pdf/", f"Remisión {g['numero_texto']} v1", 2),
+            (f"/api/solicitudes/{s['id']}/pdf/", f"Solicitud {s['numero']}", 1),
+        ):
+            with patch.object(Canvas, "drawRightString", autospec=True) as dibujado:
+                self.assertEqual(self.como(self.lider).get(ruta).status_code, 200)
+            pies = [c.args[3] for c in dibujado.call_args_list if "Página" in c.args[3]]
+            self.assertGreaterEqual(len(pies), hojas)
+            self.assertEqual(pies, [f"{texto} · Página {n}" for n in range(1, len(pies) + 1)])
 
     def test_permisos_y_preparacion(self):
         s, g = self.generada()

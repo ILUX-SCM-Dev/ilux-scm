@@ -248,6 +248,7 @@ def generar_pdf(sol, ver_firmas):
         titulo="Solicitud de materiales y servicio",
         documento="solicitud",
         marca="CANCELADA" if sol.estado == E.CANCELADA else "",
+        referencia=f"Solicitud {sol.numero}",
     )
     doc.addPageTemplates([PageTemplate(id="solicitud", frames=[marco], onPage=decorar)])
 
