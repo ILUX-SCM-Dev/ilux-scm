@@ -2,15 +2,18 @@
 (también desde la cola sin señal, con Idempotency-Key)."""
 
 from django.db import transaction
+from django.db.models import Prefetch, prefetch_related_objects
 from django.http import HttpResponse
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from configuracion.consecutivos import formato_remision
+from configuracion.models import Empresa
 from cuentas.permisos import puede
 from remisiones.documentos import remision_de_token
-from remisiones.models import Remision
+from remisiones.models import ElementoRemision, Remision, VersionRemision
 from remisiones.serializers import FirmaEntradaSerializer
 from sincronizacion.idempotencia import idempotente
 
@@ -20,14 +23,28 @@ from .models import RecepcionElemento
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
-def para_recibir(rem):
+VIGENTES = Prefetch(
+    "versiones",
+    queryset=VersionRemision.objects.filter(vigente=True)
+    .defer("pdf_oficial")
+    .prefetch_related(
+        Prefetch("elementos", ElementoRemision.objects.select_related("material").order_by("orden", "id"), "leidos")
+    ),
+    to_attr="vigentes",
+)
+
+
+def para_recibir(rem, empresa=None):
     """La remisión tal como la ve quien recibe: la versión vigente, con los nombres y las unidades de su foto (AUD-36,
-    AUD-50). Es también lo que descarga el celular para recibir sin señal."""
-    v = rem.versiones.defer("pdf_oficial").get(vigente=True)
-    datos = servicios.datos_de_la_version(v)
+    AUD-50). Es también lo que descarga el celular para recibir sin señal: ahí vienen muchas, y por eso la versión
+    se lee con VIGENTES (AUD-73)."""
+    if not hasattr(rem, "vigentes"):
+        prefetch_related_objects([rem], VIGENTES)
+    v = rem.vigentes[0]
+    datos = servicios.datos_de_la_version(v, v.leidos)
     sol = rem.solicitud
     elementos = []
-    for e in v.elementos.order_by("orden", "id"):
+    for e in v.leidos:
         elementos.append(
             {
                 "id": e.pk,
@@ -40,7 +57,7 @@ def para_recibir(rem):
     recepcion = servicios.resumen(rem.recepcion) if hasattr(rem, "recepcion") else None
     return {
         "id": str(rem.pk),
-        "numero_texto": rem.numero_texto,
+        "numero_texto": formato_remision(rem.numero, empresa),
         "estado": rem.estado,
         "estado_nombre": rem.get_estado_display(),
         "version": v.numero,
@@ -145,7 +162,9 @@ def paquete(usuario):
         return []
     qs = (
         Remision.objects.filter(estado__in=servicios.RECIBIBLES, proyecto__archivado=False, recepcion__isnull=True)
-        .select_related("solicitud", "proyecto", "cliente")
+        .select_related("solicitud", "proyecto", "cliente", "recepcion")  # así `hasattr` no consulta por cada una
+        .prefetch_related(VIGENTES)
         .order_by("-despachada_en")[:200]
     )
-    return [para_recibir(r) for r in qs]
+    empresa = Empresa.actual()  # una vez, no por remisión (AUD-73)
+    return [para_recibir(r, empresa) for r in qs]

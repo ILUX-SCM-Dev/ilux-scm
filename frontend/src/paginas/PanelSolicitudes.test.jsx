@@ -99,6 +99,15 @@ describe('Panel de la líder (#33)', () => {
     expect(await screen.findByText('DETALLE')).toBeInTheDocument()
   })
 
+  it('AUD-73: diez avisos seguidos piden la lista una vez, no diez', async () => {
+    montar()
+    await screen.findByText('SOL-2030-0001')
+    const antes = api.get.mock.calls.length
+    for (let i = 0; i < 10; i++)
+      window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'solicitud.enviada', id: `u${i}` } }))
+    await waitFor(() => expect(api.get.mock.calls.length).toBe(antes + 1))
+  })
+
   it('AUD-18: si cambia el filtro antes de que llegue la respuesta anterior, se ve solo el filtro vigente', async () => {
     let soltar
     api.get.mockImplementation((ruta) => {

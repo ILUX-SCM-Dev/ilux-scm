@@ -8,8 +8,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from catalogo.models import Material
-from catalogo.serializers import MaterialCompactoSerializer
+from catalogo.serializers import catalogo_compacto
 from configuracion.api import UnidadSerializer, datos_publicos
 from configuracion.models import Empresa, Unidad
 from proyectos.models import Cliente, Proyecto
@@ -24,9 +23,7 @@ class PaqueteView(APIView):
                 "generado": timezone.now(),
                 "empresa": datos_publicos(Empresa.actual()),
                 "unidades": UnidadSerializer(Unidad.objects.filter(activa=True), many=True).data,
-                "catalogo": MaterialCompactoSerializer(
-                    Material.objects.select_related("grupo").filter(activo=True), many=True
-                ).data,
+                "catalogo": catalogo_compacto(),
                 # Solo los activos, con su cliente: al elegir el proyecto sin señal, el cliente se llena solo (#65)
                 "proyectos": ProyectoCompactoSerializer(
                     Proyecto.objects.filter(archivado=False).select_related("cliente"), many=True

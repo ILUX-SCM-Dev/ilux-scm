@@ -51,15 +51,15 @@ def comprobar_recibible(rem):
         raise NoRecibible(f"No se puede recibir: la remisión está «{rem.get_estado_display()}».")
 
 
-def datos_de_la_version(version):
+def datos_de_la_version(version, elementos=None):
     """{material_id: {codigo, nombre, unidad, admite_decimales}} tal como se emitió la versión (RN9, AUD-50).
 
     Sale de su foto (`contenido`). Lo que la foto no tenga se toma de la configuración de hoy, sin inventar el dato
     histórico: todo, en las versiones sin foto (antes de AUD-36); si la unidad de la foto admite decimales, en las que
-    se emitieron antes de AUD-50."""
+    se emitieron antes de AUD-50. `elementos`: los de la versión, si ya se leyeron con su material."""
     foto = {e["material"]: e for e in (version.contenido or {}).get("elementos", [])}
     datos = {}
-    for e in version.elementos.select_related("material"):
+    for e in version.elementos.select_related("material") if elementos is None else elementos:
         m = e.material
         d = {c: foto.get(m.pk, {}).get(c, getattr(m, c)) for c in ("codigo", "nombre", "unidad")}
         d["admite_decimales"] = foto.get(m.pk, {}).get(

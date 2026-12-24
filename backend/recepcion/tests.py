@@ -9,6 +9,7 @@ from unittest import mock
 
 from django.db import OperationalError, connection
 from django.test import TransactionTestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient, APITestCase
 
 from auditoria.models import ImagenFirma, Registro
@@ -227,6 +228,18 @@ class RecibirTests(Base, APITestCase):
         self.assertEqual(self.como(self.alm).get("/api/sincronizacion/paquete/").json()["remisiones"], [])
         self.recibir(paq[0])
         self.assertEqual(self.como(self.op2).get("/api/sincronizacion/paquete/").json()["remisiones"], [])
+
+    def test_el_paquete_no_consulta_mas_con_mas_remisiones(self):
+        # AUD-73: hacía seis consultas por cada remisión en camino, y lo bajan todos los operativos en cada cambio
+        self.despachada()
+        c = self.como(self.op2)
+        with CaptureQueriesContext(connection) as una:
+            c.get("/api/sincronizacion/paquete/")
+        for _ in range(3):
+            self.despachada()
+        with CaptureQueriesContext(connection) as cuatro:
+            filas = c.get("/api/sincronizacion/paquete/").json()["remisiones"]
+        self.assertEqual((len(filas), len(cuatro)), (4, len(una)))
 
     def test_documentos_llevan_la_recepcion(self):
         _, d = self.despachada()

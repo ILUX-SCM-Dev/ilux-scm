@@ -4,7 +4,7 @@ import { api, usarCopiaLocal } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
-import { useAviso } from '../vivo/useAviso.js'
+import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import { guardarParaSinSenal } from '../solicitudes/detalle.js'
 import { leerEnCurso } from '../solicitudes/formulario.js'
 import { guardarEnLista, leerLista } from '../solicitudes/lista.js'
@@ -100,7 +100,7 @@ export default function MisSolicitudes() {
   }, [cargar, online, version, numero])
 
   // Al llegar un aviso de alguna solicitud suya (#66), se vuelve a pedir la lista
-  useAviso(['solicitud.'], () => cargar())
+  useAviso(['solicitud.'], () => cargar(), CADA_LISTA)
 
   async function masResultados() {
     const turno = consulta.actual()
