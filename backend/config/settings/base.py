@@ -230,5 +230,10 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {"simple": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"}},
     "handlers": {"consola": {"class": "logging.StreamHandler", "formatter": "simple"}},
-    "loggers": {"scm": {"handlers": ["consola"], "level": "INFO", "propagate": False}},
+    "loggers": {
+        "scm": {"handlers": ["consola"], "level": "INFO", "propagate": False},
+        # Los errores 500, con su traza (AUD-70). De fábrica Django solo los escribe con DEBUG; en producción los manda
+        # por correo, que aquí no está configurado: se perdían
+        "django": {"handlers": ["consola"], "level": "INFO", "propagate": False},
+    },
 }
