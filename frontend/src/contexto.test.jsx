@@ -282,6 +282,34 @@ describe('avisos en vivo en la app (#66)', () => {
     await waitFor(() => expect(ctx.maestros.remisiones).toHaveLength(4))
   })
 
+  it('AUD-81: el catálogo que no cambió no vuelve a bajar y se conserva', async () => {
+    vi.stubGlobal('WebSocket', Ws)
+    const pedidas = []
+    const respuestas = [
+      { catalogo: [{ codigo: 'A' }], catalogo_huella: 'h1', remisiones: [] },
+      { catalogo: null, catalogo_huella: 'h1', remisiones: [{ id: 'r1' }] },
+      { catalogo: [{ codigo: 'A' }, { codigo: 'B' }], catalogo_huella: 'h2', remisiones: [] },
+    ]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url) => {
+        if (String(url).includes('/notificaciones/')) return json({ no_leidas: 0, results: [] })
+        if (!String(url).includes('/sincronizacion/paquete/')) return Promise.reject(new TypeError('x'))
+        pedidas.push(String(url).split('/paquete/')[1])
+        return json({ proyectos: [], unidades: [], ...respuestas[pedidas.length - 1] })
+      }),
+    )
+    montar(B)
+    await waitFor(() => expect(ctx.maestros.catalogo).toHaveLength(1))
+    await act(async () => void (await ctx.cargarMaestros()))
+    expect(ctx.maestros.remisiones).toEqual([{ id: 'r1' }]) // lo demás sí se actualiza
+    expect(ctx.maestros.catalogo).toEqual([{ codigo: 'A' }])
+    expect((await leerDato('paquete')).catalogo).toEqual([{ codigo: 'A' }]) // sirve sin señal
+    await act(async () => void (await ctx.cargarMaestros()))
+    expect(ctx.maestros.catalogo).toHaveLength(2)
+    expect(pedidas).toEqual(['', '?catalogo=h1', '?catalogo=h1'])
+  })
+
   it('sin sesión no abre el canal', async () => {
     vi.stubGlobal('WebSocket', Ws)
     Ws.ultimo = null

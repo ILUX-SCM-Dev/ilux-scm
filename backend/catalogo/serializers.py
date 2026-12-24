@@ -1,3 +1,7 @@
+import hashlib
+
+from django.db.models import StringAgg, TextField, Value
+from django.db.models.functions import MD5, Cast, Concat
 from rest_framework import serializers
 
 from configuracion.models import unidades
@@ -41,13 +45,15 @@ class MaterialSerializer(serializers.ModelSerializer):
         return instance
 
 
+COMPACTO = ("id", "codigo", "nombre", "grupo__nombre", "unidad", "tipo")
+
+
 def catalogo_compacto():
     """El catálogo activo completo, para guardarlo en el dispositivo (modo sin conexión).
 
     Son miles de filas y se pide mucho: se arma directo de la consulta, sin un objeto ni un serializer por fila
     (AUD-73)."""
     decimales = {c: u["admite_decimales"] for c, u in unidades().items()}
-    campos = ("id", "codigo", "nombre", "grupo__nombre", "unidad", "tipo")
     return [
         {
             "id": pk,
@@ -58,8 +64,19 @@ def catalogo_compacto():
             "tipo": tipo,
             "admite_decimales": decimales.get(unidad, False),
         }
-        for pk, codigo, nombre, grupo, unidad, tipo in Material.objects.filter(activo=True).values_list(*campos)
+        for pk, codigo, nombre, grupo, unidad, tipo in Material.objects.filter(activo=True).values_list(*COMPACTO)
     ]
+
+
+def huella_catalogo():
+    """Cambia cuando cambia algo de lo que lleva `catalogo_compacto`, venga de donde venga (la app, el importador o la
+    consola). Con ella el celular baja el catálogo solo si cambió (AUD-81). La calcula PostgreSQL: es más barato que
+    traer miles de filas."""
+    partes = [x for c in COMPACTO for x in (Cast(c, TextField()), Value("\x1f", TextField()))]
+    filas = MD5(StringAgg(Concat(*partes), Value("\x1e", TextField()), order_by="id"))
+    materiales = Material.objects.filter(activo=True).order_by().aggregate(h=filas)["h"]
+    decimales = sorted((c, u["admite_decimales"]) for c, u in unidades().items())
+    return hashlib.sha256(repr((COMPACTO, materiales, decimales)).encode()).hexdigest()[:24]
 
 
 class GrupoSerializer(serializers.ModelSerializer):

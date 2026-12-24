@@ -15,7 +15,7 @@
 
 | Almacén local | Contenido | Se actualiza |
 |---|---|---|
-| `catalogo` | Elementos activos: id, código, nombre, unidad, tipo | Al iniciar sesión, con `?desde=` y con el aviso `catalogo.cambio` |
+| `catalogo` | Elementos activos: id, código, nombre, unidad, tipo | Con el paquete (al iniciar sesión, al volver la señal y con los avisos), pero solo baja si cambió: el celular manda la huella del que tiene (AUD-81) |
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
 | `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
