@@ -129,8 +129,13 @@ else:  # demo con túnel en un solo proceso
 # Capa de Channels: reparte los avisos en vivo entre todos los procesos del servidor (D22). Sin Valkey (demo con
 # túnel, un solo proceso) basta la capa en memoria.
 if VALKEY_URL:
+    # Cada canal espera mensajes de a 5 segundos y el cliente de Redis también se rinde a los 5: al empatar, el canal
+    # sin mensajes se caía (AUD-80). El límite tiene que ser mayor que esa espera.
     CHANNEL_LAYERS = {
-        "default": {"BACKEND": "channels_redis.core.RedisChannelLayer", "CONFIG": {"hosts": [VALKEY_URL]}}
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [{"address": VALKEY_URL, "socket_timeout": 10}]},
+        }
     }
 else:
     CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}}
