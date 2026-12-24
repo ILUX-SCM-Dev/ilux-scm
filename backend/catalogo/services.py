@@ -29,6 +29,12 @@ COLUMNAS = {
 REQUERIDAS = ("codigo", "nombre", "grupo", "unidad")
 MAX_ERRORES = 200
 MAX_MUESTRA = 50
+# Lo que cabe en la base: sin esto, una fila larga pasaba la vista previa y fallaba con 500 al aplicar
+LARGOS = [
+    ("codigo", "El código", Material._meta.get_field("codigo").max_length),
+    ("nombre", "El nombre", Material._meta.get_field("nombre").max_length),
+    ("grupo", "El grupo", Grupo._meta.get_field("nombre").max_length),
+]
 
 # Grupos con el mismo significado y distinto nombre en el Excel
 ALIAS_GRUPOS = {"MARCACIONES": "MARCACION"}
@@ -127,6 +133,8 @@ def analizar(df, desactivar_faltantes=False):
             motivo = f"Unidad desconocida: {fila.unidad or '(vacía)'}. Créala en Gestión > Unidades."
         elif getattr(fila, "tipo", "") and fila.tipo not in Material.Tipo.values:
             motivo = f"Tipo desconocido: {fila.tipo} (MATERIAL, HERRAMIENTA o EQUIPO)."
+        else:
+            motivo = next((f"{q} tiene más de {n} letras." for c, q, n in LARGOS if len(getattr(fila, c)) > n), None)
         if motivo:
             errores.append({"fila": int(i), "codigo": fila.codigo, "motivo": motivo})
             continue
@@ -155,9 +163,13 @@ def analizar(df, desactivar_faltantes=False):
     if desactivar_faltantes:
         en_archivo = set(df.codigo)
         a_archivar = sum(1 for c, m in existentes.items() if m.activo and c not in en_archivo)
+    # Un grupo mal escrito no es un error, pero crea otro: por eso la vista previa los nombra
+    grupos = {ALIAS_GRUPOS.get(f.grupo, f.grupo) for f in filas_ok}
+    grupos_nuevos = sorted(grupos - set(Grupo.objects.values_list("nombre", flat=True)))
     return {
         "resumen": {**cuenta, "a_archivar": a_archivar, "errores": len(errores), "filas": len(df)},
         "errores": errores[:MAX_ERRORES],
+        "grupos_nuevos": grupos_nuevos,
         "muestra": muestra,
         "_filas": filas_ok,
     }
