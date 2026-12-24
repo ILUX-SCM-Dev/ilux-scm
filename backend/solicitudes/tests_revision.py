@@ -163,6 +163,9 @@ class CancelarYDocumentosTests(Base):
         otro = usuario("op2", OPERATIVO)
         self.assertEqual(self.como(otro).get(f"/api/solicitudes/{s['id']}/pdf/").status_code, 404)
         self.assertEqual(self.como(otro).get(f"/api/solicitudes/{s['id']}/excel/").status_code, 404)
+        # AUD-77: la pantalla mostraba «No Solicitud matches the given query.»
+        r = self.como(otro).get(f"/api/solicitudes/{s['id']}/")
+        self.assertEqual((r.status_code, r.json()["detail"]), (404, "No lo encontramos, o tu perfil no puede verlo."))
 
     def test_la_imagen_de_la_firma_solo_va_en_el_pdf_de_quien_la_puede_ver(self):
         s = self.autorizada()
