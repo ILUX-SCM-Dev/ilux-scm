@@ -233,5 +233,4 @@ class LimiteDePeticionesTests(Base):
         from django.conf import settings
 
         clases = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"]
-        self.assertIn("rest_framework.throttling.AnonRateThrottle", clases)
-        self.assertIn("rest_framework.throttling.UserRateThrottle", clases)
+        self.assertEqual(clases, ["config.red.LimiteAnonimo", "config.red.LimiteUsuario"])

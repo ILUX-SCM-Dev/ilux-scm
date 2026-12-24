@@ -56,6 +56,7 @@ Primero se hace todo esto en el **entorno de pruebas**, con datos inventados, y 
 | `DJANGO_ALLOWED_HOSTS` | Dominios que atiende, separados por comas | Sí |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Los mismos, con `https://` | Sí |
 | `SCM_URL_PUBLICA` | Dirección que queda en los QR | En producción, sí |
+| `SCM_CABECERA_IP` | Cabecera donde la plataforma pone la IP del cliente: `do-connecting-ip`. Sin ella, todas las personas comparten el mismo límite de peticiones y la bitácora guarda la IP de la plataforma | En producción, sí |
 | `SCM_HSTS_SEGUNDOS` | Cuánto recuerda el navegador que solo use HTTPS | No (un día) |
 
 ## Actualizar
@@ -89,5 +90,6 @@ Primero se hace todo esto en el **entorno de pruebas**, con datos inventados, y 
 - [ ] Que `${bd.CA_CERT}` llegue completo y que el certificado incluya el nombre de la red privada. Si no lo incluye, la URL lleva `sslmode=verify-ca`.
 - [ ] Que la conexión cifrada a Valkey (`rediss://`) funcione sin entregar un certificado aparte.
 - [ ] Que un fallo en `migraciones` detenga el despliegue. La documentación solo dice que corre antes.
+- [ ] Que `do-connecting-ip` llegue con la IP de la persona y que, si alguien la escribe a mano, la plataforma la reemplace. Se comprueba iniciando sesión con `curl -H "do-connecting-ip: 1.2.3.4"` y mirando la IP en la bitácora.
 - [ ] El chequeo de salud y los avisos en vivo durante una jornada completa.
 - [ ] Tiempos con la carga esperada y tamaño de la máquina ([#68](https://github.com/ILUX-SCM-Dev/ilux-scm/issues/68)).

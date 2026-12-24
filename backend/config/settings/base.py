@@ -202,6 +202,10 @@ CSRF_FAILURE_VIEW = "cuentas.api.csrf_fallido"
 # Si se define, el QR del PDF apunta a este dominio (ej. https://scm.empresa.com.co).
 URL_PUBLICA = var_scm("URL_PUBLICA", "")
 
+# Cabecera donde el proveedor pone la IP del cliente (AUD-61, config/red.py). Vacía: la IP de la conexión.
+# Solo se define si toda petición pasa por ese proveedor: quien llegue directo a la app también puede inventársela.
+CABECERA_IP = var_scm("CABECERA_IP", "")
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["cuentas.autenticacion.SesionConCookie"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
@@ -216,8 +220,8 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "remisiones.api_errors.manejador",
     # Límite de peticiones (D26). Por IP sin sesión y por usuario con sesión; "login" es por IP en el inicio de sesión.
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "config.red.LimiteAnonimo",
+        "config.red.LimiteUsuario",
     ],
     "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "user": "600/min", "login": "30/min"},
 }

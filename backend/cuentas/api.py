@@ -17,11 +17,11 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
+from config.red import LimitePorVista
 from configuracion.models import Empresa
 from notificaciones.eventos import cerrar_sesion
 
@@ -64,7 +64,7 @@ class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
     # Límite por IP: la oficina comparte una IP, por eso es holgado; el bloqueo por usuario frena a quien adivina claves
-    throttle_classes = [ScopedRateThrottle]
+    throttle_classes = [LimitePorVista]
     throttle_scope = "login"
 
     def throttled(self, request, wait):
