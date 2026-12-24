@@ -217,11 +217,15 @@ export function AppProvider({ children }) {
   const cargarPaquete = async () => {
     const s = sesionLocal.current
     try {
-      // Un solo paquete con todo lo que se necesita sin señal (#25)
-      const p = await api.get('/sincronizacion/paquete/')
+      // Un solo paquete con todo lo que se necesita sin señal (#25). El catálogo es casi todo el peso: se manda la
+      // huella del que ya está guardado y solo baja si cambió (AUD-81)
+      const previo = await leerDato('paquete').catch(() => null)
+      const huella = previo?.catalogo ? previo.catalogo_huella : null
+      const p = await api.get('/sincronizacion/paquete/' + (huella ? `?catalogo=${huella}` : ''))
       if (s !== sesionLocal.current) return false // llegó después de salir o de cambiar de cuenta
       const paquete = {
-        catalogo: p.catalogo,
+        catalogo: p.catalogo ?? previo?.catalogo ?? [], // null: es el mismo que ya estaba
+        catalogo_huella: p.catalogo_huella,
         proyectos: p.proyectos, // con cliente y cliente_nombre (#65): al elegir el proyecto, el cliente se llena solo
         clientes: p.clientes || [],
         unidades: p.unidades,

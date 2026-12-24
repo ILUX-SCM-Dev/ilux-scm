@@ -3,9 +3,13 @@
 import io
 import uuid
 
+from django.db.models import Value
+from django.db.models.functions import Concat
 from django.test import override_settings
 from rest_framework.test import APIClient
 
+from catalogo.models import Grupo, Material
+from configuracion.models import Unidad
 from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from remisiones.tests import TMP_MEDIA, Base
@@ -89,10 +93,43 @@ class PaqueteTests(ConRemisiones):
         c = APIClient()
         c.force_authenticate(usuario("op1", OPERATIVO))
         d = c.get("/api/sincronizacion/paquete/").json()
-        self.assertEqual(set(d), {"generado", "empresa", "unidades", "catalogo", "proyectos", "clientes", "remisiones"})
+        lleva = {"generado", "empresa", "unidades", "catalogo", "proyectos", "clientes", "remisiones"}
+        self.assertEqual(set(d), lleva | {"catalogo_huella"})
         self.assertTrue({self.cable.codigo, self.tornillo.codigo} <= {m["codigo"] for m in d["catalogo"]})
         self.assertIn("MT", {u["codigo"] for u in d["unidades"]})
         self.assertEqual(APIClient().get("/api/sincronizacion/paquete/").status_code, 401)
+
+    def test_el_catalogo_solo_baja_si_cambio(self):
+        """AUD-81: es casi todo el peso de la copia sin señal y se pedía completo con cada cambio de una remisión."""
+        c = APIClient()
+        c.force_authenticate(usuario("op1", OPERATIVO))
+
+        def pedir(huella=""):
+            return c.get("/api/sincronizacion/paquete/", {"catalogo": huella}).json()
+
+        d = pedir()
+        self.assertTrue(d["catalogo"])
+        igual = pedir(d["catalogo_huella"])
+        self.assertIsNone(igual["catalogo"])
+        self.assertEqual(igual["catalogo_huella"], d["catalogo_huella"])
+
+        otro = Material.objects.create(codigo="NUEVO-1", nombre="Elemento", unidad="MT", grupo=self.cable.grupo)
+        cambios = {  # sin pasar por la app: tampoco así se queda viejo
+            "elemento nuevo": lambda: None,
+            "nombre": lambda: Material.objects.filter(pk=otro.pk).update(nombre="Otro nombre"),
+            "unidad": lambda: Material.objects.filter(pk=otro.pk).update(unidad="KG"),
+            "nombre del grupo": lambda: Grupo.objects.update(nombre=Concat("nombre", Value(" (cambiado)"))),
+            "admite decimales": lambda: Unidad.objects.filter(codigo="MT").update(admite_decimales=False),
+            "archivado": lambda: Material.objects.filter(pk=otro.pk).update(activo=False),
+        }
+        huella = d["catalogo_huella"]
+        for que, cambiar in cambios.items():
+            with self.subTest(que):
+                cambiar()
+                d = pedir(huella)
+                self.assertTrue(d["catalogo"], "tenía que bajar de nuevo")
+                self.assertNotEqual(d["catalogo_huella"], huella)
+                huella = d["catalogo_huella"]
 
     def test_login_y_yo_dicen_hasta_cuando_vale_la_sesion(self):
         c = APIClient()
