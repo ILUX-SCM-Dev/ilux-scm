@@ -34,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa
 
 from .models import Remision
@@ -95,7 +96,12 @@ def _pedidos(rem):
     return total
 
 
-def vista(rem, version=None):
+def _elementos(v):
+    """Las filas de una versión sin foto. Quien arma muchas (el consolidado) las trae antes, en `filas` (AUD-56)."""
+    return v.filas if hasattr(v, "filas") else v.elementos.select_related("material").order_by("orden", "id")
+
+
+def vista(rem, version=None, empresa=None):
     """Lo que dice una versión (por defecto la vigente): de su foto o, si no la tiene, de los datos de hoy."""
     v = version or rem.versiones.defer("pdf_oficial").get(vigente=True)
     foto = v.contenido
@@ -104,7 +110,7 @@ def vista(rem, version=None):
     else:
         sol = rem.solicitud
         datos = {
-            "numero_texto": rem.numero_texto,
+            "numero_texto": formato_remision(rem.numero, empresa),
             "version": v.numero,
             "motivo": v.motivo,
             "version_creada_en": v.creada_en.isoformat() if v.creada_en else None,
@@ -124,7 +130,7 @@ def vista(rem, version=None):
                     "pendiente": None if e.pendiente is None else str(e.pendiente),
                     "observacion": e.observacion,
                 }
-                for e in v.elementos.select_related("material").order_by("orden", "id")
+                for e in _elementos(v)
             ],
             "origen": "actual",
         }

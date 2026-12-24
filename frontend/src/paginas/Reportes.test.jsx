@@ -50,6 +50,17 @@ describe('Reportes: Excel consolidado (#53)', () => {
     expect(screen.queryByRole('list', { name: 'Materiales elegidos' })).toBeNull()
   })
 
+  it('si el Excel quedó acotado lo dice y conserva los filtros (AUD-57)', async () => {
+    descargar.mockResolvedValueOnce({ acotado: true }).mockResolvedValueOnce({ acotado: false })
+    render(<Reportes />)
+    await userEvent.selectOptions(screen.getByLabelText('Proyecto'), '1')
+    await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
+    expect(await screen.findByText(/no trae todo/)).toHaveAttribute('role', 'status')
+    expect(screen.getByLabelText('Proyecto')).toHaveValue('1')
+    await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
+    await vi.waitFor(() => expect(screen.queryByText(/no trae todo/)).toBeNull())
+  })
+
   it('muestra el error del servidor (por ejemplo, fechas al revés)', async () => {
     descargar.mockRejectedValue(new Error('La fecha final es anterior a la inicial.'))
     render(<Reportes />)

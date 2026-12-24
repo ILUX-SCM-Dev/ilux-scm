@@ -5,6 +5,9 @@ from decimal import Decimal
 from io import BytesIO
 from unittest import mock
 
+from django.contrib.auth import get_user_model
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
@@ -14,8 +17,8 @@ from cuentas.permisos import OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
 from recepcion.tests import Base
-from remisiones.models import Remision
-from solicitudes.models import Solicitud
+from remisiones.models import Remision, VersionRemision
+from solicitudes.models import Autorizacion, Solicitud
 
 from . import consolidado
 
@@ -40,8 +43,9 @@ class ConsolidadoTests(Base, APITestCase):
         self.rem = Remision.objects.get(pk=d["id"])
         # Otra solicitud autorizada, sin remisión, en "Obra 2" y con número de servicio
         self.p2 = proyecto("Obra 2", cliente="Otro cliente")
-        self.s2 = self.autorizada()
-        Solicitud.objects.filter(pk=self.s2["id"]).update(proyecto=self.p2, cliente=None, numero_servicio=777)
+        with mock.patch.object(self, "p", self.p2):  # se pide y se firma en "Obra 2": la foto lo dice
+            self.s2 = self.autorizada()
+        Solicitud.objects.filter(pk=self.s2["id"]).update(numero_servicio=777)
 
     def bajar(self, u=None, **filtros):
         return self.como(u or self.alm).get("/api/reportes/consolidado/", filtros)
@@ -148,6 +152,82 @@ class ConsolidadoTests(Base, APITestCase):
         self.assertEqual((h["Remisiones"][0][1], h["Remisiones"][0][15]), (2, 1))
         self.assertEqual([(f[1], f[6]) for f in h["Elementos de remisiones"]], [(2, None)])  # RN8
 
+    def test_lo_firmado_y_lo_emitido_no_cambian_con_el_catalogo(self):
+        """AUD-59: después de firmar y emitir cambian el material, su unidad, el proyecto, el cliente y el nombre de
+        quien pidió. El consolidado dice lo mismo que los documentos, no lo de hoy."""
+        s1 = Solicitud.objects.select_related("proyecto__cliente", "cliente").get(pk=self.s1["id"])
+        cliente = s1.cliente or s1.proyecto.cliente
+        antes = (s1.proyecto.nombre, cliente.nombre, self.op.get_full_name() or self.op.username)
+        _, h0 = self.leer(self.bajar())
+        Material.objects.filter(pk=self.cable.pk).update(nombre="Cable renombrado", unidad="UND")
+        s1.proyecto.nombre = "Obra renombrada"
+        s1.proyecto.save()
+        cliente.nombre = "Cliente renombrado"
+        cliente.save()
+        get_user_model().objects.filter(pk=self.op.pk).update(first_name="Otro", last_name="Nombre")
+        _, h = self.leer(self.bajar())
+        for hoja in ("Elementos de solicitudes", "Elementos de remisiones"):
+            self.assertEqual(h[hoja], h0[hoja], hoja)
+        sol = next(f for f in h["Solicitudes"] if f[0] == s1.numero)
+        self.assertEqual((sol[4], sol[5], sol[6], sol[11]), (*antes, "Como se firmó"))
+        rem = h["Remisiones"][0]
+        self.assertEqual((rem[6], rem[7], rem[8], rem[17]), (*antes, "Como se emitió"))
+        # Lo mismo que dice el Excel individual de la solicitud
+        wb = load_workbook(BytesIO(self.como(self.lider).get(f"/api/solicitudes/{s1.pk}/excel/").content))
+        texto = str([f for ws in wb for f in ws.iter_rows(values_only=True)])
+        self.assertIn(antes[0], texto)
+        self.assertNotIn("renombrad", texto)
+
+    def test_sin_foto_usa_lo_de_hoy_y_lo_dice(self):
+        en_revision = self.como(self.op).post(
+            "/api/solicitudes/",
+            {
+                "id": str(uuid.uuid4()),
+                "proyecto": self.p.id,
+                "fecha_requerida": "2030-01-10",
+                "elementos": [{"material": self.cable.id, "cantidad": "1"}],
+            },
+            format="json",
+        )
+        s3 = self.como(self.op).post(
+            f"/api/solicitudes/{en_revision.json()['id']}/enviar/", {"version": 1}, format="json"
+        )
+        self.assertEqual(s3.status_code, 200, s3.content)
+        Autorizacion.objects.filter(solicitud_id=self.s1["id"]).update(contenido=None)
+        self.rem.versiones.update(contenido=None)
+        Material.objects.filter(pk=self.cable.pk).update(nombre="Cable de hoy")
+        _, h = self.leer(self.bajar(self.lider))  # almacén no ve la que está sin firmar
+        origen = {f[0]: f[11] for f in h["Solicitudes"]}
+        self.assertEqual(origen[s3.json()["numero"]], "Datos de hoy: sin firma")
+        self.assertEqual(origen[self.s1["numero"]], "Datos de hoy: se firmó antes de guardar lo firmado")
+        self.assertEqual(origen[self.s2["numero"]], "Como se firmó")
+        self.assertEqual(h["Remisiones"][0][17], "Datos de hoy: se emitió antes de guardar lo emitido")
+        nombres = {(f[0], f[2]) for f in h["Elementos de solicitudes"] if f[1] == "100"}
+        self.assertIn((self.s1["numero"], "Cable de hoy"), nombres)
+        self.assertIn((self.s2["numero"], "Cable"), nombres)
+
+    def test_las_consultas_no_crecen_con_las_remisiones_ni_traen_los_pdf(self):
+        """AUD-56: el mismo número de consultas con una remisión que con tres, con foto y sin ella."""
+
+        def consultas():
+            with CaptureQueriesContext(connection) as c:
+                self.assertEqual(self.bajar().status_code, 200)
+            self.assertFalse([q["sql"][:200] for q in c if "pdf_oficial" in q["sql"] or '"png"' in q["sql"]])
+            return len(c)
+
+        con_una = consultas()
+        VersionRemision.objects.update(contenido=None)
+        una_sin_foto = consultas()
+        for _ in range(2):
+            _, d = self.despachada()
+            self.assertEqual(self.recibir(self.escanear(d).json())[0].status_code, 201)
+        self.assertEqual(consultas(), una_sin_foto)  # una sin foto y dos con foto
+        VersionRemision.objects.update(contenido=None)
+        self.assertEqual(consultas(), una_sin_foto)
+        # Con foto, el número tampoco crece
+        self.assertLessEqual(con_una, una_sin_foto)
+        self.assertLess(una_sin_foto, 40)
+
     def test_permisos_borradores_y_bitacora(self):
         borrador = str(uuid.uuid4())
         self.como(self.op).post(
@@ -184,6 +264,21 @@ class ConsolidadoTests(Base, APITestCase):
         datos = dict(h["Filtros"])
         self.assertEqual(datos["Solicitudes"], 2)
         self.assertIn("primeras 1 de 2", datos["Aviso: solicitudes"])
+
+    def test_tope_de_elementos_corta_entre_documentos_y_lo_dice(self):
+        """AUD-57: con sitio para 3 filas, la segunda solicitud (2 elementos) no cabe completa: no sale a medias."""
+        completo = self.bajar()
+        self.assertNotIn("X-Excel-Acotado", completo)
+        with mock.patch.object(consolidado, "TOPE_ELEMENTOS", 3):
+            r = self.bajar()
+        self.assertEqual(r["X-Excel-Acotado"], "1")
+        _, h = self.leer(r)
+        self.assertEqual(len(h["Solicitudes"]), 2)  # las hojas principales no pierden nada
+        self.assertEqual([f[0] for f in h["Elementos de solicitudes"]], [self.s1["numero"]] * 2)
+        self.assertEqual(len(h["Elementos de remisiones"]), 2)
+        datos = dict(h["Filtros"])
+        self.assertIn(f"faltan los de {self.s2['numero']} en adelante", datos["Aviso: elementos de solicitudes"])
+        self.assertNotIn("Aviso: elementos de remisiones", datos)
 
     def test_personas_para_los_filtros(self):
         r = self.como(self.dir).get("/api/reportes/personas/").json()

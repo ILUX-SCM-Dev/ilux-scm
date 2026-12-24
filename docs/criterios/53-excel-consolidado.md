@@ -12,6 +12,9 @@ Respuestas del equipo (22 dic): las solicitudes cuentan por su fecha de creació
 **Y** no trae precios ni existencias
 **Y** las solicitudes son las que ese perfil ve en pantalla, sin borradores; las remisiones son las generadas
 **Y** los elementos de cada remisión salen de la foto de su versión vigente (RN9), con E, R, P y novedad; R solo si esa versión es la firmada (RN8)
+**Y** lo histórico sale de las fotos, igual que en los documentos (RN9, AUD-59, #185): una solicitud firmada, de lo que se firmó; una remisión, de lo que se emitió. Proyecto, cliente, solicitante, quien entregó, materiales y unidades no cambian porque después cambie el catálogo o el nombre de la persona
+**Y** lo que no tiene foto (sin firmar, o anterior a que se guardara) usa los datos de hoy, y la última columna, «Origen de los datos», lo dice. El estado siempre es el de hoy
+**Y** «Recibida por (nombre actual)» es el nombre que la persona tiene hoy, porque la recepción aún no guarda el nombre (AUD-52, #186)
 **Y** la hoja Filtros dice quién lo generó, cuándo, con qué filtros y cuántas solicitudes y remisiones hay.
 
 ## Filtros
@@ -28,6 +31,11 @@ Respuestas del equipo (22 dic): las solicitudes cuentan por su fecha de creació
 
 **Cuando** hay más de 5.000 solicitudes o remisiones
 **Entonces** se muestran las primeras 5.000 y la hoja Filtros pide acotar los filtros.
+
+**Cuando** una hoja de elementos pasaría de 25.000 filas (AUD-57, #189; mediciones en `docs/operacion/rendimiento.md`)
+**Entonces** se detiene antes de la solicitud o remisión que no cabe completa: ninguna sale a medias
+**Y** la hoja Filtros dice desde cuál faltan
+**Y** la pantalla avisa que el Excel no trae todo, sin borrar los filtros.
 
 ## Permisos, bitácora y conexión
 

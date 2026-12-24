@@ -1,6 +1,7 @@
 """API de la recepción (#48–#50). `remision/<token>/` abre la remisión del QR; POST `recepciones/` recibe y firma
 (también desde la cola sin señal, con Idempotency-Key)."""
 
+from django.db import transaction
 from django.http import HttpResponse
 from rest_framework import serializers, status
 from rest_framework.exceptions import NotFound, PermissionDenied
@@ -95,6 +96,7 @@ class RecibirEntrada(serializers.Serializer):
 
 
 class RecepcionesView(APIView):
+    @transaction.atomic  # la recepción y su clave se guardan juntas, como en las solicitudes (AUD-63)
     @idempotente  # la cola del celular la reenvía con Idempotency-Key (D11)
     def post(self, request):
         e = RecibirEntrada(data=request.data)
