@@ -404,7 +404,12 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         recepcion = [
             P("Recibido por", "etq"),
             Spacer(1, 14 * mm),
-            P("Pendiente de recepción: la firma, las novedades y la fecha se registran al escanear el QR.", "peq"),
+            P(
+                "Está anulada: no se recibe."
+                if anulada
+                else "Pendiente de recepción: la firma, las novedades y la fecha se registran al escanear el QR.",
+                "peq",
+            ),
         ]
     qr = [_qr(url_qr(rem, request)), P("Escanee con su sesión iniciada en el SCM", "peq")]
     firma = Table([[recepcion, qr]], colWidths=[ancho * 0.7, ancho * 0.3])

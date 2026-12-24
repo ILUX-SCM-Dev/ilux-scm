@@ -10,9 +10,17 @@ from rest_framework.test import APIClient, APITestCase
 
 from catalogo.models import Material
 
+from . import documentos
 from .documentos import remision_de_token, token_qr, vista
 from .models import Remision, VersionRemision
 from .tests_auditoria4 import Ayudas
+
+
+def textos_del_pdf(modulo, *args):
+    """Los párrafos que lleva el PDF, sin tener que leer el archivo."""
+    with patch.object(modulo, "Paragraph", wraps=modulo.Paragraph) as p:
+        modulo.generar_pdf(*args)
+    return [c.args[0] for c in p.call_args_list]
 
 
 class DocumentosTests(Ayudas, APITestCase):
@@ -98,6 +106,10 @@ class DocumentosTests(Ayudas, APITestCase):
             f"/api/despachos/{g['id']}/anular/", {"version": g["version"], "motivo": "x"}, format="json"
         )
         self.assertEqual(self.como(self.alm).get(f"/api/despachos/{g['id']}/pdf/").status_code, 200)
+        # AUD-76: decía «Pendiente de recepción… al escanear el QR», y una anulada no se puede recibir
+        textos = " ".join(textos_del_pdf(documentos, Remision.objects.get(pk=g["id"])))
+        self.assertIn("Está anulada: no se recibe.", textos)
+        self.assertNotIn("Pendiente de recepción", textos)
         # Versión de antes del #45, sin PDF guardado: se arma y se guarda la primera vez
         VersionRemision.objects.filter(remision_id=g["id"]).update(pdf_oficial=None, pdf_sha256="")
         r = self.como(self.alm).get(f"/api/despachos/{g['id']}/pdf/?version=1")
