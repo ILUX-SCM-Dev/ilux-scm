@@ -206,9 +206,8 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
     anulada = not oficial and rem.estado == R.ANULADA
     sustituida = not d["vigente"]
     marca = "ANULADA" if anulada else ("SUSTITUIDA" if sustituida and not oficial else "")
-    doc.addPageTemplates(
-        [PageTemplate(id="remision", frames=[marco], onPage=_decorar(rem.estado, empresa, marca=marca))]
-    )
+    decorar = _decorar(rem.estado, empresa, marca=marca, referencia=f"Remisión {d['numero_texto']} v{d['version']}")
+    doc.addPageTemplates([PageTemplate(id="remision", frames=[marco], onPage=decorar)])
 
     def P(t, s="normal"):
         return Paragraph(_escape(t), ST[s])

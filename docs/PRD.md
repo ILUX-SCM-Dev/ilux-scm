@@ -129,7 +129,7 @@ Dónde vive cada dato y por cuánto tiempo: [`diseno/06-donde-vive-cada-dato.md`
 - **Tiempo real (D22):** el WebSocket solo avisa; la API es la fuente de verdad; el aviso queda guardado para quien estaba sin señal.
 - **Seguridad (D26):** cookie de sesión HttpOnly + CSRF, Argon2, bloqueo por intentos, límites de peticiones, HTTPS/WSS con HSTS, base sin acceso público y usuario de base sin privilegios de borrado en la bitácora, `check --deploy` en el CI, auditoría de dependencias.
 - **Autogestión (D19):** prioridad número uno. El `/admin` de Django queda solo para el equipo.
-- **Documentos:** PDF sobre OP-I-F-01 v03 (columnas E, R, P, D; sin valores) y QR con identificador firmado. Hoy cada hoja lleva arriba el título del documento y el código del formato, y abajo los datos de la empresa, la fecha de generación y «Página N». El número del documento y su versión van en la primera hoja; no se repiten en las demás ni se imprime el total de páginas.
+- **Documentos:** PDF sobre OP-I-F-01 v03 (columnas E, R, P, D; sin valores) y QR con identificador firmado. Cada hoja lleva arriba el título del documento y el código del formato, y abajo los datos de la empresa, la fecha de generación, de qué documento es (número y, en la remisión, versión) y «Página N». No se imprime el total de páginas.
 - **Idioma:** interfaz y código en español de Colombia; textos orientados a la persona, no al sistema.
 - **Accesibilidad móvil:** sin desborde a 360 px; campana de avisos dentro de la pantalla.
 
