@@ -21,6 +21,9 @@ El 24 de diciembre de 2026, en un computador del equipo y con datos inventados:
 | Cumplen | 51 |
 | No cumplen | 0 |
 | Necesitan el entorno de ILUX o un celular real | 6 |
+| **Total** | **57** |
+
+De los 51, 28 se probaron con peticiones al servidor, 19 de las dos formas y 4 solo en la pantalla.
 
 En la tabla de casos, la columna **Equipo** dice cómo se probó: **P**, en la pantalla, como lo haría una persona; **S**, con peticiones directas al servidor, para comprobar que la regla se cumple aunque alguien se salte la pantalla; **—**, pendiente.
 

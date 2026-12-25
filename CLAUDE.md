@@ -9,6 +9,7 @@ Repo público: https://github.com/ILUX-SCM-Dev/ilux-scm. Todo lo que dice el equ
 2. `docs/decisiones.md` (D1–D31 y preguntas P1–P12; si algo choca, **gana la decisión**, y cualquier cambio de regla lo aprueba ILUX antes de programarlo).
 3. `docs/diseno/` (modelo de datos, estados, permisos, API y eventos, sin conexión, dónde vive cada dato) y `docs/adr/`.
 4. `docs/flujo-de-trabajo.md` (ramas, PR, definición de terminado).
+5. `docs/entrega/pendientes-ilux.md`: lo que ILUX no ha decidido. No lo resuelvas por tu cuenta.
 
 Si el PRD o las decisiones no dicen algo, **pregunta antes de decidir**. Nunca lo inventes.
 
@@ -16,7 +17,7 @@ Si el PRD o las decisiones no dicen algo, **pregunta antes de decidir**. Nunca l
 - Backend: Django 6 + DRF, ASGI (Uvicorn / Daphne) con Django Channels. PostgreSQL 17, Valkey 8. Sesión con cookie HttpOnly + CSRF, Argon2. Python 3.12.
 - Frontend: React 18 + Vite (PWA), react-router-dom 7, IndexedDB (`idb`) para trabajar sin señal. Node 22, npm. JavaScript.
 - PDF con ReportLab; Excel con openpyxl.
-- Producción: una imagen Docker en DigitalOcean App Platform (Etapa 6, al final). Monorepo: `backend/` y `frontend/`.
+- Producción: una imagen Docker en DigitalOcean App Platform (guía en `docs/operacion/despliegue.md`; falta la cuenta de ILUX). Monorepo: `backend/` y `frontend/`.
 
 ## Comandos
 ```bash

@@ -1,6 +1,6 @@
 # PRD — SCM (Sistema de Control de Materiales y Remisiones Digitales)
 
-Versión 1.1 del PRD · 22 dic 2026 (estado verificado contra `main`, #155). Producto configurable; **ILUX Ingeniería S.A.S. es el primer cliente** (D20).
+Versión 1.2 del PRD · 24 dic 2026 (estado verificado contra `main`, #204). Producto configurable; **ILUX Ingeniería S.A.S. es el primer cliente** (D20).
 
 Este documento es el **punto de entrada**: resume qué se construye, qué no y en qué estado está. No repite el detalle; lo enlaza. Si algo aquí choca con una fuente más específica, **manda la fuente**:
 
@@ -143,20 +143,30 @@ Monolito modular (D23, ADR 0001), una instalación por cliente (ADR 0004):
 - Producción: una imagen Docker en DigitalOcean App Platform con PostgreSQL y Valkey gestionados, red privada, región Nueva York (D24). Se monta al final (Etapa 6); la imagen se prueba antes en local.
 - CI: ruff, Prettier, ESLint, `makemigrations --check`, pip-audit, npm audit, `check --deploy`, pruebas con PostgreSQL y Valkey reales, job de Docker.
 
-## 10. Plan y estado (22 dic 2026)
+## 10. Plan y estado (24 dic 2026)
 
 | Etapa | Contenido | Estado |
 |---|---|---|
 | 0–1 | Alineación y fundaciones: sesión segura, bitácora, perfiles, configuración, consecutivos, usuarios, sin conexión, importador de catálogo | Hecho |
-| 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho (auditorías 1 a 3) |
-| 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho (auditoría 4) |
-| 4 → Demo β | Recepción con QR, novedades, firma, retiro del prototipo, soporte de recepción (#51) | Hecho, incluido el soporte de recepción en PDF y Excel (#51, `docs/criterios/51-soporte-recepcion.md`). Las firmas pasaron a PostgreSQL (#156) y RN8 se cumple (#157) |
-| 5 | Excel consolidado (#53, hecho), historial de la solicitud y de la remisión (#165) y bitácora con filtros (#166), las dos partes del #54, centro de avisos (#55: bandeja completa, avisos de recepción y de cotización aprobada, aviso al volver la señal), búsqueda y filtros (#56: en las solicitudes, #170; en remisiones y recepciones, #171). El panel de catálogo y la exportación completa ya salieron en el #67 | Hecho (#53, #165, #166, #55, #170 y #171; criterios en `docs/criterios/53-…` a `56-…`) |
-| 6 | Producción: DigitalOcean, respaldos 3-2-1, prueba de carga, OWASP ZAP, base definitiva, manuales, acta, piloto | Pendiente |
+| 2 → Demo α | Solicitud completa, avisos, panel de la líder, revisión, firmas, cancelar, PDF y Excel | Hecho |
+| 3 | Almacén, remisiones, parciales, despacho, modificar, anular, PDF OP-I-F-01 | Hecho |
+| 4 → Demo β | Recepción con QR, novedades, firma, soporte de recepción en PDF y Excel | Hecho |
+| 5 | Excel consolidado, historial, bitácora con filtros, centro de avisos, búsqueda y filtros, exportación completa ([criterios](criterios/)) | Hecho |
+| 6 | Producción | **Listo en local, falta lo que depende de ILUX** (abajo) |
 
-Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). La auditoría 5 (AUD-45 a AUD-57) no tiene rama ni PR en GitHub (verificado el 22 dic): nada de ella está en `main` y no se reconstruye de memoria. Los dos problemas que encontró la verificación del 22 dic quedaron como issues y ya se corrigieron (#156, #157).
+**Etapa 6, qué hay y qué falta:**
 
-Verificado el 22 dic sobre `main`: 349 pruebas de backend (94 % de cobertura) y 232 de frontend, todas en verde; ruff, Prettier, ESLint, `makemigrations --check`, `check --deploy`, pip-audit, `npm audit --omit=dev` y la imagen Docker sin errores; recorrido de líder y director a 360 px y en escritorio sin desborde ni errores de consola.
+| Tema | Hecho y probado en local | Falta |
+|---|---|---|
+| Despliegue (#9) | Imagen, `.do/app.yaml`, usuarios de base separados y [guía](operacion/despliegue.md) | Cuenta de ILUX (P11), dominio (P12) y comprobarlo allá |
+| Respaldos (#58) | Guiones cifrados y simulacro completo ([guía](operacion/respaldos.md)) | Destino externo, quién guarda la clave y repetirlo allá |
+| Carga (#68) | Prueba con 30 y 50 usuarios, sin errores. Con todos a la vez no se cumple la meta de 500 ms ([resultados](operacion/carga.md)) | Repetirla en DigitalOcean |
+| Seguridad (#2, #68) | Lista de D26 y ZAP, sin hallazgos altos ([resultados](operacion/seguridad.md)) | Repetir ZAP allá y repositorio privado (T1) |
+| Datos (#5) | Importador, vista previa y [guía de carga inicial](operacion/carga-inicial.md) | Catálogo, personas y proyectos de ILUX |
+| Manuales (#12) | Uno por perfil y el técnico ([manuales](manuales/README.md)) | Videos y capacitación |
+| Aceptación (#4) y entrega (#69) | [Casos](aceptacion/casos.md), [guion de la demo](aceptacion/demo.md) y [plantilla del acta](entrega/acta.md) | Que ILUX pruebe, haga el piloto y firme |
+
+Auditorías mezcladas en `main`: 1 a 4 (AUD-01 a AUD-44). De la 5 solo quedó la lista de temas: lo que se pudo comprobar se corrigió por separado, y lo que no tiene definición no se reconstruyó de memoria. Los hallazgos posteriores tienen su issue. El resumen está en el [informe de cierre](entrega/informe-cierre-v1.md).
 
 Plazo (D28): dos meses de implementación, tentativamente enero y febrero de 2027, contados desde la formalización y la información inicial; objetivo interno de 40 días.
 
@@ -164,15 +174,7 @@ Deuda anotada: retirar las tablas y las rutas del prototipo al diseñar la fase 
 
 ## 11. Pendientes
 
-**Con ILUX:**
-- P10: qué es el número de servicio.
-- P11 y P12: cuenta de DigitalOcean a nombre de ILUX y subdominio/DNS.
-- AUD-37: al marcar «última» con saldo, ¿se pide motivo?
-- AUD-40: qué significa «modificar unidades del despacho».
-- AUD-49: ¿se puede modificar una remisión con novedad registrada?
-- #44: ¿al anular la última remisión vuelve a «En proceso de despacho»?
-- Ley 1581: autorización para tratar cédulas (D31).
-- Contrato, anticipo y fechas de arranque.
+**Con ILUX:** todo está en [`entrega/pendientes-ilux.md`](entrega/pendientes-ilux.md), escrito para quien no es técnico, con lo que hace hoy el sistema y una recomendación: P10, P11, P12, AUD-37, AUD-40, AUD-49, #44, Q6, la cédula (D31), la Ley 1581, el catálogo, la copia externa y las fechas.
 
 **Del equipo:** T1 repo privado antes de producción; T2 nombre del producto (no «ILUX»); T3 facturación; T4 contrato corto.
 
