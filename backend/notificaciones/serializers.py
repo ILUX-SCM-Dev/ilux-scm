@@ -16,6 +16,8 @@ TEXTOS = {
     "remision.modificada": "Almacén modificó una remisión de tu solicitud (versión nueva)",
     "remision.anulada": "Se anuló una remisión",
     "remision.pendiente_entrega": "Una remisión no llegó a la obra (pendiente de entrega)",
+    # AUD-109: apunta a la remisión, no a la solicitud: ahí está «Despachar»
+    "remision.sin_despachar": "En la obra quieren recibir una remisión que no está marcada como despachada",
     # #55
     "solicitud.cotizacion_aprobada": "El cliente aprobó la cotización",
     "remision.recibida": "Se recibió una remisión en la obra",

@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Exists, Prefetch, Q
 from django.http import HttpResponse
 from django.utils.dateparse import parse_datetime
 from rest_framework import mixins, serializers, status, viewsets
@@ -15,6 +15,7 @@ from reportes.api import ListaDeTexto
 from sincronizacion.idempotencia import idempotente
 
 from . import documentos, servicios
+from .historia import cambios_a
 from .models import Autorizacion, Solicitud
 from .serializers import (
     ComentarioSerializer,
@@ -40,13 +41,14 @@ def fecha_dispositivo(request):
 
 
 def visibles(user):
-    """Qué solicitudes ve cada perfil. Los borradores ajenos no los ve nadie (son del solicitante)."""
+    """Qué solicitudes ve cada perfil. Los borradores ajenos no los ve nadie (son del solicitante). Almacén también ve
+    las canceladas que alcanzó a recibir autorizadas: le llega el aviso y debe poder abrirlo (AUD-107)."""
     qs = Solicitud.objects.select_related("proyecto__cliente", "cliente", "solicitante")
     propias = Q(solicitante=user)
     if puede(user, "solicitud.ver_todas"):
         return qs.filter(propias | ~Q(estado=E.EN_ELABORACION))
     if puede(user, "solicitud.ver_autorizadas"):
-        return qs.filter(propias | Q(estado__in=PARA_ALMACEN))
+        return qs.filter(propias | Q(estado__in=PARA_ALMACEN) | Q(Exists(cambios_a(E.AUTORIZADA)), estado=E.CANCELADA))
     return qs.filter(propias)
 
 

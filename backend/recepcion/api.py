@@ -87,7 +87,9 @@ class RemisionDelQrView(APIView):
         )
         if rem is None or rem.estado == Remision.Estado.EN_PREPARACION:
             raise NotFound("Ese código no corresponde a una remisión.")
-        return Response(para_recibir(rem))
+        servicios.avisar_sin_despachar(request.user, rem)
+        motivo = servicios.motivo_no_recibible(rem)
+        return Response({**para_recibir(rem), "no_recibible": motivo[1] if motivo else ""})
 
 
 class ResultadoEntrada(serializers.Serializer):

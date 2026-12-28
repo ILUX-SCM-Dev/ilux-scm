@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api.js'
+import { api, descargar } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
@@ -26,7 +26,7 @@ const PREPARABLE = ['AUTORIZADA', 'EN_PROCESO_DESPACHO']
 const num = (v) => formatearDecimal(Number(v))
 
 // En el detalle de la solicitud: sus remisiones, el saldo entre todas ellas (#42) y, para almacén, preparar el
-// despacho (#40) o cerrarlo sin otra remisión (#42). Requiere conexión. El operativo ve el saldo de la suya.
+// despacho (#40) o cerrarlo sin otra remisión (#42). Requiere conexión. El operativo ve las de la suya, sin acciones.
 export default function DespachosDeSolicitud({ s, onCambio }) {
   const { puede, online, avisar } = useApp()
   const nav = useNavigate()
@@ -34,7 +34,8 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
   const [saldo, setSaldo] = useState(null)
   const [abriendo, setAbriendo] = useState(false)
   const [cerrando, setCerrando] = useState(false)
-  const veLista = puede('remision.ver_todas') && CON_DESPACHO.includes(s.estado)
+  const propias = puede('remision.ver_propias') // AUD-106: el operativo ve las suyas, ya generadas
+  const veLista = (puede('remision.ver_todas') || propias) && CON_DESPACHO.includes(s.estado)
   const veSaldo = CON_SALDO.includes(s.estado)
 
   const consulta = useConsultaVigente()
@@ -93,11 +94,26 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
                 {r.conductor && ` · lleva ${r.conductor}`}
                 {r.es_ultima ? ' · última' : ''} · {r.total_elementos} elementos · {r.creada_por_nombre},{' '}
                 {fmtFecha(r.generada_en || r.creada_en)}
+                {r.estado !== 'EN_PREPARACION' && (
+                  <button
+                    type="button"
+                    className="btn btn-sec"
+                    aria-label={`PDF de la remisión ${r.numero_texto}`}
+                    disabled={!online}
+                    onClick={() => descargar(`/despachos/${r.id}/pdf/`).catch((e) => avisar(e.message, 'error'))}
+                  >
+                    <Icono n="pdf" size={18} /> PDF
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         ) : (
-          lista && <p className="muted">Todavía no hay despachos.</p>
+          lista && (
+            <p className="muted">
+              {propias ? 'Almacén todavía no ha generado ninguna remisión.' : 'Todavía no hay despachos.'}
+            </p>
+          )
         ))}
       {saldo && <Saldo saldo={saldo} />}
       {(prepara || saldo?.puede_cerrar) && (

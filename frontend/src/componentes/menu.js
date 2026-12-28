@@ -10,7 +10,7 @@ const MENU = [
     ayuda: 'Pide material y mira cómo va cada solicitud',
     corto: 'Solicitudes',
     icono: 'lista',
-    incluye: ['solicitudes'],
+    incluye: ['solicitudes', 'despachos'],
   },
   {
     accion: 'remision.recibir',

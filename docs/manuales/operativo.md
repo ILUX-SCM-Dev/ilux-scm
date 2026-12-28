@@ -47,6 +47,8 @@ En **solicitudes** están todos los tuyos, con su estado:
 
 La campana te avisa cuando algo cambia.
 
+Cuando almacén genera una remisión de tu pedido, aparece en **Despacho**, dentro de la solicitud: quién la lleva, su estado y el **PDF**.
+
 ### Si te la devuelven
 
 Abre la solicitud, lee el motivo en rojo, toca **Corregir y reenviar**, arregla y vuelve a enviarla. Conserva el mismo número.
@@ -103,6 +105,7 @@ Puede pasar, por ejemplo, si otra persona ya firmó esa remisión. En **Pendient
 | Pasa esto | Haz esto |
 |---|---|
 | «Demasiados inicios de sesión desde esta red» | Espera un minuto y entra otra vez |
+| «Almacén todavía no la ha marcado como despachada» | Llama a almacén y vuelve a escanear. A ellos también les llega un aviso |
 | Sin señal, «esta remisión no está guardada en el celular» | Busca señal y vuelve a escanear. Salió después de tu última conexión |
 | «Tu sesión venció» | Entra de nuevo con el mismo usuario. Lo pendiente sigue ahí |
 | No aparece un elemento en la lista | Escribe solo una parte del nombre. Si no está, pídeselo a la líder |

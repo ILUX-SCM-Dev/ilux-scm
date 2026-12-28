@@ -69,7 +69,8 @@ export default function App() {
               }
             />
           )}
-          {puede('remision.ver_todas') && (
+          {/* AUD-106: el operativo abre las de sus solicitudes, sin acciones; la API decide cuáles son */}
+          {['remision.ver_todas', 'remision.ver_propias'].some(puede) && (
             <Route
               path="/despachos/:id"
               element={

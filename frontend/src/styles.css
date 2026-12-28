@@ -2605,6 +2605,11 @@ fieldset.grupo-solicitud {
   display: grid;
   gap: 0.35rem;
 }
+.historial li > .btn {
+  display: flex;
+  width: max-content;
+  margin-top: var(--s2);
+}
 .historial .cambios {
   margin: 0.25rem 0 0.4rem;
   padding-left: 1.1rem;

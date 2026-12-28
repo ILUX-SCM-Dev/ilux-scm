@@ -346,20 +346,22 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         return RemisionLista if self.action == "list" else RemisionDetalle
 
     def get_queryset(self):
-        if not puede(self.request.user, "remision.ver_todas"):
-            raise PermissionDenied("Tu perfil no ve los despachos.")
-        qs = Remision.objects.select_related(
-            "solicitud__proyecto",
-            "solicitud__cliente",
-            "proyecto",
-            "solicitud__solicitante",
-            "creada_por",
-            "generada_por",
-            "despachada_por",
-            "anulada_por",
-            "no_entregada_por",
-            "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
-        ).defer("recepcion__pdf_oficial")  # el PDF guardado no viaja en cada fila (AUD-65)
+        qs = (
+            despacho.visibles(self.request.user)
+            .select_related(
+                "solicitud__proyecto",
+                "solicitud__cliente",
+                "proyecto",
+                "solicitud__solicitante",
+                "creada_por",
+                "generada_por",
+                "despachada_por",
+                "anulada_por",
+                "no_entregada_por",
+                "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
+            )
+            .defer("recepcion__pdf_oficial")
+        )  # el PDF guardado no viaja en cada fila (AUD-65)
         if self.action != "list":
             return qs
         f = FiltrosDespachos(data=self.request.query_params)
