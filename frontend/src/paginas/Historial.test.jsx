@@ -72,4 +72,19 @@ describe('Historial de remisiones (#46)', () => {
       ),
     )
   })
+
+  it('D32: abre con el filtro de una cifra del tablero y deja quitarlo', async () => {
+    api.get.mockResolvedValue({ results: [fila], count: 1, next: null })
+    render(
+      <MemoryRouter initialEntries={['/remisiones?anulada_desde=2030-01-01&anulada_hasta=2030-01-01']}>
+        <Historial />
+      </MemoryRouter>,
+    )
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith('/despachos/?generadas=1&anulada_desde=2030-01-01&anulada_hasta=2030-01-01'),
+    )
+    expect(await screen.findByText('1 remisión')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar el filtro: Anuladas el 01/01/2030' }))
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/despachos/?generadas=1'))
+  })
 })

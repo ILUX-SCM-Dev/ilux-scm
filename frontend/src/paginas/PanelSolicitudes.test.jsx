@@ -79,6 +79,29 @@ describe('Panel de la líder (#33)', () => {
     expect(screen.getByLabelText('Estado')).toHaveValue('atender')
   })
 
+  it('D32: abre con los filtros de una cifra del tablero, dice cuántas hay y deja quitarlos', async () => {
+    api.get.mockResolvedValue({ results: [fila(1)], count: 7, next: null })
+    montar('/panel-solicitudes?estado=todas&enviada_desde=2030-01-01&enviada_hasta=2030-01-31')
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?enviada_desde=2030-01-01&enviada_hasta=2030-01-31'),
+    )
+    expect(await screen.findByText('7 solicitudes')).toBeInTheDocument()
+    expect(screen.getByLabelText('Estado')).toHaveDisplayValue('Todos los estados')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Quitar el filtro: Enviadas del 01/01/2030 al 31/01/2030' }),
+    )
+    // Sin ese filtro la lista no muestra todo: vuelve a lo por atender (#33)
+    await waitFor(() => expect(screen.getByLabelText('Estado')).toHaveDisplayValue('Por atender'))
+    expect(screen.queryByRole('option', { name: 'Todos los estados' })).toBeNull()
+  })
+
+  it('D32: las que se vencen salen por fecha requerida', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar('/panel-solicitudes?estado=todas&vence=1')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?vence=1&orden=requerida'))
+    expect(screen.getByText('Se necesitan en 2 días o ya se pasó la fecha')).toBeInTheDocument()
+  })
+
   it('#170: más filtros por proyecto, cliente y fechas, junto con el estado', async () => {
     api.get.mockResolvedValue({ results: [], next: null })
     montar()
