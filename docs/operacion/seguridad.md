@@ -83,7 +83,7 @@ docker run --rm -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://host
 
 ## Muchas personas entrando desde la misma red
 
-Una oficina sale a internet con una sola IP, y el límite sin sesión es por IP: **30 inicios de sesión y 120 peticiones por minuto**. Abrir la app y entrar gasta unas 4 de las 120. Es decir, **unas 30 personas por minuto** desde la misma red. A la siguiente le sale «Demasiados inicios de sesión desde esta red. Espera un momento.» y entra al minuto. Ya adentro el límite es por usuario (600 por minuto) y la sesión dura las horas configuradas, 12 si no se cambia.
+Una oficina sale a internet con una sola IP, y el límite sin sesión es por IP: **30 inicios de sesión y 120 peticiones por minuto**. El nombre y el logo de la empresa y el token CSRF, que la app pide cada vez que se abre, tienen un límite aparte de **600 por minuto** (AUD-91): antes gastaban las 120, y una oficina con mucha gente se quedaba sin logo y sin poder entrar. Así, lo que manda es el inicio de sesión: **30 personas por minuto** desde la misma red. A la siguiente le sale «Demasiados inicios de sesión desde esta red. Espera un momento.» y entra al minuto. Ya adentro el límite es por usuario (600 por minuto) y la sesión dura las horas configuradas, 12 si no se cambia.
 
 **Recomendación: dejarlo así.** En el día a día no se llega. El único momento parecido es la capacitación: que entren por grupos. Subirlo le daría más intentos por minuto a quien esté probando claves.
 
