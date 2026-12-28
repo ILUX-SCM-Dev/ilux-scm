@@ -11,6 +11,7 @@ import { guardarEnLista, leerLista } from '../solicitudes/lista.js'
 import { marcaSesion } from '../sinconexion/almacen.js'
 import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
+import Estado from '../componentes/Estado.jsx'
 
 const EDITABLES = ['EN_ELABORACION', 'DEVUELTA']
 // #170: el estado se elige por grupos que entiende quien pide. Sin señal se filtra la copia del celular (D11)
@@ -202,9 +203,7 @@ export default function MisSolicitudes() {
                   </td>
                   <td>{s.proyecto_nombre || '—'}</td>
                   <td>
-                    <span className={`pill ${s.estado === 'DEVUELTA' ? 'pill-bad' : 'pill-gray'}`}>
-                      {s.estado_nombre}
-                    </span>
+                    <Estado estado={s.estado} nombre={s.estado_nombre} />
                   </td>
                   <td>{fmtFecha(s.creada_en)}</td>
                   <td>

@@ -3,7 +3,6 @@ import { useApp } from '../contexto.jsx'
 import Icono from '../componentes/Icono.jsx'
 
 // Inicio para los perfiles que no crean remisiones (#19). Muestra a dónde puede ir cada uno.
-// Las pantallas de solicitudes (operativo, líder, Diana) y de recepción llegan en las Fases 2 y 4.
 export default function Inicio() {
   const { user, puede, empresa } = useApp()
   const falta = puede('configuracion.gestionar') ? empresa?.falta_identidad || [] : []
@@ -41,7 +40,7 @@ export default function Inicio() {
         ) : (
           <p>
             {user.perfil
-              ? 'Las pantallas de tu perfil (solicitudes y recepción) llegan en las próximas versiones.'
+              ? 'Tu perfil no tiene pantallas asignadas. Pide ayuda al administrador.'
               : 'Tu usuario todavía no tiene perfil. Pide a la líder de servicios o al administrador que te asigne uno.'}
           </p>
         )}

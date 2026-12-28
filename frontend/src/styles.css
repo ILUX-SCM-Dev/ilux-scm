@@ -37,6 +37,8 @@
   --aviso-fondo: #fff1c2;
   --neutro-fondo: #e6e5e0;
   --neutro-texto: #45443f;
+  --marcha-fondo: #e0edf6;
+  --marcha-texto: #1c5276;
 
   /* Datos (gráficas): validados con validate_palette (CVD ΔE ≥ 11, contraste ≥ 3:1) */
   --dato-firmada: #1f7a4d;
@@ -93,6 +95,13 @@ body {
 }
 img {
   max-width: 100%;
+}
+/* El navegador les pone Arial de 13 px si nadie dice otra cosa (AUD-95) */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 h1,
@@ -226,6 +235,19 @@ code {
 }
 .cab-pagina p {
   max-width: 70ch;
+}
+/* Título a la izquierda y botones a la derecha; en el celular, uno debajo del otro, a la izquierda (AUD-93) */
+.cab-pagina.fila-entre {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.cab-pagina.fila-entre > :first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.cab-pagina.fila-entre h1 + p {
+  margin-top: var(--s2);
 }
 .fila-titulo .cab-pagina {
   flex: 1 1 360px;
@@ -796,13 +818,34 @@ fieldset:disabled .sino-opcion {
   flex-wrap: wrap;
   gap: var(--s3);
 }
-.fila-izq input:not([type='color']) {
+/* Solo los hijos directos: dentro de .campo, que es una columna, los 140 px serían el alto (AUD-94) */
+.fila-izq > input:not([type='color']) {
   flex: 1 1 140px;
   width: auto;
   min-width: 0;
 }
+.fila-izq > .campo {
+  flex: 0 1 360px;
+  min-width: 0;
+}
 label.btn {
   flex-direction: row;
+}
+label.btn:focus-within {
+  outline: 3px solid var(--negro);
+  outline-offset: 2px;
+}
+/* El botón queda a la altura del campo, no de la ayuda que va debajo */
+.fila-campo-boton {
+  align-items: flex-start;
+}
+.fila-campo-boton > .btn {
+  margin-top: 1.625rem;
+}
+.nombre-archivo {
+  min-width: 0;
+  color: var(--tinta-3);
+  overflow-wrap: anywhere;
 }
 .logo-vista {
   max-height: 80px;
@@ -936,15 +979,25 @@ label.btn {
   white-space: nowrap;
   line-height: 1.6;
 }
-.estado-borrador {
+/* Un tono por grupo (AUD-100, componentes/estados.js) */
+.estado-borrador,
+.estado-anulado {
   background: var(--neutro-fondo);
   color: var(--neutro-texto);
 }
-.estado-firmada {
+.estado-espera {
+  background: var(--aviso-fondo);
+  color: var(--aviso);
+}
+.estado-marcha {
+  background: var(--marcha-fondo);
+  color: var(--marcha-texto);
+}
+.estado-listo {
   background: var(--ok-fondo);
   color: var(--ok-texto);
 }
-.estado-anulada {
+.estado-problema {
   background: var(--mal-fondo);
   color: var(--mal-texto);
 }
@@ -1343,11 +1396,46 @@ label.btn {
 }
 
 /* ---------- Pestañas ---------- */
+.tabs-caja {
+  position: relative;
+  min-width: 0;
+}
+.tabs-caja::before,
+.tabs-caja::after {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 1px;
+  width: 48px;
+  display: none;
+  align-items: center;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--tinta);
+  pointer-events: none;
+}
+.tabs-caja::before {
+  content: '‹' / '';
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--fondo) 60%);
+}
+.tabs-caja::after {
+  content: '›' / '';
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to right, transparent, var(--fondo) 60%);
+}
+.tabs-caja.hay-antes::before,
+.tabs-caja.hay-despues::after {
+  display: flex;
+}
 .tabs {
   display: flex;
   gap: var(--s1);
   border-bottom: 1px solid var(--linea);
   overflow-x: auto;
+  position: relative;
+  scrollbar-width: none;
 }
 .tabs button {
   background: none;
@@ -1939,6 +2027,9 @@ label.btn {
   .solo-escritorio {
     display: inline;
   }
+  .solo-celular {
+    display: none;
+  }
   .cabecera-fila {
     min-height: 76px;
     padding: var(--s2) var(--s5);
@@ -2268,6 +2359,7 @@ fieldset.grupo-solicitud {
   border-radius: 0.35rem;
   background: transparent;
   color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 .campana-lista button.nueva {

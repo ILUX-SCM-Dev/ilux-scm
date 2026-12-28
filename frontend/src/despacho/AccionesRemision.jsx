@@ -152,7 +152,7 @@ function EstadoEspecial({ d, online, onError }) {
     return (
       <p className="msg-error" role="status">
         <Icono n="alerta" size={18} />
-        Anulada por {d.anulada_por_nombre} el {fmtFecha(d.anulada_en)}. Motivo: {d.motivo_anulacion}
+        Anulada por {d.anulada_por_nombre} el {fmtFecha(d.anulada_en)} · Motivo: {d.motivo_anulacion}
       </p>
     )
   if (d.estado === 'PENDIENTE_ENTREGA')

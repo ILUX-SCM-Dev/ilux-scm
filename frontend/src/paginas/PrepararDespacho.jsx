@@ -14,6 +14,7 @@ import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from '../despacho/filas.js'
 import AccionesRemision from '../despacho/AccionesRemision.jsx'
+import Estado from '../componentes/Estado.jsx'
 
 // Preparar el despacho (§7.2, #40, D5): la copia de trabajo de almacén. Cambia cantidades, agrega y quita elementos
 // sin justificar; la solicitud original no se toca (se ve al lado para comparar). Requiere conexión (D11).
@@ -168,7 +169,7 @@ export default function PrepararDespacho() {
           {fmtDia(s.fecha_requerida)}
         </p>
         <p className="muted">
-          <span className="pill pill-gray">{d.estado_nombre}</span>
+          <Estado estado={d.estado} nombre={d.estado_nombre} />
           {d.es_ultima && <span className="pill pill-amber"> Última de la solicitud</span>} Abierta por{' '}
           {d.creada_por_nombre} el {fmtFecha(d.creada_en)}
           {d.generada_en && ` · generada por ${d.generada_por_nombre} el ${fmtFecha(d.generada_en)}`}

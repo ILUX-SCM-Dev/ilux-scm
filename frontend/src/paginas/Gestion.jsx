@@ -8,6 +8,7 @@ import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Usuarios from './Usuarios.jsx'
 import Proyectos from './Proyectos.jsx'
 import Icono from '../componentes/Icono.jsx'
+import Pestanas from '../componentes/Pestanas.jsx'
 
 export default function Gestion() {
   const { puede } = useApp()
@@ -36,19 +37,7 @@ export default function Gestion() {
         <h1>Gestión</h1>
         <p className="muted">Catálogo, proyectos, personas y configuración de la empresa.</p>
       </div>
-      <div className="tabs" role="tablist">
-        {pestanas.map(([k, t]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={tab === k ? 'activa' : ''}
-            onClick={() => setTab(k)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <Pestanas lista={pestanas} activa={tab} onCambio={setTab} etiqueta="Qué gestionar" />
       {tab === 'catalogo' && <Catalogo />}
       {tab === 'usuarios' && <Usuarios />}
       {tab === 'empresa' && <ConfigEmpresa />}
@@ -258,16 +247,21 @@ function Catalogo() {
           revisa sin cambiar nada; actualiza por código y nunca borra.
         </p>
         <form onSubmit={revisar} className="fila-form">
-          <input
-            type="file"
-            aria-label="Archivo del catálogo (Excel o CSV)"
-            accept=".xls,.xlsx,.xlsm,.csv"
-            onChange={(e) => {
-              setArchivo(e.target.files[0])
-              setPrevia(null)
-            }}
-            data-testid="archivo"
-          />
+          <label className="btn btn-sec">
+            <Icono n="excel" size={18} /> {archivo ? 'Cambiar archivo' : 'Elegir archivo'}
+            <input
+              type="file"
+              className="oculto-visual"
+              aria-label="Archivo del catálogo (Excel o CSV)"
+              accept=".xls,.xlsx,.xlsm,.csv"
+              onChange={(e) => {
+                setArchivo(e.target.files[0] || null)
+                setPrevia(null)
+              }}
+              data-testid="archivo"
+            />
+          </label>
+          <span className="nombre-archivo">{archivo ? archivo.name : 'Ningún archivo elegido'}</span>
           <label className="check">
             <input
               type="checkbox"
@@ -352,9 +346,7 @@ function Catalogo() {
             </select>
           </label>
         </div>
-        <p className="ayuda">
-          {datos.count} ítem(s). Cambia el tipo para que herramientas y equipos se rastreen hasta su devolución.
-        </p>
+        <p className="ayuda">{datos.count} ítem(s). El tipo dice si es material, herramienta o equipo.</p>
         <div className="tabla-scroll card" role="region" aria-label="Catálogo de ítems" tabIndex={0}>
           <table className="tabla">
             <thead>

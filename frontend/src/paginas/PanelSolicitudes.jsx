@@ -8,6 +8,7 @@ import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
 
 // Grupos de estados del filtro. "Por atender" es lo que espera a la líder o al director; el resto se elige uno a uno.
 // No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscándola (#33, #170)
@@ -166,9 +167,7 @@ export default function PanelSolicitudes() {
                   <td>{s.solicitante_nombre}</td>
                   <td className="campo-destacado">{s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}</td>
                   <td>
-                    <span className={`pill ${s.estado === 'DEVUELTA' ? 'pill-bad' : 'pill-gray'}`}>
-                      {s.estado_nombre}
-                    </span>
+                    <Estado estado={s.estado} nombre={s.estado_nombre} />
                     {s.tipo_cotizacion && <span className="pill pill-amber"> Cotización</span>}
                   </td>
                 </tr>

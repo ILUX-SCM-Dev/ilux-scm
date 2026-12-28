@@ -8,6 +8,7 @@ import { useApp } from '../contexto.jsx'
 import { hoy } from '../formato.js'
 import { fmtDia, fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
 
 // Qué se ve en la bandeja. Almacén solo recibe lo autorizado; lo ya remisionado queda en el historial (#39)
 const FILTROS_BANDEJA = [
@@ -167,7 +168,7 @@ export default function BandejaAlmacen() {
                       )}
                     </td>
                     <td>
-                      <span className="pill pill-gray">{s.estado_nombre}</span>
+                      <Estado estado={s.estado} nombre={s.estado_nombre} />
                       {s.preparacion && (
                         <>
                           <br />

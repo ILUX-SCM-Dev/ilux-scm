@@ -6,6 +6,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
 
 // Historial de remisiones (#46): las remisiones nuevas (#40–#50), ya generadas. Cada fila abre su detalle, con el
 // PDF, el Excel, las versiones y la recepción. Reemplaza el historial de la remisión del prototipo
@@ -225,7 +226,7 @@ export default function Historial() {
                     )}
                   </td>
                   <td>
-                    <span className="pill pill-gray">{r.estado_nombre}</span>
+                    <Estado estado={r.estado} nombre={r.estado_nombre} />
                   </td>
                 </tr>
               ))}

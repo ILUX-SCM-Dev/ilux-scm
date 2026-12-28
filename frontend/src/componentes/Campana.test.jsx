@@ -42,10 +42,10 @@ describe('Campana de notificaciones (#66)', () => {
         </Routes>
       </MemoryRouter>,
     )
-    const boton = screen.getByRole('button', { name: 'Notificaciones: 1 sin leer' })
+    const boton = screen.getByRole('button', { name: 'Avisos: 1 sin leer' })
     await userEvent.click(boton)
-    expect(screen.getByRole('dialog', { name: 'Notificaciones' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Marcar todas/ }))
+    expect(screen.getByRole('dialog', { name: 'Avisos' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Marcar todos/ }))
     expect(app.marcarLeidas).toHaveBeenCalledWith()
     await userEvent.click(screen.getByRole('button', { name: /corregir · SOL-2030-0001/ }))
     expect(app.marcarLeidas).toHaveBeenLastCalledWith([3])
@@ -61,7 +61,7 @@ describe('Campana de notificaciones (#66)', () => {
         </Routes>
       </MemoryRouter>,
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Notificaciones: 1 sin leer' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Avisos: 1 sin leer' }))
     await userEvent.click(screen.getByRole('link', { name: 'Ver todos los avisos' }))
     expect(screen.getByText('BANDEJA')).toBeInTheDocument()
   })
