@@ -25,9 +25,9 @@ const fila = (n, extra = {}) => ({
   tipo_cotizacion: false,
   ...extra,
 })
-const montar = () =>
+const montar = (dir = '/panel-solicitudes') =>
   render(
-    <MemoryRouter initialEntries={['/panel-solicitudes']}>
+    <MemoryRouter initialEntries={[dir]}>
       <Routes>
         <Route path="/panel-solicitudes" element={<PanelSolicitudes />} />
         <Route path="/solicitudes/:id" element={<p>DETALLE</p>} />
@@ -63,10 +63,20 @@ describe('Panel de la líder (#33)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'AUTORIZADA')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA'))
     await userEvent.selectOptions(screen.getByLabelText('Cotización'), '1')
-    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA&cotizacion=1'))
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?cotizacion=1&estado=AUTORIZADA'))
     await userEvent.type(screen.getByLabelText('Buscar'), '0042')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?q=0042&cotizacion=1'))
     expect(screen.getByLabelText('Estado')).toBeDisabled()
+  })
+
+  it('AUD-105: abre con los filtros de la dirección; un estado que no existe vuelve a «Por atender»', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    const { unmount } = montar('/panel-solicitudes?estado=DEVUELTA&proyecto=7')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?proyecto=7&estado=DEVUELTA'))
+    expect(screen.getByLabelText('Estado')).toHaveValue('DEVUELTA')
+    unmount()
+    montar('/panel-solicitudes?estado=NADA')
+    expect(screen.getByLabelText('Estado')).toHaveValue('atender')
   })
 
   it('#170: más filtros por proyecto, cliente y fechas, junto con el estado', async () => {
