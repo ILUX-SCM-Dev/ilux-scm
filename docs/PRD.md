@@ -6,7 +6,7 @@ Este documento es el **punto de entrada**: resume qué se construye, qué no y e
 
 | Orden | Fuente | Qué manda |
 |---|---|---|
-| 1 | [`decisiones.md`](decisiones.md) (D1–D31, P1–P12) | Lo que ILUX aprobó y lo que el equipo decidió. Cambiar una regla lo aprueba ILUX antes de programarla |
+| 1 | [`decisiones.md`](decisiones.md) (D1–D32, P1–P12) | Lo que ILUX aprobó y lo que el equipo decidió. Cambiar una regla lo aprueba ILUX antes de programarla |
 | 2 | [`requerimientos-v1.md`](requerimientos-v1.md) | Alcance funcional por módulo (resumen del documento maestro de ILUX) |
 | 3 | [`diseno/`](diseno/README.md) | Modelo de datos, estados, permisos, API y eventos, sin conexión, dónde vive cada dato |
 | 4 | [`adr/`](adr/README.md) | Decisiones de arquitectura |
@@ -38,13 +38,15 @@ Métricas de éxito (de ILUX): una solicitud se encuentra buscando su número; c
 - Recepción con QR firmado, novedades con cantidad real y firma; funciona sin señal en lo operativo (D11).
 - PDF de solicitud, de remisión (formato OP-I-F-01) y soporte de recepción; Excel individual y consolidado.
 - Avisos en vivo (WebSockets), notificaciones guardadas, bitácora solo-agregar.
+- Tablero de consulta para el director operativo: lo que espera su firma, lo que se vence, lo atascado, lo que va en camino y lo que llegó mal (D32).
 - Autogestión: usuarios, proyectos y clientes, catálogo con importador, configuración de la empresa, consecutivos, exportación completa.
 - Producción en DigitalOcean con respaldos, prueba de carga y revisión de seguridad.
 
 **Fuera de la V1 (confirmado por ILUX o por el documento maestro):**
 - Inventario, existencias, saldos y stock. **El SCM es independiente de SAG y no maneja inventarios.**
 - Precios, valores en pesos, pagos. Sin «valor de cotización» ni «valor de viáticos».
-- Devolución de herramientas (segunda fase, con SAG) e indicadores de gestión para gerencia.
+- Devolución de herramientas (segunda fase, con SAG).
+- Indicadores por persona. Del resto de la gestión, la V1 trae solo el tablero de la directora (D32).
 - Avisos por correo.
 - Acceso del conductor (es un texto en la remisión; D15).
 - Multiempresa: una instalación por cliente (D20).

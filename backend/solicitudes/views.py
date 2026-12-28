@@ -14,7 +14,7 @@ from remisiones.models import Remision
 from reportes.api import ListaDeTexto
 from sincronizacion.idempotencia import idempotente
 
-from . import documentos, servicios
+from . import documentos, filtros, servicios
 from .historia import cambios_a
 from .models import Autorizacion, Solicitud
 from .serializers import (
@@ -68,6 +68,14 @@ class FiltrosSolicitudes(serializers.Serializer):
     desde = serializers.DateField(required=False)
     hasta = serializers.DateField(required=False)
     orden = serializers.ChoiceField(choices=["requerida"], required=False, allow_blank=True)
+    # D32: los que abre el tablero. `vence=1`: se necesita en 2 días o ya se pasó la fecha, y sigue sin terminar
+    vence = serializers.ChoiceField(choices=["1"], required=False, allow_blank=True)
+    enviada_desde = serializers.DateField(required=False)
+    enviada_hasta = serializers.DateField(required=False)
+    remisionada_desde = serializers.DateField(required=False)
+    remisionada_hasta = serializers.DateField(required=False)
+    cancelada_desde = serializers.DateField(required=False)
+    cancelada_hasta = serializers.DateField(required=False)
 
     def validate_estado(self, v):
         v = [e.upper() for e in v]
@@ -77,8 +85,9 @@ class FiltrosSolicitudes(serializers.Serializer):
         return v
 
     def validate(self, d):
-        if d.get("desde") and d.get("hasta") and d["desde"] > d["hasta"]:
-            raise serializers.ValidationError({"hasta": ["La fecha final es anterior a la inicial."]})
+        for pre in ("", "enviada_", "remisionada_", "cancelada_"):
+            if d.get(pre + "desde") and d.get(pre + "hasta") and d[pre + "desde"] > d[pre + "hasta"]:
+                raise serializers.ValidationError({pre + "hasta": ["La fecha final es anterior a la inicial."]})
         return d
 
 
@@ -112,31 +121,7 @@ class SolicitudViewSet(
         p = f.validated_data
         if p.get("mias"):
             qs = qs.filter(solicitante=self.request.user)
-        if p.get("estado"):
-            qs = qs.filter(estado__in=p["estado"])
-        if p.get("proyecto"):
-            qs = qs.filter(proyecto_id=p["proyecto"])
-        if p.get("cliente"):  # el de la copia al enviar o, en borrador, el del proyecto (como el consolidado, #53)
-            qs = qs.filter(Q(cliente_id=p["cliente"]) | Q(cliente__isnull=True, proyecto__cliente_id=p["cliente"]))
-        if p.get("cotizacion"):  # con o sin la casilla Cotización (D2)
-            qs = qs.filter(tipo_cotizacion=p["cotizacion"] == "1")
-        if p.get("desde"):  # días de Colombia (TIME_ZONE)
-            qs = qs.filter(creada_en__date__gte=p["desde"])
-        if p.get("hasta"):
-            qs = qs.filter(creada_en__date__lte=p["hasta"])
-        numero = (p.get("numero") or "").strip()
-        if numero:
-            qs = qs.filter(numero__icontains=numero)
-        q = (p.get("q") or "").strip()
-        if q:
-            qs = qs.filter(
-                Q(numero__icontains=q)
-                | Q(proyecto__nombre__icontains=q)
-                | Q(cliente__nombre__icontains=q)
-                | Q(proyecto__cliente__nombre__icontains=q)
-                | Q(solicitante__first_name__icontains=q)
-                | Q(solicitante__last_name__icontains=q)
-            )
+        qs = qs.filter(filtros.condicion(p))
         # Bandeja de almacén (#39): cuántos elementos y quién firmó, sin una consulta por fila
         qs = qs.annotate(total_elementos=Count("elementos", distinct=True)).prefetch_related(
             Prefetch("autorizaciones", queryset=Autorizacion.objects.select_related("usuario").order_by("fecha")),

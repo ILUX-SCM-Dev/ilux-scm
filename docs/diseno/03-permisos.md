@@ -51,6 +51,7 @@ Dónde se revisa (las tres capas, como pide la definición de terminado):
 | Exportación completa | — | — | — | — | ✓ |
 | Historial de una solicitud o remisión (leído de la bitácora, #165) | — | — | ✓ | ✓ | ✓ |
 | Bitácora con filtros | — | — | ✓ | ✓ | ✓ |
+| Tablero de gestión (D32, `tablero.ver`) | — | — | — | ✓ | — |
 | Excel consolidado (§11.2) | — | ✓ | ✓ | ✓ | ✓ |
 
 Notas:
