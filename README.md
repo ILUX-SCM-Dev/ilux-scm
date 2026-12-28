@@ -87,6 +87,17 @@ python manage.py runserver                # http://localhost:8000 (también sirv
 python manage.py importar_catalogo data/BASE_DE_DATOS_MATERIAL.xls
 ```
 
+**Nombre y logo de la empresa:** tampoco están en el repositorio. Para que la demo no salga como «Mi empresa» cada vez que se recrea la base, guarda en `backend/data/` estos dos archivos antes de `cargar_demo`:
+
+- `empresa.json`: los datos, con la forma de [`docs/operacion/ejemplos/empresa.json`](docs/operacion/ejemplos/empresa.json).
+- `logo.png`: el logo, de hasta 512 KB.
+
+`cargar_demo` los usa solo si la empresa no tiene nombre ni logo: nunca cambia lo que ya se configuró. Para ponerlos en cualquier otro momento:
+
+```bash
+python manage.py configurar_empresa data/empresa.json --logo data/logo.png --usuario admin
+```
+
 ### Front en modo desarrollo
 
 ```bash
