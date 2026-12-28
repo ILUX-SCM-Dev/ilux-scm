@@ -115,6 +115,18 @@ Se hacen en el entorno de DigitalOcean. J1, J2 y J3 ya se ensayaron en local; lo
 | J3 | Corre la revisión de seguridad | Ningún hallazgo alto (D26) | — | ☐ |
 | J4 | Apaga un rato el entorno de pruebas | Llega el aviso de monitoreo a Tecnología y al equipo (D24) | — | ☐ |
 
+## K. Tablero · director
+
+| N.º | Haz esto | Debe pasar | Equipo | ILUX |
+|---|---|---|---|---|
+| K1 | Entra con el director | Lo primero que ve es el tablero, y es la primera opción de su menú (D32) | — | ☐ |
+| K2 | Entra con los demás perfiles y escribe a mano la dirección del tablero | No lo ven (D32) | — | ☐ |
+| K3 | Toca cada cifra | Abre la lista con ese filtro y con el mismo número de resultados (D32) | — | ☐ |
+| K4 | Con el tablero abierto, otra persona aprueba una solicitud sin firmarla | «Esperan tu firma» sube solo, sin recargar (D22) | — | ☐ |
+| K5 | Firma esa solicitud y deja que almacén la prepare, la despache y la reciban con una novedad | La cifra pasa de un estado al siguiente. Al final sale en «Lo último que llegó mal» | — | ☐ |
+| K6 | Elige un proyecto, y después cambia el periodo | El proyecto cambia todo el tablero. El periodo solo cambia «En el periodo» | — | ☐ |
+| K7 | Abre el tablero sin señal | Avisa que necesita conexión | — | ☐ |
+
 ## Observaciones
 
 | Caso | Qué pasó | Solicitud o remisión | Quién | Corregido el |

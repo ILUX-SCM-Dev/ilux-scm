@@ -844,6 +844,19 @@ fieldset:disabled .sino-opcion {
 .cifras-estado .estado {
   white-space: normal;
 }
+@media (max-width: 719px) {
+  .cifras-estado {
+    grid-template-columns: 1fr;
+  }
+  .cifras-estado .cifra {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+  }
+  .cifras-estado .cifra strong {
+    min-width: 2ch;
+  }
+}
 .cifras-chicas {
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
@@ -865,10 +878,11 @@ fieldset:disabled .sino-opcion {
   padding: 0;
 }
 .novedades li {
-  padding: var(--s3) 0;
   overflow-wrap: anywhere;
 }
 .novedades li + li {
+  margin-top: var(--s3);
+  padding-top: var(--s3);
   border-top: 1px solid var(--linea);
 }
 .tiempos {
@@ -888,6 +902,7 @@ fieldset:disabled .sino-opcion {
   font-size: 1.5rem;
 }
 .semanas {
+  position: relative; /* encierra el texto para lector de pantalla */
   margin: 0;
   min-width: 0;
 }

@@ -7,7 +7,7 @@ const SERIES = [
 ]
 const ddmm = (iso) => fmtDia(iso).slice(0, 5)
 
-// Barras por semana con su valor escrito. Para el lector de pantalla son una tabla: la gráfica es solo visual
+// Barras por semana con su valor escrito. Para el lector de pantalla son frases: la gráfica es solo visual
 export default function Semanas({ semanas }) {
   const mayor = Math.max(1, ...semanas.flatMap((s) => SERIES.map(([k]) => s[k])))
   const rango = (s) => (s.desde === s.hasta ? ddmm(s.desde) : `${ddmm(s.desde)} a ${ddmm(s.hasta)}`)
@@ -38,29 +38,13 @@ export default function Semanas({ semanas }) {
           </div>
         ))}
       </div>
-      <table className="oculto-visual">
-        <caption>Solicitudes enviadas y remisiones recibidas por semana</caption>
-        <thead>
-          <tr>
-            <th scope="col">Semana</th>
-            {SERIES.map(([k, nombre]) => (
-              <th key={k} scope="col">
-                {nombre}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {semanas.map((s) => (
-            <tr key={s.desde}>
-              <th scope="row">{rango(s)}</th>
-              {SERIES.map(([k]) => (
-                <td key={k}>{s[k]}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <ul className="oculto-visual">
+        {semanas.map((s) => (
+          <li key={s.desde}>
+            {`${rango(s)}: solicitudes enviadas, ${s.enviadas}; remisiones recibidas, ${s.recibidas}`}
+          </li>
+        ))}
+      </ul>
     </figure>
   )
 }

@@ -126,7 +126,7 @@ function Ahora({ t }) {
             <span>
               {vence.valor === 0
                 ? `Nada pendiente para los próximos ${vence.dias} días`
-                : `Se ${vence.valor === 1 ? 'necesita' : 'necesitan'} en ${vence.dias} días o ya se pasó la fecha`}
+                : `Se ${vence.valor === 1 ? 'necesita' : 'necesitan'} en los próximos ${vence.dias} días o ya se pasó la fecha`}
             </span>
           </Cifra>
         </div>
@@ -152,9 +152,9 @@ function Ahora({ t }) {
 
 function Atascos({ a }) {
   return (
-    <section className="stack-sm" aria-labelledby="atascos-titulo">
+    <section className="stack-sm">
       <div>
-        <h2 id="atascos-titulo">Lo que lleva más tiempo quieto</h2>
+        <h2>Lo que lleva más tiempo quieto</h2>
         <p className="ayuda">
           Sin cambiar de estado desde hace {a.dias} días o más.
           {a.total > a.filas.length && ` Son ${formatearEntero(a.total)}; aquí van las ${a.filas.length} más antiguas.`}
@@ -226,7 +226,7 @@ function Periodo({ f, setF }) {
           <button
             key={k}
             type="button"
-            className={'btn ' + (f.periodo === k ? 'btn-negro' : 'btn-sec')}
+            className={'btn ' + (f.periodo === k ? 'btn-dark' : 'btn-sec')}
             aria-pressed={f.periodo === k}
             onClick={() => setF({ ...f, periodo: k, ...(k === 'fechas' ? {} : { desde: '', hasta: '' }) })}
           >
