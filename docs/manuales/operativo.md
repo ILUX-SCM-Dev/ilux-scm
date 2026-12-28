@@ -16,9 +16,13 @@ Para tenerla a la mano, abre el menú del navegador y elige **Agregar a la panta
 
 Si te equivocas 5 veces con la clave, tu usuario se bloquea 15 minutos. Si la olvidaste, pídele una nueva a la líder o al administrador.
 
+## Lo que ves al entrar
+
+Arriba está **lo que espera por ti**: solicitudes devueltas, borradores y lo que falta por enviar. Toca una cifra para abrir esa lista.
+
 ## Pedir materiales
 
-1. Toca **solicitudes** y luego **Nueva solicitud**.
+1. Toca **Solicitudes** y luego **Nueva solicitud**.
 2. Escribe parte del nombre del **proyecto** y elígelo de la lista. El cliente se llena solo.
 3. Pon la **fecha requerida** y marca el tipo: material, herramientas, equipo de seguridad o cotización.
 4. En **Buscar elemento** escribe el nombre o el código, elígelo, pon la **cantidad** y toca **Agregar**. Repite con cada uno. Si la unidad admite decimales, usa coma: `12,5`.
@@ -31,7 +35,7 @@ Si no has terminado, toca **Guardar borrador** y sigue después. ¿No aparece un
 
 ## Seguir tus pedidos
 
-En **solicitudes** están todos los tuyos, con su estado:
+En **Solicitudes** están todos los tuyos, con su estado:
 
 | Estado | Qué significa |
 |---|---|
