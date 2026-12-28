@@ -979,6 +979,9 @@ label.btn:focus-within {
   white-space: nowrap;
   line-height: 1.6;
 }
+.estado svg {
+  flex: none;
+}
 /* Un tono por grupo (AUD-100, componentes/estados.js) */
 .estado-borrador,
 .estado-anulado {
@@ -1329,7 +1332,7 @@ label.btn:focus-within {
 .tabla tbody tr:hover {
   background: #fafaf7;
 }
-.tabla td:first-child {
+.tabla td[data-lugar='numero'] {
   white-space: nowrap;
 }
 .tabla .num,
@@ -1346,6 +1349,166 @@ label.btn:focus-within {
 }
 .card.tabla-scroll {
   padding: 0;
+}
+/* En la tablet caben todas las columnas sin deslizar: menos aire y los textos pequeños se parten */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .tabla th,
+  .tabla td {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+  .tabla td small,
+  .tabla .estado {
+    white-space: normal;
+  }
+  .tabla .estado {
+    border-radius: 12px;
+  }
+  .tabla td[data-lugar='estado'] {
+    min-width: 9.5rem;
+  }
+}
+/* En el celular cada fila es una tarjeta (AUD-104, componentes/Tabla.jsx) */
+@media (max-width: 719px) {
+  .tabla-scroll {
+    overflow: visible;
+  }
+  .card.tabla-scroll {
+    background: none;
+    border: 0;
+  }
+  .tabla,
+  .tabla tbody {
+    display: block;
+    min-width: 0;
+  }
+  .tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tabla tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    padding: var(--s3);
+    background: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: var(--r-panel);
+  }
+  .tabla tr + tr {
+    margin-top: var(--s2);
+  }
+  .tabla tbody tr:hover {
+    background: var(--superficie);
+  }
+  .tabla tr.fila-nueva,
+  .tabla tr.fila-activa {
+    background: var(--ambar-tinte);
+  }
+  .tabla td {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabla td.num {
+    text-align: left;
+  }
+  .tabla td::before {
+    content: attr(data-titulo) ': ' / '';
+    color: var(--tinta-3);
+    font-size: 0.8125rem;
+    font-weight: 400;
+  }
+  .tabla td[data-lugar='estado'] {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+  .tabla td[data-lugar='nombre'] {
+    order: -1;
+  }
+  .tabla td[data-lugar='numero'],
+  .tabla td[data-lugar='nombre'],
+  .tabla td[data-lugar='cantidad'] {
+    font-weight: 600;
+  }
+  .tabla td[data-lugar='corto'],
+  .tabla td[data-lugar='cantidad'],
+  .tabla td[data-lugar='unidad'] {
+    flex: 0 1 auto;
+    margin-right: var(--s2);
+  }
+  .tabla td[data-lugar='unidad'] {
+    order: 1;
+  }
+  .tabla td[data-lugar='acciones'] {
+    order: 2;
+    margin-top: var(--s1);
+  }
+  .tabla td[data-lugar='acciones']:empty,
+  .tabla td[data-lugar='oculto'] {
+    display: none;
+  }
+  .tabla td:is([data-lugar='numero'], [data-lugar='estado'], [data-lugar='nombre'], [data-lugar='unidad'])::before,
+  .tabla td[data-lugar='acciones']::before {
+    content: none;
+  }
+  /* El número comparte renglón con el estado, y la fecha que lleva debajo baja al suyo */
+  .tabla td[data-lugar='numero'] {
+    display: contents;
+  }
+  .tabla td[data-lugar='numero'] > * {
+    order: -2;
+  }
+  .tabla td[data-lugar='numero'] > br {
+    display: none;
+  }
+  .tabla .estado {
+    padding: 1px 8px 1px 6px;
+    font-size: 0.75rem;
+  }
+  .tabla td[data-lugar='numero'] > small {
+    order: -1;
+    flex: 1 1 100%;
+    font-weight: 400;
+  }
+  .tabla td[data-lugar='estado'] {
+    order: -2;
+  }
+  .tabla .btn {
+    padding: 0 var(--s3);
+  }
+  .tabla .fila-izq {
+    gap: var(--s2);
+  }
+  .tabla .check {
+    display: inline-flex;
+    min-width: 44px;
+    vertical-align: middle;
+  }
+  .tabla select {
+    min-height: 44px;
+    width: auto;
+  }
+  /* Lo que se toca con el dedo mide al menos 44 px. El margen negativo agranda la zona sin separar los renglones */
+  .main a:not(.btn, .volver) {
+    display: inline-block;
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+  .volver,
+  .btn-link,
+  label.check {
+    min-height: 44px;
+  }
+  summary {
+    padding-block: 10px;
+  }
 }
 .firma-img {
   display: block;

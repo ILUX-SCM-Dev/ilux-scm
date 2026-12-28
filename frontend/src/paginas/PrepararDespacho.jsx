@@ -15,6 +15,23 @@ import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from '../despacho/filas.js'
 import AccionesRemision from '../despacho/AccionesRemision.jsx'
 import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS_ENVIADO = [
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'corto'],
+  ['Enviado', 'cantidad'],
+  ['Queda pendiente', 'cantidad'],
+]
+
+const COLUMNAS_PEDIDO = [
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'corto'],
+  ['Pedido', 'cantidad'],
+  ['Falta', 'cantidad'],
+]
 
 // Preparar el despacho (§7.2, #40, D5): la copia de trabajo de almacén. Cambia cantidades, agrega y quita elementos
 // sin justificar; la solicitud original no se toca (se ve al lado para comparar). Requiere conexión (D11).
@@ -200,30 +217,17 @@ export default function PrepararDespacho() {
       <section className="card stack-sm" aria-labelledby="pedido-titulo">
         <h2 id="pedido-titulo">Lo que pidió la solicitud</h2>
         <p className="ayuda">La solicitud original no cambia. «Falta» descuenta lo ya enviado en otras remisiones.</p>
-        <div className="tabla-scroll" role="region" aria-label="Lo pedido en la solicitud" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Elemento</th>
-                <th>Unidad</th>
-                <th className="num">Pedido</th>
-                <th className="num">Falta</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.pedido.map((p) => (
-                <tr key={p.material}>
-                  <td>{p.codigo}</td>
-                  <td>{p.nombre}</td>
-                  <td>{etiquetaUnidad(p.unidad)}</td>
-                  <td className="num">{formatearDecimal(Number(p.pedido))}</td>
-                  <td className="num">{formatearDecimal(Number(p.pendiente))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Lo pedido en la solicitud" columnas={COLUMNAS_PEDIDO}>
+          {d.pedido.map((p) => (
+            <tr key={p.material}>
+              <td>{p.codigo}</td>
+              <td>{p.nombre}</td>
+              <td>{etiquetaUnidad(p.unidad)}</td>
+              <td>{formatearDecimal(Number(p.pedido))}</td>
+              <td>{formatearDecimal(Number(p.pendiente))}</td>
+            </tr>
+          ))}
+        </Tabla>
         {s.observaciones && <p className="muted">Observaciones de la solicitud: {s.observaciones}</p>}
       </section>
 
@@ -321,33 +325,20 @@ function RemisionGenerada({ d }) {
   return (
     <section className="card stack-sm" aria-labelledby="enviado-titulo">
       <h2 id="enviado-titulo">Lo que lleva la remisión</h2>
-      <div className="tabla-scroll" role="region" aria-label="Elementos de la remisión" tabIndex={0}>
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Elemento</th>
-              <th>Unidad</th>
-              <th className="num">Enviado</th>
-              <th className="num">Queda pendiente</th>
-            </tr>
-          </thead>
-          <tbody>
-            {d.elementos.map((e) => (
-              <tr key={e.material}>
-                <td>{e.codigo}</td>
-                <td>
-                  {e.nombre}
-                  {e.observacion && <small className="muted"> · {e.observacion}</small>}
-                </td>
-                <td>{etiquetaUnidad(e.unidad)}</td>
-                <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
-                <td className="num">{e.pendiente == null ? '—' : formatearDecimal(Number(e.pendiente))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Tabla etiqueta="Elementos de la remisión" columnas={COLUMNAS_ENVIADO}>
+        {d.elementos.map((e) => (
+          <tr key={e.material}>
+            <td>{e.codigo}</td>
+            <td>
+              {e.nombre}
+              {e.observacion && <small className="muted"> · {e.observacion}</small>}
+            </td>
+            <td>{etiquetaUnidad(e.unidad)}</td>
+            <td>{formatearDecimal(Number(e.cantidad))}</td>
+            <td>{e.pendiente == null ? '—' : formatearDecimal(Number(e.pendiente))}</td>
+          </tr>
+        ))}
+      </Tabla>
       {d.conductor && (
         <p>
           <strong>Despachada</strong> con {d.conductor} el {fmtFecha(d.despachada_en)} (despachó{' '}

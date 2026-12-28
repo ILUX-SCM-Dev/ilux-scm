@@ -14,6 +14,15 @@ import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Re
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['#', 'oculto'],
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'unidad'],
+  ['Cantidad', 'cantidad'],
+]
 
 function Dato({ t, destacado, children }) {
   return (
@@ -194,37 +203,24 @@ export default function DetalleSolicitud() {
 
           <section className="card stack-sm" aria-labelledby="det-elementos">
             <h2 id="det-elementos">Elementos</h2>
-            <div className="tabla-scroll" role="region" aria-label="Elementos" tabIndex={0}>
-              <table className="tabla">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Código</th>
-                    <th>Elemento</th>
-                    <th>Unidad</th>
-                    <th className="num">Cantidad</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.elementos.map((e, i) => (
-                    <tr key={e.id ?? i}>
-                      <td>{i + 1}</td>
-                      <td>{e.codigo}</td>
-                      <td>{e.nombre}</td>
-                      <td>{etiquetaUnidad(e.unidad)}</td>
-                      <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
-                    </tr>
-                  ))}
-                  {!s.elementos.length && (
-                    <tr>
-                      <td colSpan={5} className="muted">
-                        Sin elementos.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <Tabla etiqueta="Elementos" columnas={COLUMNAS}>
+              {s.elementos.map((e, i) => (
+                <tr key={e.id ?? i}>
+                  <td>{i + 1}</td>
+                  <td>{e.codigo}</td>
+                  <td>{e.nombre}</td>
+                  <td>{etiquetaUnidad(e.unidad)}</td>
+                  <td>{formatearDecimal(Number(e.cantidad))}</td>
+                </tr>
+              ))}
+              {!s.elementos.length && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Sin elementos.
+                  </td>
+                </tr>
+              )}
+            </Tabla>
           </section>
 
           {(s.actividades.length > 0 || s.observaciones) && (

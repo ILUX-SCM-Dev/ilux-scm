@@ -9,6 +9,15 @@ import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['Número y fecha', 'numero'],
+  ['Proyecto y cliente'],
+  ['Solicitante'],
+  ['N.º de servicio'],
+  ['Estado', 'estado'],
+]
 
 // Grupos de estados del filtro. "Por atender" es lo que espera a la líder o al director; el resto se elige uno a uno.
 // No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscándola (#33, #170)
@@ -133,48 +142,35 @@ export default function PanelSolicitudes() {
           {hayFiltros(f) ? 'No hay solicitudes con esos filtros.' : 'No hay solicitudes en este estado.'}
         </p>
       ) : (
-        <div className="tabla-scroll" role="region" aria-label="Solicitudes" tabIndex={0}>
-          <table className="tabla tabla-clic">
-            <thead>
-              <tr>
-                <th>Número y fecha</th>
-                <th>Proyecto y cliente</th>
-                <th>Solicitante</th>
-                <th>N.º de servicio</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((s) => (
-                <tr
-                  key={s.id}
-                  className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
-                  onClick={() => nav(`/solicitudes/${s.id}`)}
-                >
-                  <td>
-                    <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
-                      {s.numero_mostrado}
-                    </Link>
-                    {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
-                    <br />
-                    <small className="muted">{fmtFecha(s.creada_en)}</small>
-                  </td>
-                  <td>
-                    {s.proyecto_nombre || '—'}
-                    <br />
-                    <small className="muted">{s.cliente_nombre}</small>
-                  </td>
-                  <td>{s.solicitante_nombre}</td>
-                  <td className="campo-destacado">{s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}</td>
-                  <td>
-                    <Estado estado={s.estado} nombre={s.estado_nombre} />
-                    {s.tipo_cotizacion && <span className="pill pill-amber"> Cotización</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Solicitudes" columnas={COLUMNAS} className="tabla-clic">
+          {datos.results.map((s) => (
+            <tr
+              key={s.id}
+              className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
+              onClick={() => nav(`/solicitudes/${s.id}`)}
+            >
+              <td>
+                <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
+                  {s.numero_mostrado}
+                </Link>
+                {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
+                <br />
+                <small className="muted">{fmtFecha(s.creada_en)}</small>
+              </td>
+              <td>
+                {s.proyecto_nombre || '—'}
+                <br />
+                <small className="muted">{s.cliente_nombre}</small>
+              </td>
+              <td>{s.solicitante_nombre}</td>
+              <td className="campo-destacado">{s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}</td>
+              <td>
+                <Estado estado={s.estado} nombre={s.estado_nombre} />
+                {s.tipo_cotizacion && <span className="pill pill-amber"> Cotización</span>}
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       )}
       {datos?.next && (
         <button type="button" className="btn btn-sec" onClick={masResultados}>

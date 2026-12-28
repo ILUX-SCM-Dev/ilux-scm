@@ -2,18 +2,9 @@ import { expect, it } from 'vitest'
 
 const fuentes = import.meta.glob(['./**/*.jsx', '!./**/*.test.jsx'], { query: '?raw', import: 'default', eager: true })
 
-// Una tabla mide 480 px como mínimo (styles.css). Sin su contenedor, en un celular se corre la página entera (AUD-85)
-it('AUD-85: toda tabla va dentro de un contenedor que se desliza', () => {
-  const sueltas = []
-  let tablas = 0
-  for (const [archivo, texto] of Object.entries(fuentes)) {
-    const lineas = texto.split('\n')
-    lineas.forEach((linea, i) => {
-      if (!linea.includes('<table')) return
-      tablas += 1
-      if (!lineas[i - 1].includes('tabla-scroll')) sueltas.push(`${archivo}:${i + 1}`)
-    })
-  }
-  expect(tablas).toBeGreaterThan(10)
-  expect(sueltas).toEqual([])
+// Una tabla suelta se corta o corre la página entera en el celular (AUD-85, AUD-104): todas usan componentes/Tabla.jsx
+it('toda lista usa el componente Tabla', () => {
+  const conTabla = Object.keys(fuentes).filter((f) => fuentes[f].includes('<table'))
+  expect(conTabla).toEqual(['./componentes/Tabla.jsx'])
+  expect(Object.values(fuentes).filter((t) => t.includes('<Tabla')).length).toBeGreaterThan(9)
 })
