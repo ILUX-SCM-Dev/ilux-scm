@@ -49,6 +49,48 @@ El documento de requerimientos dice que almacén puede modificar «materiales, c
 - **Hoy:** no. Queda como completo aunque el material no haya salido. La pantalla lo advierte. Para enviarlo hay que hacer otra solicitud.
 - **Recomendamos:** que se vuelva a abrir solo, para que almacén pueda preparar otra remisión.
 
+### Y si ese pedido ya no se necesita, ¿se puede cancelar? (R1)
+
+Pasa cuando se anula la única remisión de un pedido que no se alcanzó a completar.
+
+- **Hoy:** almacén puede preparar otra remisión, pero si el material ya no hace falta nadie puede cancelar ni cerrar el pedido. Queda abierto para siempre.
+- **Recomendamos:** permitir cancelarlo, escribiendo el motivo, cuando no tenga ninguna remisión vigente.
+
+### ¿Qué pasa si se corrige a menos una remisión ya recibida? (R2)
+
+Va con las dos preguntas anteriores (AUD-49 y #44). Ejemplo: se pidieron 10, se recibieron 10 y el pedido quedó completo; después se corrige la remisión a 8.
+
+- **Hoy:** el pedido sigue como completo y los 2 que faltan no se pueden enviar. Hay que hacer otra solicitud.
+- **Recomendamos:** que el pedido se vuelva a abrir por lo que falta, igual que al anular la última remisión.
+
+### ¿Se acepta una solicitud sin tipo, o con una fecha que ya pasó? (R3)
+
+- **Hoy:** sí, las dos cosas. En la prueba se aceptó una con fecha de 2020.
+- **Recomendamos:** exigir al menos un tipo (material, herramienta…) y una fecha de hoy en adelante. Si se hizo sin señal, cuenta el día en que se escribió en el celular, no el día en que llegó.
+
+### ¿El sistema debe avisar si se envía más de lo pedido o se recibe más de lo enviado? (R4)
+
+- **Hoy:** lo acepta sin decir nada.
+- **Recomendamos:** avisar y dejar seguir. A veces es a propósito, como un rollo completo, pero también puede ser un número mal escrito.
+
+### Si la directora no está de acuerdo con una solicitud que espera su firma, ¿qué puede hacer? (R5)
+
+- **Hoy:** solo puede firmarla. Si no está de acuerdo, le avisa a la líder y ella la cancela.
+- **Recomendamos:** que pueda devolverla con un comentario, como la líder.
+
+### ¿La líder o almacén deben poder pedir a nombre de un técnico? (R6)
+
+- **Hoy:** no. Solo el operativo crea solicitudes, y quedan a su nombre.
+- **Recomendamos:** dejarlo así en el piloto. Si muchos pedidos siguen llegando por teléfono o WhatsApp, permitirlo a la líder y que quede escrito quién lo pidió y quién lo registró.
+
+### Tablero de la directora: ¿le sirve así? (D32)
+
+El equipo agregó una pantalla para doña Diana con lo que espera su firma, lo que está atascado, lo que va en camino y lo que llegó mal.
+
+- **Hoy:** algo está «atascado» si lleva 3 días sin cambiar de estado. Solo lo ve el director operativo. No tiene datos por persona, costos ni inventario.
+- **Queremos saber:** ¿los 3 días le sirven?, ¿le falta algún dato?, ¿la líder también debería verlo?
+- **Recomendamos:** empezar así y ajustarlo después de dos semanas de uso.
+
 ### ¿El administrador puede ver las firmas, sin poder firmar? (Q6)
 
 - **Hoy:** sí, las ve y no firma autorizaciones.
@@ -85,6 +127,13 @@ El sistema guarda datos de paso para no repetir un envío cuando se va la señal
 | Cambiar la unidad (AUD-40) | | | |
 | Corregir una recibida con novedades (AUD-49) | | | |
 | Reabrir al anular la última (#44) | | | |
+| Cancelar un pedido sin remisión vigente (R1) | | | |
+| Corregir a menos una recibida (R2) | | | |
+| Exigir tipo y fecha de hoy en adelante (R3) | | | |
+| Avisar si hay de más (R4) | | | |
+| Que la directora pueda devolver (R5) | | | |
+| Pedir a nombre de un técnico (R6) | | | |
+| Tablero: 3 días, datos que falten y si lo ve la líder (D32) | | | |
 | Administrador ve firmas (Q6) | | | |
 | Cédula (D31) | | | |
 | Quién corre la limpieza (#251) | | | |
