@@ -126,7 +126,13 @@ class Command(BaseCommand):
     # ------------------------------------------------------------ base
 
     def base(self):
-        call_command("cargar_demo", catalogo="(sin catálogo real)", verbosity=0, stdout=io.StringIO())
+        call_command(
+            "cargar_demo",
+            catalogo="(sin catálogo real)",
+            identidad="(sin identidad real)",
+            verbosity=0,
+            stdout=io.StringIO(),
+        )
         User = get_user_model()
         if not User.objects.filter(username="operativo2").exists():
             u = User.objects.create_user("operativo2", "", CLAVE_DEMO, first_name="Operativa", last_name="Segunda")

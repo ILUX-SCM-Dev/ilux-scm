@@ -129,6 +129,27 @@ def poner_logo(usuario, archivo, request=None):
 
 
 @transaction.atomic
+def aplicar_identidad(usuario, datos, logo=None, solo_si_falta=False):
+    """Pone los datos y el logo de una sola vez, al instalar o al recrear la base (AUD-90). Devuelve si cambió algo.
+
+    `solo_si_falta`: solo sobre una empresa sin nombre y sin logo, y sin tocar los campos que alguien ya llenó.
+    """
+    exigir(usuario, "configuracion.gestionar")
+    e = Empresa.objects.select_for_update().get_or_create(pk=1)[0]
+    if solo_si_falta:
+        if e.falta_identidad != ["nombre", "logo"]:
+            return False
+        inicial = Empresa()
+        datos = {k: v for k, v in datos.items() if getattr(e, k) == getattr(inicial, k)}
+    antes = e.version
+    if datos:
+        e = actualizar_empresa(usuario, datos, e.version)
+    if logo is not None:
+        e = poner_logo(usuario, logo)
+    return e.version != antes
+
+
+@transaction.atomic
 def quitar_logo(usuario, request=None):
     exigir(usuario, "configuracion.gestionar")
     e = Empresa.objects.select_for_update().get_or_create(pk=1)[0]

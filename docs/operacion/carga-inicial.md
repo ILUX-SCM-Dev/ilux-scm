@@ -46,6 +46,26 @@ Todo se hace en la app, con una cuenta de Administrador, en **Gestión**. Así c
 5. **Usuarios.** Uno por persona. La app muestra una clave temporal **una sola vez**: entrégasela solo a esa persona. Al entrar, la app le pide crear la suya.
 6. **Número de remisión.** En Empresa, sección Números: si la última de papel fue la 5120, escribe **5121** y toca **Fijar**. Hazlo de último, el día del arranque. **Solo avanza:** si pones uno mayor por error, no se puede devolver.
 
+### Poner la empresa por comando
+
+Hace lo mismo que el paso 1, con las mismas reglas, y queda en la bitácora a nombre del administrador de `--usuario`. Sirve cuando la base se recrea seguido, como en el entorno de pruebas:
+
+```bash
+python manage.py configurar_empresa empresa.json --logo logo.png --usuario admin
+python manage.py configurar_empresa --telefono "604 000 0000" --usuario admin    # un solo dato
+```
+
+El archivo tiene la forma de [`ejemplos/empresa.json`](ejemplos/empresa.json), que es inventado. Si algo está mal, el comando dice qué es y no cambia nada. Con `--help` salen todas las opciones.
+
+### El nombre y el ícono de la app instalada
+
+Dentro de la app salen el nombre y el logo de la empresa. Al **instalarla** en el celular o el computador, el nombre es «SCM» y el ícono es genérico, porque los dos quedan fijos al compilar. Si la empresa quiere los suyos, se cambian antes de construir la imagen, **en la copia privada de la instalación y nunca en este repositorio**:
+
+1. En `frontend/vite.config.js`, `name` y `short_name` (hasta 12 letras).
+2. En `frontend/public/`, los cuatro íconos, con los mismos nombres y tamaños: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png` (con margen, porque Android lo recorta) y `apple-touch-icon.png`.
+
+Quien ya la tenía instalada puede seguir viendo el ícono anterior hasta que la instale otra vez.
+
 ### Revisar el catálogo antes, sin la app en línea
 
 El equipo puede revisar el archivo en su computador. Dice lo mismo que la pantalla, con todos los grupos nuevos, y no guarda nada:
