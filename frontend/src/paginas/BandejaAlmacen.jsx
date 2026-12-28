@@ -9,6 +9,17 @@ import { hoy } from '../formato.js'
 import { fmtDia, fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['Número', 'numero'],
+  ['Requerida'],
+  ['Proyecto y cliente'],
+  ['Solicitante'],
+  ['Elementos', 'cantidad'],
+  ['Autorizada por'],
+  ['Estado', 'estado'],
+]
 
 // Qué se ve en la bandeja. Almacén solo recibe lo autorizado; lo ya remisionado queda en el historial (#39)
 const FILTROS_BANDEJA = [
@@ -112,76 +123,61 @@ export default function BandejaAlmacen() {
           {hayFiltros(f) ? 'No hay solicitudes por despachar con esos filtros.' : 'No hay solicitudes por despachar.'}
         </p>
       ) : (
-        <div className="tabla-scroll" role="region" aria-label="Bandeja de almacén" tabIndex={0}>
-          <table className="tabla tabla-clic">
-            <thead>
-              <tr>
-                <th>Número</th>
-                <th>Requerida</th>
-                <th>Proyecto y cliente</th>
-                <th>Solicitante</th>
-                <th>Elementos</th>
-                <th>Autorizada por</th>
-                <th>Estado</th>
+        <Tabla etiqueta="Bandeja de almacén" columnas={COLUMNAS} className="tabla-clic">
+          {datos.results.map((s) => {
+            const u = urgencia(s.fecha_requerida)
+            const firma = s.firmas?.at(-1)
+            return (
+              <tr
+                key={s.id}
+                className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
+                onClick={() => nav(`/solicitudes/${s.id}`)}
+              >
+                <td>
+                  <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
+                    {s.numero_mostrado}
+                  </Link>
+                  {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
+                  <br />
+                  <small className="muted">Enviada {fmtFecha(s.enviada_en)}</small>
+                </td>
+                <td>
+                  {fmtDia(s.fecha_requerida)}
+                  {u && <span className={`pill ${u[1]}`}> {u[0]}</span>}
+                </td>
+                <td>
+                  {s.proyecto_nombre || '—'}
+                  <br />
+                  <small className="muted">{s.cliente_nombre}</small>
+                </td>
+                <td>{s.solicitante_nombre}</td>
+                <td>{s.total_elementos ?? '—'}</td>
+                <td>
+                  {firma ? (
+                    <>
+                      {firma.usuario_nombre}
+                      <br />
+                      <small className="muted">
+                        {TIPO_FIRMA[firma.tipo] || firma.tipo} · {fmtFecha(firma.fecha)}
+                      </small>
+                    </>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+                <td>
+                  <Estado estado={s.estado} nombre={s.estado_nombre} />
+                  {s.preparacion && (
+                    <>
+                      <br />
+                      <small className="muted">Preparando: {s.preparacion.por}</small>
+                    </>
+                  )}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((s) => {
-                const u = urgencia(s.fecha_requerida)
-                const firma = s.firmas?.at(-1)
-                return (
-                  <tr
-                    key={s.id}
-                    className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
-                    onClick={() => nav(`/solicitudes/${s.id}`)}
-                  >
-                    <td>
-                      <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
-                        {s.numero_mostrado}
-                      </Link>
-                      {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
-                      <br />
-                      <small className="muted">Enviada {fmtFecha(s.enviada_en)}</small>
-                    </td>
-                    <td>
-                      {fmtDia(s.fecha_requerida)}
-                      {u && <span className={`pill ${u[1]}`}> {u[0]}</span>}
-                    </td>
-                    <td>
-                      {s.proyecto_nombre || '—'}
-                      <br />
-                      <small className="muted">{s.cliente_nombre}</small>
-                    </td>
-                    <td>{s.solicitante_nombre}</td>
-                    <td className="num">{s.total_elementos ?? '—'}</td>
-                    <td>
-                      {firma ? (
-                        <>
-                          {firma.usuario_nombre}
-                          <br />
-                          <small className="muted">
-                            {TIPO_FIRMA[firma.tipo] || firma.tipo} · {fmtFecha(firma.fecha)}
-                          </small>
-                        </>
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                    <td>
-                      <Estado estado={s.estado} nombre={s.estado_nombre} />
-                      {s.preparacion && (
-                        <>
-                          <br />
-                          <small className="muted">Preparando: {s.preparacion.por}</small>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+            )
+          })}
+        </Tabla>
       )}
       {datos?.next && (
         <button type="button" className="btn btn-sec" onClick={masResultados}>

@@ -12,6 +12,9 @@ import { marcaSesion } from '../sinconexion/almacen.js'
 import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [['Número', 'numero'], ['Proyecto'], ['Estado', 'estado'], ['Creada'], ['', 'acciones']]
 
 const EDITABLES = ['EN_ELABORACION', 'DEVUELTA']
 // #170: el estado se elige por grupos que entiende quien pide. Sin señal se filtra la copia del celular (D11)
@@ -184,38 +187,25 @@ export default function MisSolicitudes() {
             : 'Todavía no tienes solicitudes guardadas.'}
         </p>
       ) : (
-        <div className="tabla-scroll" role="region" aria-label="Solicitudes" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Número</th>
-                <th>Proyecto</th>
-                <th>Estado</th>
-                <th>Creada</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((s) => (
-                <tr key={s.id}>
-                  <td>
-                    <Link to={`/solicitudes/${s.id}`}>{s.numero_mostrado}</Link>
-                  </td>
-                  <td>{s.proyecto_nombre || '—'}</td>
-                  <td>
-                    <Estado estado={s.estado} nombre={s.estado_nombre} />
-                  </td>
-                  <td>{fmtFecha(s.creada_en)}</td>
-                  <td>
-                    <button type="button" className="btn btn-sec" onClick={() => nav(`/solicitudes/${s.id}`)}>
-                      {s.estado === 'DEVUELTA' ? 'Ver y corregir' : 'Ver'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Solicitudes" columnas={COLUMNAS}>
+          {lista.map((s) => (
+            <tr key={s.id}>
+              <td>
+                <Link to={`/solicitudes/${s.id}`}>{s.numero_mostrado}</Link>
+              </td>
+              <td>{s.proyecto_nombre || '—'}</td>
+              <td>
+                <Estado estado={s.estado} nombre={s.estado_nombre} />
+              </td>
+              <td>{fmtFecha(s.creada_en)}</td>
+              <td>
+                <button type="button" className="btn btn-sec" onClick={() => nav(`/solicitudes/${s.id}`)}>
+                  {s.estado === 'DEVUELTA' ? 'Ver y corregir' : 'Ver'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       )}
       {siguiente && !deCopia && (
         <button type="button" className="btn btn-sec" onClick={masResultados}>

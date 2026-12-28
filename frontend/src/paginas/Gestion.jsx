@@ -9,6 +9,18 @@ import Usuarios from './Usuarios.jsx'
 import Proyectos from './Proyectos.jsx'
 import Icono from '../componentes/Icono.jsx'
 import Pestanas from '../componentes/Pestanas.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS_CATALOGO = [
+  ['Código', 'corto'],
+  ['Nombre', 'nombre'],
+  ['Grupo', 'corto'],
+  ['Unidad', 'corto'],
+  ['Tipo'],
+  ['Activo'],
+]
+
+const COLUMNAS_PROBLEMAS = [['Fila', 'corto'], ['Código', 'corto'], ['Problema']]
 
 export default function Gestion() {
   const { puede } = useApp()
@@ -76,26 +88,15 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
           <p className="msg-error">
             Corrige estas filas en el archivo y revísalo de nuevo: no se aplica nada a medias.
           </p>
-          <div className="tabla-scroll" role="region" aria-label="Filas con problemas" tabIndex={0}>
-            <table className="tabla">
-              <thead>
-                <tr>
-                  <th>Fila</th>
-                  <th>Código</th>
-                  <th>Problema</th>
-                </tr>
-              </thead>
-              <tbody>
-                {previa.errores.map((e) => (
-                  <tr key={e.fila}>
-                    <td>{e.fila}</td>
-                    <td>{e.codigo || '—'}</td>
-                    <td>{e.motivo}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Tabla etiqueta="Filas con problemas" columnas={COLUMNAS_PROBLEMAS}>
+            {previa.errores.map((e) => (
+              <tr key={e.fila}>
+                <td>{e.fila}</td>
+                <td>{e.codigo || '—'}</td>
+                <td>{e.motivo}</td>
+              </tr>
+            ))}
+          </Tabla>
         </>
       )}
       {!conErrores && previa.muestra.length > 0 && (
@@ -347,52 +348,40 @@ function Catalogo() {
           </label>
         </div>
         <p className="ayuda">{datos.count} ítem(s). El tipo dice si es material, herramienta o equipo.</p>
-        <div className="tabla-scroll card" role="region" aria-label="Catálogo de ítems" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Grupo</th>
-                <th>Unidad</th>
-                <th>Tipo</th>
-                <th>Activo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((m) => (
-                <tr key={m.id} className={m.activo ? '' : 'inactivo'}>
-                  <td>{m.codigo}</td>
-                  <td>{m.nombre}</td>
-                  <td>{m.grupo}</td>
-                  <td>{m.unidad}</td>
-                  <td>
-                    <select
-                      value={m.tipo}
-                      onChange={(e) => cambiar(m, 'tipo', e.target.value)}
-                      aria-label={`Tipo de ${m.nombre}`}
-                    >
-                      {Object.entries(TIPOS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={m.activo}
-                      // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
-                      onChange={(e) => cambiar(m, 'activo', e.target.checked)}
-                      aria-label={`Activo ${m.nombre}`}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Catálogo de ítems" columnas={COLUMNAS_CATALOGO} tarjeta>
+          {datos.results.map((m) => (
+            <tr key={m.id} className={m.activo ? '' : 'inactivo'}>
+              <td>{m.codigo}</td>
+              <td>{m.nombre}</td>
+              <td>{m.grupo}</td>
+              <td>{m.unidad}</td>
+              <td>
+                <select
+                  value={m.tipo}
+                  onChange={(e) => cambiar(m, 'tipo', e.target.value)}
+                  aria-label={`Tipo de ${m.nombre}`}
+                >
+                  {Object.entries(TIPOS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={m.activo}
+                    // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
+                    onChange={(e) => cambiar(m, 'activo', e.target.checked)}
+                    aria-label={`Activo ${m.nombre}`}
+                  />
+                </label>
+              </td>
+            </tr>
+          ))}
+        </Tabla>
         {datos.next && (
           <button
             className="btn btn-sec"

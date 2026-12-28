@@ -4,6 +4,14 @@ import { useApp } from '../contexto.jsx'
 import Icono from '../componentes/Icono.jsx'
 import Marca from '../componentes/Marca.jsx'
 import { Campo, CampoEntero, CampoFecha, CampoSiNo } from '../componentes/campos/index.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS_UNIDADES = [
+  ['Código', 'numero'],
+  ['Nombre', 'nombre'],
+  ['Decimales', 'corto'],
+  ['Estado', 'acciones'],
+]
 
 // Configuración de la empresa (#63, D19, D20). Solo el administrador; cada cambio queda en la bitácora.
 const TEXTOS = [
@@ -410,41 +418,29 @@ export function Unidades() {
         </div>
       </form>
       <div className="card">
-        <div className="tabla-scroll" role="region" aria-label="Unidades" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Decimales</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.codigo}</td>
-                  <td>{u.nombre}</td>
-                  <td>
-                    <label className="check">
-                      <input
-                        type="checkbox"
-                        checked={u.admite_decimales}
-                        onChange={() => cambiar(u, { admite_decimales: !u.admite_decimales })}
-                      />
-                      {u.admite_decimales ? 'Sí' : 'No'}
-                    </label>
-                  </td>
-                  <td>
-                    <button type="button" className="btn btn-sec" onClick={() => cambiar(u, { activa: !u.activa })}>
-                      {u.activa ? 'Desactivar' : 'Activar'}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Unidades" columnas={COLUMNAS_UNIDADES}>
+          {lista.map((u) => (
+            <tr key={u.id}>
+              <td>{u.codigo}</td>
+              <td>{u.nombre}</td>
+              <td>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={u.admite_decimales}
+                    onChange={() => cambiar(u, { admite_decimales: !u.admite_decimales })}
+                  />
+                  {u.admite_decimales ? 'Sí' : 'No'}
+                </label>
+              </td>
+              <td>
+                <button type="button" className="btn btn-sec" onClick={() => cambiar(u, { activa: !u.activa })}>
+                  {u.activa ? 'Desactivar' : 'Activar'}
+                </button>
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       </div>
     </div>
   )

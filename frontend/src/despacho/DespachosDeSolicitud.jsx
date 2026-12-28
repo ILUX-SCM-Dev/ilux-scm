@@ -9,6 +9,16 @@ import { formatearDecimal } from '../formato.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'corto'],
+  ['Pedido', 'cantidad'],
+  ['Enviado', 'cantidad'],
+  ['Falta', 'cantidad'],
+]
 
 const CON_DESPACHO = ['AUTORIZADA', 'EN_PROCESO_DESPACHO', 'REMISIONADA']
 const CON_SALDO = ['EN_PROCESO_DESPACHO', 'REMISIONADA']
@@ -132,37 +142,21 @@ function Saldo({ saldo }) {
       <h3>
         Enviado y pendiente ({saldo.remisiones} {saldo.remisiones === 1 ? 'remisión' : 'remisiones'})
       </h3>
-      <div className="tabla-scroll" role="region" aria-label="Saldo de la solicitud" tabIndex={0}>
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Elemento</th>
-              <th>Unidad</th>
-              <th className="num">Pedido</th>
-              <th className="num">Enviado</th>
-              <th className="num">Falta</th>
-            </tr>
-          </thead>
-          <tbody>
-            {saldo.elementos.map((f) => (
-              <tr key={f.material}>
-                <td>{f.codigo}</td>
-                <td>
-                  {f.nombre}
-                  {Number(f.pedido) === 0 && <span className="pill pill-gray"> Agregado por almacén</span>}
-                </td>
-                <td>{etiquetaUnidad(f.unidad)}</td>
-                <td className="num">{num(f.pedido)}</td>
-                <td className="num">{num(f.enviado)}</td>
-                <td className="num">
-                  {Number(f.pendiente) > 0 ? <strong>{num(f.pendiente)}</strong> : num(f.pendiente)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Tabla etiqueta="Saldo de la solicitud" columnas={COLUMNAS}>
+        {saldo.elementos.map((f) => (
+          <tr key={f.material}>
+            <td>{f.codigo}</td>
+            <td>
+              {f.nombre}
+              {Number(f.pedido) === 0 && <span className="pill pill-gray"> Agregado por almacén</span>}
+            </td>
+            <td>{etiquetaUnidad(f.unidad)}</td>
+            <td>{num(f.pedido)}</td>
+            <td>{num(f.enviado)}</td>
+            <td>{Number(f.pendiente) > 0 ? <strong>{num(f.pendiente)}</strong> : num(f.pendiente)}</td>
+          </tr>
+        ))}
+      </Tabla>
     </>
   )
 }
