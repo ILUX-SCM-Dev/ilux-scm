@@ -179,7 +179,7 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
       onCerrar={() => !enviando && onCerrar()}
     >
       <div className="stack">
-        <div className="modal-cab">
+        <div>
           <h2>{aprobar ? 'Aprobar la revisión' : 'Firmar la autorización'}</h2>
           <p className="muted">
             Solicitud {s.numero_mostrado} · la firma queda a nombre de {user.nombre || user.username}.

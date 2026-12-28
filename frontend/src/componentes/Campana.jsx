@@ -68,7 +68,12 @@ export default function Campana() {
                   <button type="button" className={x.leida_en ? 'leida' : 'nueva'} onClick={() => abrir(x)}>
                     <span>
                       {x.texto}
-                      {x.numero ? ` · ${x.numero}` : ''}
+                      {x.numero && (
+                        <>
+                          {' · '}
+                          <span className="sin-corte">{x.numero}</span>
+                        </>
+                      )}
                     </span>
                     <small>{fmtFecha(x.creada)}</small>
                   </button>

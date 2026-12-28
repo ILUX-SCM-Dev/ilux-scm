@@ -4,6 +4,7 @@ import Campana from './Campana.jsx'
 import Icono from './Icono.jsx'
 import Marca from './Marca.jsx'
 import { menuDe, seccionActiva } from './menu.js'
+import { plural } from '../formato.js'
 
 export default function Layout() {
   const { user, salir, online, cola, pendientes, puede, toast, empresa, enVivo } = useApp()
@@ -69,9 +70,9 @@ export default function Layout() {
           <div className="banner banner-info">
             <Icono n="info" size={20} />
             <span>
-              {pendientes > 0 && `${pendientes} pendiente(s) de enviar. `}
-              {rechazadas > 0 && `${rechazadas} rechazada(s) por el servidor. `}
-              {detenidas > 0 && `${detenidas} detenida(s) por depender de una rechazada. `}
+              {pendientes > 0 && `${plural(pendientes, 'pendiente', 'pendientes')} de enviar. `}
+              {rechazadas > 0 && `${plural(rechazadas, 'rechazada', 'rechazadas')} por el servidor. `}
+              {detenidas > 0 && `${plural(detenidas, 'detenida', 'detenidas')} por depender de una rechazada. `}
               <Link to="/pendientes">Ver</Link>
             </span>
           </div>

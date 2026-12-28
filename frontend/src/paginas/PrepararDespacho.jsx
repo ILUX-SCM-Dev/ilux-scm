@@ -190,7 +190,12 @@ export default function PrepararDespacho() {
           {d.es_ultima && <span className="pill pill-amber"> Última de la solicitud</span>} Abierta por{' '}
           {d.creada_por_nombre} el {fmtFecha(d.creada_en)}
           {d.generada_en && ` · generada por ${d.generada_por_nombre} el ${fmtFecha(d.generada_en)}`}
-          {d.numero_texto && ` · solicitud ${s.numero}`}
+          {d.numero_texto && (
+            <>
+              {' · solicitud '}
+              <span className="sin-corte">{s.numero}</span>
+            </>
+          )}
         </p>
       </div>
 

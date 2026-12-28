@@ -3,6 +3,9 @@
 
 const LOCAL = 'es-CO'
 
+// "1 elemento", "1.234 elementos"
+export const plural = (n, uno, varios) => `${formatearEntero(n)} ${n === 1 ? uno : varios}`
+
 // "1.234.567" (sin decimales). null o vacío -> ''.
 export function formatearEntero(n) {
   if (n === null || n === undefined || n === '' || Number.isNaN(n)) return ''

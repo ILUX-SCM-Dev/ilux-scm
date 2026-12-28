@@ -136,7 +136,7 @@ export default function PanelSolicitudes() {
           <label>
             Cotización
             <select value={f.cotizacion} onChange={(e) => setF({ ...f, cotizacion: e.target.value })}>
-              <option value="">Con y sin cotización</option>
+              <option value="">Con o sin</option>
               <option value="1">Con cotización (aprobación del cliente)</option>
               <option value="0">Sin cotización</option>
             </select>
