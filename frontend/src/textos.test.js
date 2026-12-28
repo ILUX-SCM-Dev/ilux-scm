@@ -13,4 +13,18 @@ describe('textos de la interfaz', () => {
     }
     expect(malos).toEqual([])
   })
+
+  const pantallas = Object.entries(fuentes).filter(([a]) => !/\.test\.jsx$|(Panel|Herramientas)\.jsx$/.test(a))
+
+  // AUD-102: la hora termina en «p. m.»; un punto después sale doble
+  it('no ponen un punto después de una fecha con hora', () => {
+    const malos = pantallas.filter(([, texto]) => /fmtFecha\([^)]*\)\}(\{[^{}]*\})?\./.test(texto))
+    expect(malos.map(([a]) => a)).toEqual([])
+  })
+
+  // AUD-103: Panel y Herramientas son del prototipo y la app no los muestra
+  it('no prometen lo que la V1 no tiene', () => {
+    const malos = pantallas.filter(([, texto]) => /próximas versiones|hasta su devolución|próximamente/i.test(texto))
+    expect(malos.map(([a]) => a)).toEqual([])
+  })
 })

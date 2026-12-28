@@ -13,6 +13,7 @@ import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solic
 import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
 
 function Dato({ t, destacado, children }) {
   return (
@@ -129,9 +130,7 @@ export default function DetalleSolicitud() {
         <div>
           <h1>Solicitud {s.numero_mostrado}</h1>
           <p className="muted">
-            <span className={`pill ${['DEVUELTA', 'CANCELADA'].includes(s.estado) ? 'pill-bad' : 'pill-gray'}`}>
-              {s.estado_nombre}
-            </span>{' '}
+            <Estado estado={s.estado} nombre={s.estado_nombre} />{' '}
             {s.tipo_cotizacion && <span className="pill pill-amber">Cotización</span>} Creada {fmtFecha(s.creada_en)}
             {s.enviada_en ? ` · enviada ${fmtFecha(s.enviada_en)}` : ''}
           </p>

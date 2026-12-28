@@ -91,7 +91,7 @@ export default function RecibirRemision({ token }) {
           <p className="msg-error" role="alert">
             <Icono n="alerta" size={18} />
             Ya la recibió {rem.recepcion.receptor_nombre} el {fmtFecha(rem.recepcion.recibida_en)}
-            {rem.recepcion.con_novedades ? ', con novedades' : ''}. No se puede firmar de nuevo.
+            {rem.recepcion.con_novedades ? ', con novedades' : ''}: no se puede firmar de nuevo.
           </p>
           {/* #51: quien la recibió puede bajar su soporte (la API revisa el permiso de todos modos) */}
           {rem.recepcion.receptor === user.id && !desdeCelular && (

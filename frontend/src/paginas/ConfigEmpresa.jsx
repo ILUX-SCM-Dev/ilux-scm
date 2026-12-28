@@ -75,192 +75,210 @@ export function ConfigEmpresa() {
 
   if (!e) return error ? <p className="msg-error">{error}</p> : <p className="muted">Cargando…</p>
 
+  // «Guardar» va dentro del formulario, junto a lo que guarda; los números y la exportación son aparte (AUD-101)
   return (
-    <form className="stack" onSubmit={guardar}>
-      <section className="card stack">
-        <h2>Identidad</h2>
-        <div className="grid2">
-          {TEXTOS.map(([k, etiqueta]) => (
-            <Campo key={k} etiqueta={etiqueta} requerido={k === 'nombre'}>
+    <div className="stack">
+      <form className="stack" onSubmit={guardar}>
+        <section className="card stack">
+          <h2>Identidad</h2>
+          <div className="grid2">
+            {TEXTOS.map(([k, etiqueta]) => (
+              <Campo key={k} etiqueta={etiqueta} requerido={k === 'nombre'}>
+                {(a11y) => (
+                  <input
+                    {...a11y}
+                    type={k === 'correo' ? 'email' : 'text'}
+                    value={e[k] || ''}
+                    onChange={(x) => poner(k)(x.target.value)}
+                  />
+                )}
+              </Campo>
+            ))}
+            <Campo
+              etiqueta="Color principal"
+              ayuda="Relleno de botones y menú. El texto encima es oscuro: usa un color claro."
+            >
+              {(a11y) => (
+                <div className="fila-izq">
+                  <input
+                    type="color"
+                    aria-label="Elegir color"
+                    value={e.color_principal}
+                    onChange={(x) => poner('color_principal')(x.target.value.toUpperCase())}
+                    style={{ width: 56, padding: 4 }}
+                  />
+                  <input
+                    {...a11y}
+                    value={e.color_principal}
+                    onChange={(x) => poner('color_principal')(x.target.value)}
+                  />
+                </div>
+              )}
+            </Campo>
+          </div>
+          <div className="stack">
+            <span className="campo-etiqueta">Logo</span>
+            <div className="fila-izq">
+              <Marca empresa={publica} className="logo-vista" />
+              <label className="btn btn-sec">
+                <Icono n="mas" size={18} /> {e.tiene_logo ? 'Cambiar logo' : 'Subir logo'}
+                <input type="file" accept="image/png,image/jpeg" onChange={subirLogo} className="oculto-visual" />
+              </label>
+              {e.tiene_logo && (
+                <button type="button" className="btn btn-sec txt-bad" onClick={quitarLogo}>
+                  Quitar logo
+                </button>
+              )}
+            </div>
+            <p className="ayuda">PNG o JPEG, hasta 512 KB. Sale en la app, en el inicio de sesión y en los PDF.</p>
+          </div>
+        </section>
+
+        <section className="card stack">
+          <h2>Formato de la remisión</h2>
+          <div className="grid2">
+            <Campo etiqueta="Código del formato" ayuda="Por ejemplo OP-I-F-01">
               {(a11y) => (
                 <input
                   {...a11y}
-                  type={k === 'correo' ? 'email' : 'text'}
-                  value={e[k] || ''}
-                  onChange={(x) => poner(k)(x.target.value)}
+                  value={e.formato_remision_codigo}
+                  onChange={(x) => poner('formato_remision_codigo')(x.target.value)}
                 />
               )}
             </Campo>
-          ))}
-          <Campo
-            etiqueta="Color principal"
-            ayuda="Relleno de botones y menú. El texto encima es oscuro: usa un color claro."
-          >
-            {(a11y) => (
-              <div className="fila-izq">
+            <Campo etiqueta="Versión">
+              {(a11y) => (
                 <input
-                  type="color"
-                  aria-label="Elegir color"
-                  value={e.color_principal}
-                  onChange={(x) => poner('color_principal')(x.target.value.toUpperCase())}
-                  style={{ width: 56, padding: 4 }}
+                  {...a11y}
+                  value={e.formato_remision_version}
+                  onChange={(x) => poner('formato_remision_version')(x.target.value)}
                 />
-                <input {...a11y} value={e.color_principal} onChange={(x) => poner('color_principal')(x.target.value)} />
-              </div>
-            )}
-          </Campo>
-        </div>
-        <div className="stack">
-          <span className="campo-etiqueta">Logo</span>
-          <div className="fila-izq">
-            <Marca empresa={publica} className="logo-vista" />
-            <label className="btn btn-sec">
-              <Icono n="mas" size={18} /> {e.tiene_logo ? 'Cambiar logo' : 'Subir logo'}
-              <input type="file" accept="image/png,image/jpeg" onChange={subirLogo} className="oculto-visual" />
-            </label>
-            {e.tiene_logo && (
-              <button type="button" className="btn btn-sec txt-bad" onClick={quitarLogo}>
-                Quitar logo
-              </button>
-            )}
+              )}
+            </Campo>
+            <CampoFecha
+              etiqueta="Vigencia"
+              valor={e.formato_remision_vigencia}
+              onCambio={poner('formato_remision_vigencia')}
+            />
           </div>
-          <p className="ayuda">PNG o JPEG, hasta 512 KB. Sale en la app, en el inicio de sesión y en los PDF.</p>
-        </div>
-      </section>
+        </section>
 
-      <section className="card stack">
-        <h2>Formato de la remisión</h2>
-        <div className="grid2">
-          <Campo etiqueta="Código del formato" ayuda="Por ejemplo OP-I-F-01">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_remision_codigo}
-                onChange={(x) => poner('formato_remision_codigo')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <Campo etiqueta="Versión">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_remision_version}
-                onChange={(x) => poner('formato_remision_version')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <CampoFecha
-            etiqueta="Vigencia"
-            valor={e.formato_remision_vigencia}
-            onCambio={poner('formato_remision_vigencia')}
-          />
-        </div>
-      </section>
+        <section className="card stack">
+          <h2>Formato de la solicitud</h2>
+          <div className="grid2">
+            <Campo etiqueta="Código del formato" ayuda="El que asigna el sistema de gestión de la empresa">
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  value={e.formato_solicitud_codigo}
+                  onChange={(x) => poner('formato_solicitud_codigo')(x.target.value)}
+                />
+              )}
+            </Campo>
+            <Campo etiqueta="Versión">
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  value={e.formato_solicitud_version}
+                  onChange={(x) => poner('formato_solicitud_version')(x.target.value)}
+                />
+              )}
+            </Campo>
+            <CampoFecha
+              etiqueta="Vigencia"
+              valor={e.formato_solicitud_vigencia}
+              onCambio={poner('formato_solicitud_vigencia')}
+            />
+          </div>
+        </section>
 
-      <section className="card stack">
-        <h2>Formato de la solicitud</h2>
-        <div className="grid2">
-          <Campo etiqueta="Código del formato" ayuda="El que asigna el sistema de gestión de la empresa">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_solicitud_codigo}
-                onChange={(x) => poner('formato_solicitud_codigo')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <Campo etiqueta="Versión">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_solicitud_version}
-                onChange={(x) => poner('formato_solicitud_version')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <CampoFecha
-            etiqueta="Vigencia"
-            valor={e.formato_solicitud_vigencia}
-            onCambio={poner('formato_solicitud_vigencia')}
-          />
-        </div>
-      </section>
+        <section className="card stack">
+          <h2>Formato del soporte de recepción</h2>
+          <div className="grid2">
+            <Campo etiqueta="Código del formato" ayuda="El que asigna el sistema de gestión de la empresa">
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  value={e.formato_recepcion_codigo}
+                  onChange={(x) => poner('formato_recepcion_codigo')(x.target.value)}
+                />
+              )}
+            </Campo>
+            <Campo etiqueta="Versión">
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  value={e.formato_recepcion_version}
+                  onChange={(x) => poner('formato_recepcion_version')(x.target.value)}
+                />
+              )}
+            </Campo>
+            <CampoFecha
+              etiqueta="Vigencia"
+              valor={e.formato_recepcion_vigencia}
+              onCambio={poner('formato_recepcion_vigencia')}
+            />
+          </div>
+        </section>
 
-      <section className="card stack">
-        <h2>Formato del soporte de recepción</h2>
-        <div className="grid2">
-          <Campo etiqueta="Código del formato" ayuda="El que asigna el sistema de gestión de la empresa">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_recepcion_codigo}
-                onChange={(x) => poner('formato_recepcion_codigo')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <Campo etiqueta="Versión">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.formato_recepcion_version}
-                onChange={(x) => poner('formato_recepcion_version')(x.target.value)}
-              />
-            )}
-          </Campo>
-          <CampoFecha
-            etiqueta="Vigencia"
-            valor={e.formato_recepcion_vigencia}
-            onCambio={poner('formato_recepcion_vigencia')}
-          />
-        </div>
-      </section>
+        <section className="card stack">
+          <h2>Consecutivos y flujo</h2>
+          <div className="grid2">
+            <Campo etiqueta="Prefijo de las solicitudes" ayuda="Ej.: SOL → SOL-2027-0001">
+              {(a11y) => (
+                <input
+                  {...a11y}
+                  value={e.prefijo_solicitud}
+                  onChange={(x) => poner('prefijo_solicitud')(x.target.value.toUpperCase())}
+                />
+              )}
+            </Campo>
+            <CampoEntero
+              etiqueta="Dígitos del número de remisión"
+              valor={e.digitos_remision}
+              onCambio={poner('digitos_remision')}
+              min={3}
+              max={8}
+            />
+            <CampoEntero
+              etiqueta="Horas que dura una sesión"
+              valor={e.sesion_horas}
+              onCambio={poner('sesion_horas')}
+              min={1}
+              max={24}
+              ayuda="Aplica a los inicios de sesión nuevos."
+            />
+            <CampoSiNo
+              etiqueta="¿El número de solicitud vuelve a 0001 cada año?"
+              valor={e.solicitud_reinicia_anual}
+              onCambio={poner('solicitud_reinicia_anual')}
+              ayuda="Sí: SOL-2027-0001, SOL-2028-0001. No: SOL-00001 sin año."
+            />
+            <CampoSiNo
+              etiqueta="¿Con la casilla Cotización se pide la aprobación del cliente?"
+              valor={e.aprobacion_cliente_con_cotizacion}
+              onCambio={poner('aprobacion_cliente_con_cotizacion')}
+            />
+            <CampoSiNo
+              etiqueta="¿Almacén puede hacer remisiones manuales otro día?"
+              valor={e.remision_manual}
+              onCambio={poner('remision_manual')}
+            />
+          </div>
+        </section>
 
-      <section className="card stack">
-        <h2>Consecutivos y flujo</h2>
-        <div className="grid2">
-          <Campo etiqueta="Prefijo de las solicitudes" ayuda="Ej.: SOL → SOL-2027-0001">
-            {(a11y) => (
-              <input
-                {...a11y}
-                value={e.prefijo_solicitud}
-                onChange={(x) => poner('prefijo_solicitud')(x.target.value.toUpperCase())}
-              />
-            )}
-          </Campo>
-          <CampoEntero
-            etiqueta="Dígitos del número de remisión"
-            valor={e.digitos_remision}
-            onCambio={poner('digitos_remision')}
-            min={3}
-            max={8}
-          />
-          <CampoEntero
-            etiqueta="Horas que dura una sesión"
-            valor={e.sesion_horas}
-            onCambio={poner('sesion_horas')}
-            min={1}
-            max={24}
-            ayuda="Aplica a los inicios de sesión nuevos."
-          />
-          <CampoSiNo
-            etiqueta="¿El número de solicitud vuelve a 0001 cada año?"
-            valor={e.solicitud_reinicia_anual}
-            onCambio={poner('solicitud_reinicia_anual')}
-            ayuda="Sí: SOL-2027-0001, SOL-2028-0001. No: SOL-00001 sin año."
-          />
-          <CampoSiNo
-            etiqueta="¿Con la casilla Cotización se pide la aprobación del cliente?"
-            valor={e.aprobacion_cliente_con_cotizacion}
-            onCambio={poner('aprobacion_cliente_con_cotizacion')}
-          />
-          <CampoSiNo
-            etiqueta="¿Almacén puede hacer remisiones manuales otro día?"
-            valor={e.remision_manual}
-            onCambio={poner('remision_manual')}
-          />
+        {error && (
+          <p className="msg-error" role="alert">
+            <Icono n="alerta" size={18} />
+            {error}
+          </p>
+        )}
+        <div>
+          <button className="btn btn-pri" disabled={ocupado}>
+            {ocupado ? 'Guardando…' : 'Guardar configuración'}
+          </button>
         </div>
-      </section>
-
+      </form>
       <Consecutivos />
 
       <section className="card stack">
@@ -279,19 +297,7 @@ export function ConfigEmpresa() {
           </button>
         </div>
       </section>
-
-      {error && (
-        <p className="msg-error" role="alert">
-          <Icono n="alerta" size={18} />
-          {error}
-        </p>
-      )}
-      <div>
-        <button className="btn btn-pri" disabled={ocupado}>
-          {ocupado ? 'Guardando…' : 'Guardar configuración'}
-        </button>
-      </div>
-    </form>
+    </div>
   )
 }
 
@@ -327,7 +333,7 @@ function Consecutivos() {
         Próxima solicitud: <strong>{estado.solicitud.texto}</strong> · Próxima remisión:{' '}
         <strong>{estado.remision.texto}</strong>
       </p>
-      <div className="fila-izq" style={{ alignItems: 'end' }}>
+      <div className="fila-izq fila-campo-boton">
         <CampoEntero
           etiqueta="Fijar el próximo número de remisión"
           valor={nuevo}
