@@ -15,6 +15,7 @@ import BandejaAlmacen from './paginas/BandejaAlmacen.jsx'
 import PanelSolicitudes from './paginas/PanelSolicitudes.jsx'
 import PrepararDespacho from './paginas/PrepararDespacho.jsx'
 import Reportes from './paginas/Reportes.jsx'
+import Tablero from './paginas/Tablero.jsx'
 import Bitacora from './paginas/Bitacora.jsx'
 import Avisos from './paginas/Avisos.jsx'
 import CambiarClave from './paginas/CambiarClave.jsx'
@@ -41,7 +42,29 @@ export default function App() {
         <Route element={<Layout />}>
           {/* Cada perfil solo tiene las rutas que puede usar (#19); el resto lleva a su inicio */}
           {/* #46: la remisión vieja se retiró; almacén empieza en su bandeja */}
-          <Route path="/" element={puede('remision.preparar') ? <Navigate to="/bandeja" replace /> : <Inicio />} />
+          {/* D32: la directora empieza en su tablero */}
+          <Route
+            path="/"
+            element={
+              puede('remision.preparar') ? (
+                <Navigate to="/bandeja" replace />
+              ) : puede('tablero.ver') ? (
+                <Navigate to="/tablero" replace />
+              ) : (
+                <Inicio />
+              )
+            }
+          />
+          {puede('tablero.ver') && (
+            <Route
+              path="/tablero"
+              element={
+                <RequiereConexion>
+                  <Tablero />
+                </RequiereConexion>
+              }
+            />
+          )}
           {/* Sin RequiereConexion: se llena sin señal con la copia local (D11) */}
           {puede('solicitud.crear') && (
             <>
