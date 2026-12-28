@@ -8,6 +8,7 @@ import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
+import { useFiltrosUrl } from '../useFiltrosUrl.js'
 
 const COLUMNAS = [
   ['Número', 'numero'],
@@ -44,7 +45,7 @@ const VACIO = {
 
 export default function Historial() {
   const { maestros } = useApp()
-  const [f, setF] = useState(VACIO)
+  const [f, setF] = useFiltrosUrl(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
   const [cargando, setCargando] = useState(true)
   const [verFiltros, setVerFiltros] = useState(false)

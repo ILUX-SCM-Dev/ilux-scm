@@ -771,12 +771,67 @@ fieldset:disabled .sino-opcion {
   margin-top: 4px;
 }
 
-.lista-accesos {
+.cifras {
+  list-style: none;
   margin: 0;
-  padding-left: var(--s5);
+  padding: 0;
   display: grid;
-  gap: var(--s2);
-  line-height: 1.6;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--s3);
+}
+.cifra {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  height: 100%;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--linea);
+  border-radius: var(--r-panel);
+  color: var(--tinta);
+  text-decoration: none;
+}
+.cifra-hay {
+  border-left-color: var(--ambar);
+}
+.cifra strong {
+  font-family: var(--f-titulo);
+  font-size: 1.875rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.accesos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--s3);
+}
+.acceso-dir {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 72px;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-panel);
+  color: var(--tinta);
+  text-decoration: none;
+}
+.acceso-dir svg {
+  flex: none;
+}
+.acceso-dir strong,
+.acceso-dir small {
+  display: block;
+}
+.acceso-dir small {
+  color: var(--tinta-3);
+}
+.cifra:hover,
+.acceso-dir:hover {
+  border-color: var(--tinta);
 }
 
 /* Nombre de la empresa cuando no hay logo (#63) */
@@ -1496,7 +1551,7 @@ label.btn:focus-within {
     width: auto;
   }
   /* Lo que se toca con el dedo mide al menos 44 px. El margen negativo agranda la zona sin separar los renglones */
-  .main a:not(.btn, .volver) {
+  .main a:not(.btn, .volver, .cifra, .acceso-dir) {
     display: inline-block;
     padding-block: 12px;
     margin-block: -12px;
