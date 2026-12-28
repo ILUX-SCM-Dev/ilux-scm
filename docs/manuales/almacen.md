@@ -29,7 +29,7 @@ Al entrar ves las solicitudes autorizadas. **Primero salen las que se necesitan 
 
    ![Remisión generada, con los botones PDF y Excel y el campo Conductor](img/alm_despachar.png)
 
-Desde ese momento la puede recibir cualquier operativo que escanee el QR.
+Desde ese momento la puede recibir cualquier operativo que escanee el QR. Si se te olvida **Despachar** y alguien la escanea en la obra, te llega un aviso: ábrelo y despáchala.
 
 **¿Solo tienes una parte?** Envía lo que hay y no marques la remisión como la última. Después preparas otra con lo que falta: la app lleva la cuenta.
 

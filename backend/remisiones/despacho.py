@@ -15,7 +15,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
@@ -69,6 +69,18 @@ class RemisionManualApagada(APIException):
                 "codigo": "remision_manual",
             }
         )
+
+
+def visibles(usuario):
+    """Qué remisiones ve cada perfil (03-permisos). El operativo, las de sus solicitudes y las que recibió, ya
+    generadas: una preparación es trabajo de almacén a medio hacer (AUD-106)."""
+    if puede(usuario, "remision.ver_todas"):
+        return Remision.objects.all()
+    if puede(usuario, "remision.ver_propias"):
+        return Remision.objects.filter(Q(solicitud__solicitante=usuario) | Q(recepcion__receptor=usuario)).exclude(
+            estado=R.EN_PREPARACION
+        )
+    raise PermissionDenied("Tu perfil no ve los despachos.")
 
 
 def _exigir(usuario):

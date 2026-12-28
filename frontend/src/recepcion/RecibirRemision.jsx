@@ -98,10 +98,10 @@ export default function RecibirRemision({ token }) {
             <BotonSoporte rec={rem.recepcion} online={online} onError={(m) => avisar(m, 'error')} />
           )}
         </>
-      ) : !['DESPACHADA', 'PENDIENTE_ENTREGA'].includes(rem.estado) ? (
+      ) : rem.no_recibible ? ( // la regla y el texto son del servidor (AUD-109)
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />
-          No se puede recibir: la remisión está «{rem.estado_nombre}».
+          {rem.no_recibible}
         </p>
       ) : (
         <Formulario

@@ -76,6 +76,14 @@ describe('Recibir una remisión (#48–#50)', () => {
     expect(idDeToken('u-1:abc')).toBe('u-1')
   })
 
+  it('AUD-109: si no se puede recibir, muestra lo que dice el servidor y no deja firmar', async () => {
+    const texto = 'Almacén todavía no la ha marcado como despachada. Avísale y vuelve a escanear.'
+    api.get.mockResolvedValue(rem({ estado: 'GENERADA', estado_nombre: 'Generada', no_recibible: texto }))
+    montar()
+    expect(await screen.findByRole('alert')).toHaveTextContent(texto)
+    expect(screen.queryByRole('button', { name: 'Firmar y recibir' })).toBeNull()
+  })
+
   it('confirma cada elemento, con novedad pide descripción y cantidad, y firma', async () => {
     api.get.mockResolvedValue(rem())
     app.ejecutarAccion.mockResolvedValue({ datos: rem({ estado: 'RECIBIDA_NOVEDADES' }) })

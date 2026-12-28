@@ -13,6 +13,7 @@ from auditoria.servicios import registrar
 from configuracion.models import unidades
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
+from notificaciones.models import Notificacion
 from remisiones.models import Remision
 from solicitudes import servicios as sol_servicios
 
@@ -20,6 +21,7 @@ from . import documentos
 from .models import Recepcion, RecepcionElemento
 
 R = Remision.Estado
+SIN_DESPACHAR = "remision.sin_despachar"
 RECIBIBLES = {R.DESPACHADA, R.PENDIENTE_ENTREGA}  # Pendiente de entrega: aparece y se recibe (Q4)
 N = RecepcionElemento.Resultado
 
@@ -42,13 +44,35 @@ def ya_recibida(rem):
     return NoRecibible(f"Ya la recibió {_nombre(r.receptor)} el {cuando:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida")
 
 
+def motivo_no_recibible(rem):
+    """(código, texto) de por qué no se puede recibir, o None. Lo muestra la pantalla al escanear y lo usa la regla."""
+    if rem.estado in RECIBIBLES:
+        return None
+    if rem.estado == R.ANULADA:
+        return "anulada", "Esta remisión fue anulada: no se recibe."
+    if rem.estado == R.GENERADA:  # AUD-109: decía el estado, no qué hacer
+        return "estado", "Almacén todavía no la ha marcado como despachada. Avísale y vuelve a escanear."
+    return "estado", f"No se puede recibir: la remisión está «{rem.get_estado_display()}»."
+
+
 def comprobar_recibible(rem):
     if hasattr(rem, "recepcion"):
         raise ya_recibida(rem)
-    if rem.estado == R.ANULADA:
-        raise NoRecibible("Esta remisión fue anulada: no se recibe.", codigo="anulada")
-    if rem.estado not in RECIBIBLES:
-        raise NoRecibible(f"No se puede recibir: la remisión está «{rem.get_estado_display()}».")
+    motivo = motivo_no_recibible(rem)
+    if motivo:
+        raise NoRecibible(motivo[1], codigo=motivo[0])
+
+
+@transaction.atomic
+def avisar_sin_despachar(usuario, rem):
+    """AUD-109: quien recibe escaneó una remisión que nadie marcó como despachada. Almacén recibe un solo aviso por
+    remisión, aunque la escaneen varias veces."""
+    if rem.estado != R.GENERADA or not puede(usuario, "remision.recibir"):
+        return
+    rem = Remision.objects.select_for_update().get(pk=rem.pk)  # dos escaneos a la vez: un aviso
+    ya = Notificacion.objects.filter(tipo=SIN_DESPACHAR, objeto_id=str(rem.pk)).exists()
+    if rem.estado == R.GENERADA and not ya:
+        publicar(SIN_DESPACHAR, rem.pk, perfiles=[ALMACEN])
 
 
 def datos_de_la_version(version, elementos=None):

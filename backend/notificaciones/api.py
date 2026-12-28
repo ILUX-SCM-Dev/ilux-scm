@@ -24,7 +24,10 @@ DE_SOLICITUD = {
 
 
 def _numeros(notifs):
-    """Número SOL de las solicitudes mencionadas, en una sola consulta (sin N+1)."""
+    """Número de las solicitudes y remisiones mencionadas, con una consulta por tipo (sin N+1)."""
+    from configuracion.consecutivos import formato_remision
+    from configuracion.models import Empresa
+    from remisiones.models import Remision
     from solicitudes.models import Solicitud
 
     # remision.generada apunta a la solicitud (la campana lleva al detalle de la solicitud, #41)
@@ -35,10 +38,16 @@ def _numeros(notifs):
             validos.append(str(uuid.UUID(i)))
         except ValueError:
             pass
-    return {
+    numeros = {
         str(pk): num or "Provisional"
         for pk, num in Solicitud.objects.filter(pk__in=validos).values_list("pk", "numero")
     }
+    de_remision = [n.objeto_id for n in notifs if n.tipo == "remision.sin_despachar"]
+    if de_remision:
+        empresa = Empresa.actual()
+        for pk, num in Remision.objects.filter(pk__in=de_remision).values_list("pk", "numero"):
+            numeros[str(pk)] = f"Remisión {formato_remision(num, empresa)}"
+    return numeros
 
 
 class NotificacionesView(APIView):
