@@ -4,6 +4,8 @@ Todo lo propio de una empresa (nombre, logo, color, datos del formato, prefijos,
 vive aquí y lo cambia el administrador desde la app. El código no trae nada de un cliente en particular.
 """
 
+import hashlib
+
 from django.core.signals import request_finished, request_started
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
@@ -21,13 +23,15 @@ def limpiar_memo(**kwargs):
 request_started.connect(limpiar_memo, dispatch_uid="configuracion-memo-inicio")
 request_finished.connect(limpiar_memo, dispatch_uid="configuracion-memo-fin")
 
+NOMBRE_INICIAL = "Mi empresa"  # el de una instalación nueva, antes de configurarla
+
 color_hex = RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Usa un color en formato #RRGGBB.")
 
 
 class Empresa(models.Model):
     """Una sola fila (pk=1). Se lee con Empresa.actual()."""
 
-    nombre = models.CharField(max_length=120, default="Mi empresa")
+    nombre = models.CharField(max_length=120, default=NOMBRE_INICIAL)
     nit = models.CharField(max_length=30, blank=True)
     direccion = models.CharField(max_length=200, blank=True)
     telefono = models.CharField(max_length=60, blank=True)
@@ -96,6 +100,19 @@ class Empresa(models.Model):
     @property
     def tiene_logo(self):
         return bool(self.logo)
+
+    @property
+    def huella_logo(self):
+        """Cambia solo si cambia la imagen. La versión no sirve: al recrear la base se repite (AUD-87)."""
+        return hashlib.sha256(bytes(self.logo)).hexdigest()[:16] if self.logo else ""
+
+    @property
+    def falta_identidad(self):
+        """Lo que el administrador todavía no ha puesto: «nombre», «logo»."""
+        return [
+            *(["nombre"] if self.nombre.strip() == NOMBRE_INICIAL else []),
+            *([] if self.logo else ["logo"]),
+        ]
 
 
 class Unidad(models.Model):

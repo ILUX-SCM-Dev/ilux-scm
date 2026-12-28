@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAviso } from '../vivo/useAviso.js'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
@@ -17,7 +18,11 @@ export default function Gestion() {
     ['empresa', 'Empresa', 'configuracion.gestionar'],
     ['unidades', 'Unidades', 'configuracion.gestionar'],
   ].filter(([, , accion]) => puede(accion))
-  const [tab, setTab] = useState(pestanas[0]?.[0])
+  // La pestaña va en la dirección: se puede enlazar (aviso de Inicio) y sobrevive a recargar
+  const [params, setParams] = useSearchParams()
+  const pedida = params.get('ver')
+  const tab = pestanas.some(([k]) => k === pedida) ? pedida : pestanas[0]?.[0]
+  const setTab = (k) => setParams({ ver: k }, { replace: true })
   if (!pestanas.length)
     return (
       <p className="msg-error">

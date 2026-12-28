@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 // AUD-03: archivar en masa desde el importador se confirma con el número exacto de la vista previa
@@ -28,7 +29,7 @@ const { default: Gestion } = await import('./Gestion.jsx')
 
 describe('importador: archivar en masa', () => {
   it('no deja aplicar sin confirmar y manda el número confirmado', async () => {
-    render(<Gestion />)
+    render(<Gestion />, { wrapper: MemoryRouter })
     await userEvent.upload(screen.getByTestId('archivo'), new File(['codigo,nombre\n'], 'c.csv', { type: 'text/csv' }))
     await userEvent.click(screen.getByLabelText(/Archivar los que no vengan/))
     await userEvent.click(screen.getByRole('button', { name: 'Revisar archivo' }))
