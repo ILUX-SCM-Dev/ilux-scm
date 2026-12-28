@@ -157,11 +157,12 @@ class SoporteExcelView(APIView):
 
 
 def paquete(usuario):
-    """Sin señal (D11, 05-sin-conexion): para el perfil que recibe, las remisiones en camino de proyectos activos."""
+    """Sin señal (D11, 05-sin-conexion): para el perfil que recibe, todas las remisiones que aún se pueden recibir.
+    También las de un proyecto archivado: el material ya salió para la obra (AUD-108)."""
     if not puede(usuario, "remision.recibir"):
         return []
     qs = (
-        Remision.objects.filter(estado__in=servicios.RECIBIBLES, proyecto__archivado=False, recepcion__isnull=True)
+        Remision.objects.filter(estado__in=servicios.RECIBIBLES, recepcion__isnull=True)
         .select_related("solicitud", "proyecto", "cliente", "recepcion")  # así `hasattr` no consulta por cada una
         .prefetch_related(VIGENTES)
         .order_by("-despachada_en")[:200]
