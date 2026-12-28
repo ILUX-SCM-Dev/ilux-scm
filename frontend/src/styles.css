@@ -833,7 +833,7 @@ fieldset:disabled .sino-opcion {
   font-variant-numeric: tabular-nums;
 }
 .cifras-estado {
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc((100% - 5 * var(--s3)) / 6), 1fr));
 }
 .cifras-estado .cifra {
   flex-direction: column;
@@ -843,6 +843,11 @@ fieldset:disabled .sino-opcion {
 }
 .cifras-estado .estado {
   white-space: normal;
+}
+@media (max-width: 999px) {
+  .cifras-estado {
+    grid-template-columns: repeat(3, 1fr);
+  }
 }
 @media (max-width: 719px) {
   .cifras-estado {
@@ -942,12 +947,12 @@ fieldset:disabled .sino-opcion {
 /* Muchas semanas: se desplaza la gráfica, no la pantalla */
 .semanas-barras {
   display: flex;
-  gap: var(--s4);
+  gap: var(--s2);
   overflow-x: auto;
   padding-top: var(--s3);
 }
 .semana {
-  flex: 1 0 60px;
+  flex: 1 0 50px;
   max-width: 120px;
   text-align: center;
 }
