@@ -8,7 +8,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 
 | N.º | Haz esto | Debe pasar | Equipo | ILUX |
 |---|---|---|---|---|
-| A1 | Entra con un usuario nuevo y su clave temporal | Pide crear una contraseña propia antes de dejar hacer nada. No acepta una corta o fácil | S | ☐ |
+| A1 | Entra con un usuario nuevo y su clave temporal | Pide crear una contraseña propia antes de dejar hacer nada. No acepta una corta, una de solo números ni una que sea solo su nombre o usuario; con el nombre y algo más, sí (D33). Al terminar entra directo | S | ☐ |
 | A2 | Escribe mal la clave 5 veces y después bien | Queda bloqueado 15 minutos, aun con la clave correcta (D26) | S | ☐ |
 | A3 | Con una persona trabajando, el administrador la desactiva | Se le cierra la sesión en su siguiente acción (D19) | S | ☐ |
 | A4 | Entra con cada perfil. Con el operativo, escribe a mano la dirección de Gestión o de la Bitácora | Cada perfil ve solo su menú. El operativo no entra | P y S | ☐ |

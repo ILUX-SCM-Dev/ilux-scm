@@ -19,7 +19,10 @@ def _texto(errores):
 
 def manejador(exc, context):
     if isinstance(exc, DjangoValidationError):
-        return Response({"detail": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        cuerpo = {"detail": " ".join(exc.messages)}
+        if hasattr(exc, "error_dict"):  # de qué campo es cada error, para mostrarlo al lado (AUD-117)
+            cuerpo["errores"] = exc.message_dict
+        return Response(cuerpo, status=status.HTTP_400_BAD_REQUEST)
     if isinstance(exc, IntegrityError):
         return Response(
             {"detail": "No se pudo guardar por una restricción de datos (¿duplicado?)."},

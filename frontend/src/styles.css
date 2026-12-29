@@ -457,6 +457,34 @@ code {
 .btn-salir:hover {
   background: var(--fondo-2);
 }
+a.btn-salir {
+  text-decoration: none;
+}
+/* Donde no cabe todo gana el texto de los botones y el logo; sin señal, el aviso se queda (AUD-117) */
+@media (max-width: 999px) {
+  .usuario {
+    gap: var(--s2);
+  }
+  .btn-salir.con-texto svg {
+    display: none;
+  }
+}
+/* Con la letra muy grande, los datos pasan a otra línea en vez de aplastar el logo */
+@media (min-width: 720px) {
+  .cabecera .marca {
+    min-width: 120px;
+  }
+  .cabecera .usuario {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 720px) and (max-width: 999px) {
+  .cabecera .estado-red:not(.sin) {
+    display: none;
+  }
+}
 
 .nav {
   position: fixed;
@@ -2393,6 +2421,66 @@ label.btn:focus-within {
 }
 .acceso-caja .btn {
   min-height: 48px;
+}
+.acceso-caja .campo {
+  text-align: left;
+}
+/* Contraseña con «Mostrar» al lado y requisitos que se marcan solos (AUD-117) */
+.campo-clave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.campo-clave input {
+  flex: 1 1 10rem;
+  width: auto;
+  min-width: 0;
+}
+.campo-clave .btn {
+  flex: none;
+  min-width: 6.5rem;
+}
+.requisitos {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  background: var(--fondo);
+  border-radius: var(--r-control);
+}
+.requisitos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+.requisitos li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.requisito-marca {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--borde);
+  border-radius: 50%;
+}
+.requisitos .cumple .requisito-marca {
+  background: var(--ok-texto);
+  border-color: var(--ok-texto);
+  color: #fff;
+}
+.requisitos .cumple strong {
+  color: var(--ok-texto);
+}
+.mi-clave {
+  max-width: 560px;
+}
+.mi-clave > .btn {
+  align-self: flex-start;
 }
 .acceso-nota {
   text-align: center;

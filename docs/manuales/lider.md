@@ -4,7 +4,7 @@ Revisas lo que piden, lo apruebas o lo devuelves, y mantienes al día proyectos,
 
 ## Entrar
 
-Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una clave temporal y la app te pide crear la tuya: 10 caracteres o más, que no sean solo números ni se parezcan a tu usuario. Con 5 intentos fallidos el usuario se bloquea 15 minutos.
+Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una clave temporal y la app te pide crear la tuya: 10 caracteres o más, que no sean solo números. Puede llevar tu nombre, pero no ser solo tu nombre o tu usuario. Con 5 intentos fallidos el usuario se bloquea 15 minutos.
 
 ## Revisar una solicitud
 

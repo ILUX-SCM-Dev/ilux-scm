@@ -6,13 +6,13 @@ Con el SCM pides materiales, sigues tus pedidos y recibes lo que llega a la obra
 
 1. Abre la dirección que te dio la empresa.
 2. Escribe tu usuario y la clave temporal, y toca **Ingresar**.
-3. Crea tu contraseña: 10 caracteres o más, que no sean solo números ni se parezcan a tu usuario.
+3. Crea tu contraseña: 10 caracteres o más, que no sean solo números. Puede llevar tu nombre, pero no ser solo tu nombre o tu usuario.
 
 Para tenerla a la mano, abre el menú del navegador y elige **Agregar a la pantalla de inicio**.
 
 > Entra **con señal** antes de salir a la obra. En ese momento el celular guarda el catálogo, los proyectos y las remisiones que van en camino. Sin eso no puedes trabajar sin señal.
 
-<img src="img/ingreso.png" width="260" alt="Pantalla de ingreso con los campos Usuario y Contraseña">
+<img src="img/ingreso.png" width="260" alt="Pantalla de ingreso con los campos Usuario y Contraseña y el botón Mostrar">
 
 Si te equivocas 5 veces con la clave, tu usuario se bloquea 15 minutos. Si la olvidaste, pídele una nueva a la líder o al administrador.
 
