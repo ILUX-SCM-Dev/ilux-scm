@@ -63,7 +63,9 @@ describe('Elementos de la solicitud (#29)', () => {
     render(<Formulario alCambiar={(f) => (ultimo = f)} />)
     await agregar('cable', 'Cable', '3')
     await agregar('cable', 'Cable', '4')
-    expect(screen.getByRole('alert')).toHaveTextContent('ya está en la lista (fila 1)')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '» ya está en la lista, en la fila 1. Toca «Editar» en esa fila.',
+    )
     expect(ultimo.elementos).toHaveLength(1)
   })
 
@@ -72,7 +74,7 @@ describe('Elementos de la solicitud (#29)', () => {
     render(<Formulario alCambiar={(f) => (ultimo = f)} />)
     await agregar('cable', 'Cable', '3')
     await agregar('tornillo', 'Tornillo', '10')
-    await userEvent.click(screen.getByRole('button', { name: 'Editar 200' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Tornillo drywall' }))
     const campo = screen.getByLabelText('Cantidad')
     expect(campo).toHaveValue('10')
     await userEvent.clear(campo)
@@ -82,7 +84,7 @@ describe('Elementos de la solicitud (#29)', () => {
       ['100', 3],
       ['200', 25],
     ])
-    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 100' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar Cable eléctrico 12 AWG' }))
     expect(ultimo.elementos.map((e) => e.codigo)).toEqual(['200'])
   })
 

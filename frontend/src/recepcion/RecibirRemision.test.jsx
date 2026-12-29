@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api.js'
+import { setUnidades } from '../util.js'
 import { idDeToken, tokenDe } from './qr.js'
 
 // Recepción en la obra (#48–#50). Datos sintéticos
@@ -68,6 +69,10 @@ beforeEach(() => {
   app.online = true
   app.maestros = { remisiones: [] }
   firma.vacia = false
+  setUnidades([
+    { codigo: 'MT', nombre: 'Metro' },
+    { codigo: 'UND', nombre: 'Unidad' },
+  ])
 })
 
 describe('Recibir una remisión (#48–#50)', () => {
@@ -91,18 +96,23 @@ describe('Recibir una remisión (#48–#50)', () => {
     expect(await screen.findByRole('heading', { name: 'Recibir remisión N.º 5121' })).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledWith('/recepciones/remision/u-1%3Afirma/')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(screen.getAllByText('Marca si llegó bien o con novedad.')).toHaveLength(2)
+    expect(screen.getAllByText('Toca «Recibido» o «Con novedad».')).toHaveLength(2)
+    expect(screen.getByText(/^Falta completar 2 elementos\./)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Todo llegó bien' }))
-    const tubo = screen.getByRole('group', { name: 'Resultado de 200' })
+    const tubo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
     await userEvent.click(within(tubo).getByLabelText('Con novedad'))
-    await userEvent.type(screen.getByLabelText(/Cantidad que llegó de 200/), '1.5')
+    await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1.5')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(await screen.findByText('Describe la novedad.')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText(/Novedad de 200/), 'Uno llegó roto')
+    expect(await screen.findByText('Escribe qué pasó. Por ejemplo: «Llegó roto».')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(await screen.findByText('En UND la cantidad es entera.')).toBeInTheDocument()
-    await userEvent.clear(screen.getByLabelText(/Cantidad que llegó de 200/))
-    await userEvent.type(screen.getByLabelText(/Cantidad que llegó de 200/), '1')
+    const mal = 'Escribe un número entero, sin decimales: se cuenta en unidades.'
+    expect(await screen.findByText(mal)).toBeInTheDocument()
+    // El error va junto a su campo y lo escrito sigue ahí
+    expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveAccessibleDescription(`unidades de 2 enviados ${mal}`)
+    expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    await userEvent.clear(screen.getByLabelText(/¿Cuánto llegó\? Tubo/))
+    await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
     await waitFor(() => expect(app.ejecutarAccion).toHaveBeenCalled())
     const a = app.ejecutarAccion.mock.calls[0][0]
@@ -119,13 +129,33 @@ describe('Recibir una remisión (#48–#50)', () => {
     expect(await screen.findByText('Recibida y firmada.')).toBeInTheDocument()
   })
 
+  it('AUD-112: habla por el nombre; el código no aparece en la pantalla', async () => {
+    api.get.mockResolvedValue(rem())
+    const { container } = montar()
+    expect(await screen.findByRole('heading', { name: 'Cable' })).toBeInTheDocument()
+    expect(screen.getByText('Enviado: 5,25 metros')).toBeInTheDocument()
+    expect(screen.getByText('Enviado: 2 unidades')).toBeInTheDocument()
+    for (const x of screen.getAllByLabelText('Con novedad')) await userEvent.click(x)
+    expect(screen.getAllByText('¿Cuánto llegó?')).toHaveLength(2)
+    expect(container).not.toHaveTextContent(/\b[12]00\b/)
+  })
+
+  it('AUD-112: con dos elementos de igual nombre, el código los distingue', async () => {
+    const [a, b] = rem().elementos
+    api.get.mockResolvedValue(rem({ elementos: [a, { ...b, nombre: ' CABLE' }] }))
+    montar()
+    expect(await screen.findByText('Código 100')).toBeInTheDocument()
+    expect(screen.getByText('Código 200')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: '¿Cómo llegó Cable, código 100?' })).toBeInTheDocument()
+  })
+
   it('sin firma no se envía', async () => {
     api.get.mockResolvedValue(rem())
     firma.vacia = true
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Todo llegó bien' }))
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(screen.getByText('Firma en el recuadro.')).toBeInTheDocument()
+    expect(screen.getByText('Falta tu firma: dibújala con el dedo en el recuadro.')).toBeInTheDocument()
     expect(app.ejecutarAccion).not.toHaveBeenCalled()
   })
 

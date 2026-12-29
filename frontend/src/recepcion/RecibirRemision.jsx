@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, clasificar } from '../api.js'
 import Campo from '../componentes/campos/Campo.jsx'
@@ -6,9 +6,10 @@ import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
 import { BotonSoporte } from '../despacho/AccionesRemision.jsx'
-import { formatearDecimal } from '../formato.js'
+import { formatearDecimal, plural } from '../formato.js'
+import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.js'
 import { nuevaAccion } from '../sinconexion/cola.js'
-import { etiquetaUnidad, fmtFecha, uuid } from '../util.js'
+import { fmtFecha, uuid } from '../util.js'
 import { idDeToken } from './qr.js'
 
 // Recibir en la obra (#48, #49, #50; D16, D11, P2, P7). Quien escanea con su sesión confirma cada elemento
@@ -135,33 +136,55 @@ function Formulario({ rem, onListo }) {
   const [error, setError] = useState('')
   const [errores, setErrores] = useState({})
   const [enviando, setEnviando] = useState(false)
+  const lista = useRef(null)
+  // AUD-112: quien recibe no conoce los códigos. Solo sale si hay dos elementos con el mismo nombre
+  const repetido = conNombreRepetido(rem.elementos)
   const cambiar = (id, parcial) => {
     setFilas((f) => ({ ...f, [id]: { ...f[id], ...parcial } }))
-    setErrores((e) => ({ ...e, [id]: '' }))
+    // Se quita el error de lo que se acaba de corregir; los demás siguen a la vista
+    setErrores((e) => ({ ...e, [id]: { ...e[id], ...Object.fromEntries(Object.keys(parcial).map((k) => [k, ''])) } }))
   }
-  const todosRecibidos = () =>
+  const todosRecibidos = () => {
     setFilas(Object.fromEntries(rem.elementos.map((e) => [e.id, { ...filas[e.id], resultado: 'RECIBIDO' }])))
+    setErrores({})
+    setError('')
+  }
 
   function revisar() {
     const errs = {}
     for (const e of rem.elementos) {
       const f = filas[e.id]
-      if (!f.resultado) errs[e.id] = 'Marca si llegó bien o con novedad.'
+      const x = {}
+      if (!f.resultado) x.resultado = 'Toca «Recibido» o «Con novedad».'
       else if (f.resultado === 'NOVEDAD') {
         const n = Number(String(f.recibido).replace(',', '.'))
-        if (!f.novedad.trim()) errs[e.id] = 'Describe la novedad.'
-        else if (f.recibido === '' || Number.isNaN(n) || n < 0) errs[e.id] = 'Escribe cuánto llegó (puede ser 0).'
-        else if (!e.admite_decimales && !Number.isInteger(n)) errs[e.id] = `En ${e.unidad} la cantidad es entera.`
+        if (f.recibido.trim() === '' || Number.isNaN(n) || n < 0)
+          x.recibido = 'Escribe con números cuánto llegó. Si no llegó nada, escribe 0.'
+        else if (!e.admite_decimales && !Number.isInteger(n))
+          x.recibido = `Escribe un número entero, sin decimales: se cuenta en ${unidadEnTexto(e.unidad, 2)}.`
+        if (!f.novedad.trim()) x.novedad = 'Escribe qué pasó. Por ejemplo: «Llegó roto».'
       }
+      if (Object.keys(x).length) errs[e.id] = x
     }
     setErrores(errs)
-    return Object.keys(errs).length === 0
+    return Object.keys(errs).length
   }
 
   async function firmar() {
     setError('')
-    if (!revisar()) return setError('Revisa los elementos marcados.')
-    if (estaVacia()) return setError('Firma en el recuadro.')
+    const faltan = revisar()
+    if (faltan) {
+      setError(
+        `Falta completar ${plural(faltan, 'elemento', 'elementos')}. Arriba, en rojo, dice qué falta en cada uno.`,
+      )
+      // Se lleva a la persona al primero que falta: en el celular queda fuera de la vista
+      return requestAnimationFrame(() => {
+        const primero = lista.current?.querySelector('[data-falta]')
+        primero?.scrollIntoView?.({ block: 'start' })
+        primero?.querySelector('[aria-invalid], input')?.focus({ preventScroll: true })
+      })
+    }
+    if (estaVacia()) return setError('Falta tu firma: dibújala con el dedo en el recuadro.')
     setEnviando(true)
     try {
       await onListo({
@@ -190,79 +213,95 @@ function Formulario({ rem, onListo }) {
 
   return (
     <>
-      <section className="card stack" aria-labelledby="elementos-titulo">
-        <div className="fila-entre">
-          <h2 id="elementos-titulo">Confirma cada elemento</h2>
+      <section className="stack" aria-labelledby="elementos-titulo">
+        <div className="card stack-sm">
+          <h2 id="elementos-titulo">¿Cómo llegó cada elemento?</h2>
+          <p>
+            Toca «Recibido» si llegó completo y en buen estado. Toca «Con novedad» si faltó, sobró o llegó dañado: ahí
+            escribes qué pasó.
+          </p>
           <button type="button" className="btn btn-sec" onClick={todosRecibidos}>
-            Todo llegó bien
+            <Icono n="check" size={20} /> Todo llegó bien
           </button>
         </div>
-        <ul className="lista-recepcion">
+        <ul className="lista-recepcion" ref={lista}>
           {rem.elementos.map((e) => {
             const f = filas[e.id]
+            const x = errores[e.id] || {}
+            const falta = x.resultado || x.recibido || x.novedad
+            const nombre = repetido(e) ? `${e.nombre}, código ${e.codigo}` : e.nombre
             return (
-              <li key={e.id} className="stack-sm">
-                <p>
-                  <strong>
-                    {e.codigo} · {e.nombre}
-                  </strong>{' '}
-                  — {formatearDecimal(Number(e.cantidad))} {etiquetaUnidad(e.unidad)}
-                  {e.observacion && <small className="muted"> · {e.observacion}</small>}
-                </p>
-                <fieldset className="fila-izq">
-                  <legend className="oculto-visual">Resultado de {e.codigo}</legend>
-                  <label className="check">
-                    <input
-                      type="radio"
-                      name={`r-${e.id}`}
-                      checked={f.resultado === 'RECIBIDO'}
-                      onChange={() => cambiar(e.id, { resultado: 'RECIBIDO' })}
-                    />
-                    Recibido
-                  </label>
-                  <label className="check">
-                    <input
-                      type="radio"
-                      name={`r-${e.id}`}
-                      checked={f.resultado === 'NOVEDAD'}
-                      onChange={() => cambiar(e.id, { resultado: 'NOVEDAD' })}
-                    />
-                    Con novedad
-                  </label>
+              <li
+                key={e.id}
+                className={`card stack-sm${falta ? ' con-falta' : ''}`}
+                data-falta={falta ? '' : undefined}
+              >
+                <div>
+                  <h3>{e.nombre}</h3>
+                  {repetido(e) && <p className="muted">Código {e.codigo}</p>}
+                  <p>Enviado: {cantidadConUnidad(e.cantidad, e.unidad)}</p>
+                  {e.observacion && <p className="muted">Nota de almacén: {e.observacion}</p>}
+                </div>
+                <fieldset aria-describedby={x.resultado ? `falta-${e.id}` : undefined}>
+                  <legend className="oculto-visual">¿Cómo llegó {nombre}?</legend>
+                  <Opcion e={e} f={f} valor="RECIBIDO" texto="Recibido" cambiar={cambiar} />
+                  <Opcion e={e} f={f} valor="NOVEDAD" texto="Con novedad" cambiar={cambiar} />
                 </fieldset>
+                {x.resultado && (
+                  <p className="msg-error" id={`falta-${e.id}`} role="alert">
+                    <Icono n="alerta" size={18} />
+                    {x.resultado}
+                  </p>
+                )}
                 {f.resultado === 'NOVEDAD' && (
-                  <div className="grid2">
-                    <Campo etiqueta={`Cantidad que llegó de ${e.codigo}`} requerido>
+                  <>
+                    <Campo
+                      etiqueta={
+                        <>
+                          ¿Cuánto llegó?<span className="oculto-visual"> {nombre}</span>
+                        </>
+                      }
+                      requerido
+                      error={x.recibido}
+                    >
                       {(a) => (
-                        <input
-                          {...a}
-                          inputMode="decimal"
-                          value={f.recibido}
-                          onChange={(ev) => cambiar(e.id, { recibido: ev.target.value })}
-                        />
+                        <div className="con-unidad">
+                          <input
+                            {...a}
+                            aria-describedby={[`unidad-${e.id}`, a['aria-describedby']].filter(Boolean).join(' ')}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={f.recibido}
+                            onChange={(ev) => cambiar(e.id, { recibido: ev.target.value })}
+                          />
+                          <span id={`unidad-${e.id}`}>
+                            <strong>{unidadEnTexto(e.unidad, 2)}</strong> de {formatearDecimal(Number(e.cantidad))}{' '}
+                            {Number(e.cantidad) === 1 ? 'enviado' : 'enviados'}
+                          </span>
+                        </div>
                       )}
                     </Campo>
                     <Campo
-                      etiqueta={`Novedad de ${e.codigo}`}
+                      etiqueta={
+                        <>
+                          ¿Qué pasó?<span className="oculto-visual"> {nombre}</span>
+                        </>
+                      }
                       requerido
-                      ayuda="Daño, cantidad distinta o faltante, incompleto, condiciones distintas…"
+                      error={x.novedad}
+                      ayuda="Por ejemplo: faltaron 2, llegó roto, no es lo que se pidió."
                     >
                       {(a) => (
                         <textarea
                           {...a}
-                          rows={2}
+                          rows={3}
                           maxLength={1000}
                           value={f.novedad}
                           onChange={(ev) => cambiar(e.id, { novedad: ev.target.value })}
                         />
                       )}
                     </Campo>
-                  </div>
-                )}
-                {errores[e.id] && (
-                  <p className="txt-bad" role="alert">
-                    {errores[e.id]}
-                  </p>
+                  </>
                 )}
               </li>
             )
@@ -297,5 +336,20 @@ function Formulario({ rem, onListo }) {
         </div>
       </section>
     </>
+  )
+}
+
+// Botón grande de una opción: se toca con el dedo, de pie y con guantes. Es un radio de verdad (teclado y lector)
+function Opcion({ e, f, valor, texto, cambiar }) {
+  return (
+    <label className="opcion-recepcion">
+      <input
+        type="radio"
+        name={`r-${e.id}`}
+        checked={f.resultado === valor}
+        onChange={() => cambiar(e.id, { resultado: valor })}
+      />
+      {texto}
+    </label>
   )
 }

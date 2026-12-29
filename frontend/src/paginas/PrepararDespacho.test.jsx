@@ -104,7 +104,7 @@ describe('Preparar el despacho (#40)', () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockResolvedValue(prep({ version: 3 }))
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     await userEvent.click(screen.getByRole('button', { name: 'Escanear código' }))
     await userEvent.click(screen.getByRole('button', { name: 'leer 300' }))
     await userEvent.type(screen.getByLabelText('Cantidad'), '3')
@@ -124,25 +124,25 @@ describe('Preparar el despacho (#40)', () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockRejectedValue(new ApiError('Versión vieja', 409, 'version'))
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     expect(await screen.findByText(/Otra persona de almacén cambió esta preparación/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled()
     expect(api.patch).toHaveBeenCalledTimes(1)
     api.get.mockResolvedValue(prep({ version: 5 }))
     await userEvent.click(screen.getByRole('button', { name: /Ver la versión actual/ }))
-    expect(await screen.findByRole('button', { name: 'Eliminar 200' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Eliminar Tubo' })).toBeInTheDocument()
     expect(screen.queryByText(/Otra persona de almacén/)).toBeNull()
   })
 
   it('un cambio en vivo recarga si no hay cambios propios; si los hay, avisa', async () => {
     api.get.mockResolvedValue(prep())
     montar()
-    await screen.findByRole('button', { name: 'Eliminar 200' })
+    await screen.findByRole('button', { name: 'Eliminar Tubo' })
     api.get.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
     aviso()
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull())
-    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 100' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Eliminar Tubo' })).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar Cable' }))
     api.get.mockResolvedValue(prep({ version: 4 }))
     aviso()
     expect(await screen.findByText(/Otra persona de almacén cambió/)).toBeInTheDocument()
@@ -153,13 +153,13 @@ describe('Preparar el despacho (#40)', () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockResolvedValue(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     const antes = api.get.mock.calls.length
     aviso() // llega con cambios sin guardar, pero la versión es la que ya se ve
     await waitFor(() => expect(api.get.mock.calls.length).toBeGreaterThan(antes))
     await new Promise((r) => setTimeout(r, 30))
     expect(screen.queryByText(/Otra persona de almacén/)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull() // su cambio sigue ahí
+    expect(screen.queryByRole('button', { name: 'Eliminar Tubo' })).toBeNull() // su cambio sigue ahí
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     expect(await screen.findByRole('button', { name: 'Generar remisión' })).toBeEnabled()
   })
@@ -167,7 +167,7 @@ describe('Preparar el despacho (#40)', () => {
   it('AUD-84: si la descartan mientras se edita, avisa; si solo falló la red, no', async () => {
     api.get.mockResolvedValue(prep())
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     api.get.mockRejectedValue(new ApiError('Sin conexión', 0))
     const antes = api.get.mock.calls.length
     aviso()
@@ -258,7 +258,7 @@ describe('Preparar el despacho (#40)', () => {
       }),
     )
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     expect(screen.getByRole('button', { name: 'Generar remisión' })).toBeDisabled()
     expect(screen.getByText('Guarda los cambios antes de generar la remisión.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
@@ -370,20 +370,22 @@ describe('Preparar el despacho (#40)', () => {
     const casilla = within(dialogo).getByRole('checkbox')
     expect(casilla).not.toBeChecked() // falta algo: no viene marcada
     await userEvent.click(casilla)
-    expect(within(dialogo).getByText(/Queda sin enviar: 200 × 4/)).toBeInTheDocument()
+    expect(within(dialogo).getByText('Queda sin enviar:')).toBeInTheDocument()
+    expect(within(dialogo).getByRole('listitem')).toHaveTextContent('Tubo: 4 UND')
+    expect(dialogo).not.toHaveTextContent('200') // AUD-112: por su nombre
   })
 
   it('AUD-39: lo que se edita mientras llega una recarga no se pierde; si es más nueva, avisa', async () => {
     api.get.mockResolvedValue(prep())
     montar()
-    await screen.findByRole('button', { name: 'Eliminar 200' })
+    await screen.findByRole('button', { name: 'Eliminar Tubo' })
     let responder
     api.get.mockImplementation(() => new Promise((ok) => (responder = ok)))
     aviso() // sin cambios propios: pide la versión actual…
-    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 200' })) // …y la persona edita mientras tanto
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar Tubo' })) // …y la persona edita mientras tanto
     responder(prep({ version: 3 }))
     expect(await screen.findByText(/Otra persona de almacén cambió esta preparación/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Eliminar 200' })).toBeNull() // su cambio sigue ahí
+    expect(screen.queryByRole('button', { name: 'Eliminar Tubo' })).toBeNull() // su cambio sigue ahí
   })
 
   it('AUD-39: lo que se edita mientras se guarda no lo reemplaza la respuesta', async () => {
@@ -391,12 +393,12 @@ describe('Preparar el despacho (#40)', () => {
     let responder
     api.patch.mockImplementation(() => new Promise((ok) => (responder = ok)))
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar 200' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Eliminar Tubo' }))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Eliminar 100' })) // sigue editando
+    await userEvent.click(screen.getByRole('button', { name: 'Eliminar Cable' })) // sigue editando
     responder(prep({ version: 3, elementos: prep().elementos.slice(0, 1) }))
     await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled())
-    expect(screen.queryByRole('button', { name: 'Eliminar 100' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Eliminar Cable' })).toBeNull()
     api.patch.mockResolvedValue(prep({ version: 4, elementos: [] }))
     await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
     expect(api.patch.mock.calls[1][1]).toEqual({ version: 3, elementos: [] }) // sobre lo recién guardado
@@ -426,7 +428,7 @@ describe('Preparar el despacho (#40)', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Modificar (versión nueva)' }))
       const editor = screen.getByRole('region', { name: /Modificar la remisión 5121/ })
       expect(within(editor).getByRole('button', { name: 'Guardar versión nueva' })).toBeDisabled() // sin cambios
-      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar 200' }))
+      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar Tubo' }))
       await userEvent.click(within(editor).getByRole('button', { name: 'Guardar versión nueva' }))
       expect(await within(editor).findByText(/Escribe el motivo/)).toBeInTheDocument()
       expect(api.post).not.toHaveBeenCalled()
@@ -528,7 +530,7 @@ describe('Preparar el despacho (#40)', () => {
       montar()
       await userEvent.click(await screen.findByRole('button', { name: 'Modificar (versión nueva)' }))
       const editor = screen.getByRole('region', { name: /Modificar la remisión 5121/ })
-      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar 200' }))
+      await userEvent.click(within(editor).getByRole('button', { name: 'Eliminar Tubo' }))
       await userEvent.type(within(editor).getByLabelText(/Motivo/), 'x')
       await userEvent.click(within(editor).getByRole('button', { name: 'Guardar versión nueva' }))
       await userEvent.type(await screen.findByLabelText(/Conductor/), 'Ana')
@@ -598,7 +600,9 @@ describe('Preparar el despacho (#40)', () => {
       )
       montar()
       expect(await screen.findByText(/Recibida por/)).toHaveTextContent('Ana Ruiz')
-      expect(screen.getByText(/200 Tubo: llegó 3 de 4 · Uno roto/)).toBeInTheDocument()
+      expect(screen.getByText('Tubo', { selector: 'strong' }).closest('li')).toHaveTextContent(
+        'Tubo: llegó 3 de 4 UND. Uno roto',
+      ) // AUD-112
       // #51: el soporte de recepción guardado
       descargar.mockResolvedValue()
       await userEvent.click(screen.getByRole('button', { name: 'Soporte de recepción' }))
@@ -672,7 +676,9 @@ describe('Preparar el despacho (#40)', () => {
       )
       expect(screen.queryByText(/Recibida por/)).not.toBeInTheDocument()
       expect(screen.getByText('Novedades de la versión 1:')).toBeInTheDocument()
-      expect(screen.getByText(/200 Tubo: llegó 3 de 6 · Uno roto/)).toBeInTheDocument() // la cantidad de la versión 1
+      expect(screen.getByText('Tubo', { selector: 'strong' }).closest('li')).toHaveTextContent(
+        'Tubo: llegó 3 de 6 UND. Uno roto',
+      ) // la cantidad de la versión 1
     })
   })
 })

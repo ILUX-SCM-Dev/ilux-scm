@@ -14,6 +14,7 @@ import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from '../despacho/filas.js'
 import AccionesRemision from '../despacho/AccionesRemision.jsx'
+import { SinEnviar } from '../despacho/DespachosDeSolicitud.jsx'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
 
@@ -408,11 +409,9 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar, onVerActual }) {
           <p className="ayuda">Con esta remisión se envía todo lo que faltaba.</p>
         ) : ultima ? (
           // AUD-37: cerrar con saldo es una decisión; se muestra qué queda sin enviar (también va a la bitácora)
-          <p className="msg-error">
-            <Icono n="alerta" size={18} />
-            Queda sin enviar: {queda.map((p) => `${p.codigo} × ${formatearDecimal(p.queda)}`).join(', ')}. Al marcarla
-            como la última, eso ya no se despacha y queda escrito en la bitácora.
-          </p>
+          <SinEnviar filas={queda}>
+            <p>Si la marcas como la última, eso ya no se despacha. Queda anotado en la bitácora.</p>
+          </SinEnviar>
         ) : (
           <p className="ayuda">Todavía queda algo pendiente: si no es la última, después se puede preparar otra.</p>
         )}

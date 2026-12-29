@@ -5,8 +5,9 @@ import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal } from '../formato.js'
+import { cantidadConUnidad, nombrador } from '../nombres.js'
 import Elementos from '../solicitudes/Elementos.jsx'
-import { etiquetaUnidad, fmtFecha } from '../util.js'
+import { fmtFecha } from '../util.js'
 import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from './filas.js'
 
@@ -114,6 +115,7 @@ function EstadoEspecial({ d, online, onError }) {
     const firmada = otraVersion ? (d.versiones || []).find((v) => v.numero === rec.version) : null
     const porElemento = new Map(((otraVersion ? firmada?.elementos : d.elementos) || []).map((e) => [e.material, e]))
     const novedades = rec.elementos.filter((x) => x.resultado === 'NOVEDAD')
+    const nombre = nombrador([...porElemento.values()]) // AUD-112: por su nombre, no por su código
     return (
       <section className="card stack-sm" aria-labelledby="recepcion-titulo">
         <h2 id="recepcion-titulo">Recepción</h2>
@@ -136,9 +138,9 @@ function EstadoEspecial({ d, online, onError }) {
               const e = porElemento.get(x.material)
               return (
                 <li key={x.elemento}>
-                  {e ? `${e.codigo} ${e.nombre}` : `Elemento ${x.elemento}`}: llegó{' '}
+                  <strong>{e ? nombre(e) : 'Elemento que ya no está en la remisión'}</strong>: llegó{' '}
                   {formatearDecimal(Number(x.recibido))}
-                  {e ? ` de ${formatearDecimal(Number(e.cantidad))}` : ''} · {x.novedad}
+                  {e ? ` de ${cantidadConUnidad(e.cantidad, e.unidad)}` : ''}. {x.novedad}
                 </li>
               )
             })}
@@ -353,7 +355,7 @@ function Historial({ d, online, onError }) {
             <ul>
               {v.elementos.map((e) => (
                 <li key={e.material}>
-                  {e.codigo} {e.nombre}: {formatearDecimal(Number(e.cantidad))} {etiquetaUnidad(e.unidad)}
+                  {nombrador(v.elementos)(e)}: {cantidadConUnidad(e.cantidad, e.unidad)}
                 </li>
               ))}
             </ul>
