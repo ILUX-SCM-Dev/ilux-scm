@@ -33,10 +33,10 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | C1 | La líder cambia una cantidad en una solicitud en revisión | Se guarda. En la bitácora quedan la cantidad anterior y la nueva (D26) | P y S | ☐ |
 | C2 | Un operativo o almacén intenta aprobar | No puede | S | ☐ |
 | C3 | La líder aprueba y firma | Pasa directo a almacén (D2) | P y S | ☐ |
-| C4 | La líder aprueba sin firmar y firma el director | Queda pendiente de firma. Al firmar el director, pasa a almacén (D2, D3) | P y S | ☐ |
+| C4 | La líder aprueba sin firmar y firma el director | Queda pendiente de firma, y la solicitud dice que falta la firma y que almacén todavía no la ve. Al firmar el director, pasa a almacén (D2, D3) | P y S | ☐ |
 | C5 | Aprueba una solicitud con la casilla Cotización | No llega a almacén hasta marcar la aprobación del cliente (D2) | S | ☐ |
 | C6 | Dos personas abren la misma solicitud. Una la cambia y la otra intenta firmarla | No deja firmar y pide ver lo nuevo | S | ☐ |
-| C7 | Abre una solicitud firmada con cada perfil | Solo la líder, el director y el administrador ven la imagen de la firma. El administrador no puede firmar (D1) | S | ☐ |
+| C7 | Abre una solicitud firmada con cada perfil | Solo la líder, el director y el administrador ven la imagen de la firma. A los demás, el PDF les dice quién la autorizó y cuándo. El administrador no puede firmar (D1) | S | ☐ |
 
 ## D. Preparar y despachar · almacén
 
@@ -59,7 +59,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | N.º | Haz esto | Debe pasar | Equipo | ILUX |
 |---|---|---|---|---|
 | E1 | Abre la remisión, marca «Todo llegó bien» y firma | Queda Recibida, con el nombre, la fecha y la firma (D16) | P y S | ☐ |
-| E2 | Marca un elemento con novedad y escribe cuánto llegó | Deja firmar. Queda Recibida con novedades y el soporte lo dice (P7) | P y S | ☐ |
+| E2 | Marca un elemento con novedad y contesta «¿Cuánto llegó?» y «¿Qué pasó?» | Cada elemento sale por su nombre, sin código. Deja firmar. Queda Recibida con novedades y el soporte lo dice (P7) | P y S | ☐ |
 | E3 | Dos personas abren el mismo QR y las dos firman | Vale la primera. A la segunda le dice quién la recibió y a qué hora (D16) | P y S | ☐ |
 | E4 | Abre un QR sin haber entrado, y luego un código inventado | Primero pide ingresar. El inventado dice que no es de una remisión y qué hoja buscar (D26) | S | ☐ |
 | E5 | Intenta anular una remisión ya recibida | No deja (D7) | S | ☐ |
