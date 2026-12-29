@@ -19,6 +19,7 @@ from reportes.excel_seguro import agregar_fila
 
 FUENTE = "Calibri"
 TINTA = "1C1B1B"
+ROJO = "A11D13"
 LINEA = Side(style="thin", color="DDDCD7")
 BASE = Border(bottom=LINEA)
 CABECERA = Border(bottom=Side(style="medium", color=TINTA))
@@ -30,6 +31,7 @@ ESTADOS = {
     "Sí": ("A11D13", "FBE6E3"),
 }
 # Columnas de cifras: alineadas a la derecha
+SERVICIO = "Número de servicio"  # como en la app: con puntos de miles, en rojo y negrita (AUD-116)
 NUMEROS = {"Cantidad", "Ítems", "Horas sin firmar", "Días de retraso"}
 
 
@@ -48,6 +50,9 @@ def _dar_estilo(c, enc, estado, formato):
         c.alignment = Alignment(vertical="center", horizontal="center")
     if formato:
         c.number_format = formato
+    if enc == SERVICIO:
+        c.font = Font(name=FUENTE, size=10.5, bold=True, color=ROJO)
+        c.number_format = "#,##0"  # Excel pone el separador del idioma del computador
 
 
 def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=None):
@@ -70,7 +75,8 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
     for fila in ws.iter_rows(min_row=2):
         ws.row_dimensions[fila[0].row].height = 20
         for i, c in enumerate(fila):
-            enc = encabezados[i]
+            # En las hojas «Dato / Valor», el dato lo dice la primera celda de la fila
+            enc = SERVICIO if i == 1 and fila[0].value == SERVICIO else encabezados[i]
             estado = c.value if enc in ("Estado", "Vencida") and c.value in ESTADOS else None
             clave = (enc, estado, c.number_format)  # openpyxl ya les puso el suyo a las fechas
             if clave in estilos:

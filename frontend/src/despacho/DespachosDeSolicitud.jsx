@@ -7,6 +7,8 @@ import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, plural } from '../formato.js'
+import { cantidadConUnidad, nombrador } from '../nombres.js'
+import { seRecibe } from '../queSigue.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
@@ -83,27 +85,36 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
 
   return (
     <section className="card stack-sm" aria-labelledby="despachos-titulo">
-      <h2 id="despachos-titulo">Despacho</h2>
+      <h2 id="despachos-titulo">{lista?.length ? 'Remisiones de esta solicitud' : 'Despacho'}</h2>
       {!online && <p className="ayuda">Sin conexión: el despacho necesita señal.</p>}
       {veLista &&
         (lista?.length > 0 ? (
-          <ul className="historial">
+          <ul className="lista-remisiones">
             {lista.map((r) => (
               <li key={r.id}>
-                <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link>{' '}
-                <Estado estado={r.estado} nombre={r.estado_nombre} />
-                {r.conductor && ` · lleva ${r.conductor}`}
-                {r.es_ultima ? ' · última' : ''} · {plural(r.total_elementos, 'elemento', 'elementos')} ·{' '}
-                {r.creada_por_nombre}, {fmtFecha(r.generada_en || r.creada_en)}
+                <p>
+                  <Link to={`/despachos/${r.id}`} className="nombre-remision">
+                    {r.numero_texto ? `Remisión ${r.numero_texto}` : 'Remisión en preparación'}
+                  </Link>{' '}
+                  <Estado estado={r.estado} nombre={r.estado_nombre} />
+                </p>
+                <p>
+                  <strong>{seRecibe(r.estado)}</strong>
+                </p>
+                <p className="muted">
+                  {plural(r.total_elementos, 'elemento', 'elementos')}
+                  {r.conductor && ` · la lleva ${r.conductor}`}
+                  {r.es_ultima ? ' · es la última' : ''} · {r.creada_por_nombre},{' '}
+                  {fmtFecha(r.generada_en || r.creada_en)}
+                </p>
                 {r.estado !== 'EN_PREPARACION' && (
                   <button
                     type="button"
                     className="btn btn-sec"
-                    aria-label={`PDF de la remisión ${r.numero_texto}`}
                     disabled={!online}
                     onClick={() => descargar(`/despachos/${r.id}/pdf/`).catch((e) => avisar(e.message, 'error'))}
                   >
-                    <Icono n="pdf" size={18} /> PDF
+                    <Icono n="pdf" size={18} /> PDF de la remisión {r.numero_texto}
                   </button>
                 )}
               </li>
@@ -178,6 +189,27 @@ function Saldo({ saldo }) {
   )
 }
 
+// Lo que no se va a despachar, por su nombre (AUD-112): «Cable de prueba: 4 metros». Uno por línea: son nombres largos
+export function SinEnviar({ filas, children }) {
+  const nombre = nombrador(filas)
+  return (
+    <div className="msg-error">
+      <Icono n="alerta" size={18} />
+      <div>
+        <p>Queda sin enviar:</p>
+        <ul className="lista-simple">
+          {filas.map((f) => (
+            <li key={f.material}>
+              {nombre(f)}: <strong>{cantidadConUnidad(f.queda, f.unidad)}</strong>
+            </li>
+          ))}
+        </ul>
+        {children}
+      </div>
+    </div>
+  )
+}
+
 // AUD-35 / AUD-38: se cierra sobre el saldo que se vio al abrir, con esa versión de la solicitud. Si mientras tanto
 // se generó otra remisión, se abrió una preparación o se cerró desde otro lado, la versión cambia: se avisa y no se
 // confirma (el servidor también lo rechaza con 409)
@@ -222,10 +254,7 @@ function DialogoCerrar({ s, saldo, onCerrar, onHecho, onVerActual }) {
         </p>
         {falta.length > 0 ? (
           <>
-            <p className="msg-error">
-              <Icono n="alerta" size={18} />
-              Queda sin enviar: {falta.map((f) => `${f.codigo} × ${num(f.pendiente)}`).join(', ')}.
-            </p>
+            <SinEnviar filas={falta.map((f) => ({ ...f, queda: f.pendiente }))} />
             <label>
               Motivo
               <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={1000} />

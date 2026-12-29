@@ -6,13 +6,13 @@ Con el SCM pides materiales, sigues tus pedidos y recibes lo que llega a la obra
 
 1. Abre la dirección que te dio la empresa.
 2. Escribe tu usuario y la clave temporal, y toca **Ingresar**.
-3. Crea tu contraseña: 10 caracteres o más, que no sean solo números ni se parezcan a tu usuario.
+3. Crea tu contraseña: 10 caracteres o más, que no sean solo números. Puede llevar tu nombre, pero no ser solo tu nombre o tu usuario.
 
 Para tenerla a la mano, abre el menú del navegador y elige **Agregar a la pantalla de inicio**.
 
 > Entra **con señal** antes de salir a la obra. En ese momento el celular guarda el catálogo, los proyectos y las remisiones que van en camino. Sin eso no puedes trabajar sin señal.
 
-<img src="img/ingreso.png" width="260" alt="Pantalla de ingreso con los campos Usuario y Contraseña">
+<img src="img/ingreso.png" width="260" alt="Pantalla de ingreso con los campos Usuario y Contraseña y el botón Mostrar">
 
 Si te equivocas 5 veces con la clave, tu usuario se bloquea 15 minutos. Si la olvidaste, pídele una nueva a la líder o al administrador.
 
@@ -35,7 +35,7 @@ Si no has terminado, toca **Guardar borrador** y sigue después. ¿No aparece un
 
 ## Seguir tus pedidos
 
-En **Solicitudes** están todos los tuyos, con su estado:
+En **Solicitudes** están todos los tuyos, con su estado. Al abrir uno, la app dice **qué falta y a quién le toca**:
 
 | Estado | Qué significa |
 |---|---|
@@ -51,25 +51,25 @@ En **Solicitudes** están todos los tuyos, con su estado:
 
 La campana te avisa cuando algo cambia.
 
-Cuando almacén genera una remisión de tu pedido, aparece en **Despacho**, dentro de la solicitud: quién la lleva, su estado y el **PDF**.
+Cuando almacén genera una remisión de tu pedido, aparece arriba, al abrir la solicitud: su número, si **ya se puede recibir**, quién la lleva y el **PDF de la remisión**.
 
 ### Si te la devuelven
 
 Abre la solicitud, lee el motivo en rojo, toca **Corregir y reenviar**, arregla y vuelve a enviarla. Conserva el mismo número.
 
-<img src="img/ope_devuelta.png" width="260" alt="Solicitud devuelta, con el motivo en rojo y el botón Corregir y reenviar">
+<img src="img/ope_devuelta.png" width="260" alt="Solicitud devuelta, con lo que sigue y el botón Corregir y reenviar">
 
 Puedes cancelar una solicitud mientras nadie la haya firmado: **Cancelar solicitud**, con el motivo.
 
 ## Recibir en la obra
 
-1. Toca **Recibir** y luego **Escanear el QR**. Permite usar la cámara.
-2. Apunta al código QR del documento que trae el conductor.
+1. Toca **Recibir** y luego **Escanear el código QR**. Permite usar la cámara.
+2. Apunta al código QR de la **hoja de la remisión** que trae el conductor. Está al final, abajo a la derecha. La hoja de la solicitud no tiene código QR.
 3. Revisa que sea tu obra.
-4. Si todo llegó bien, toca **Todo llegó bien**. Si no, marca **Con novedad** en lo que falló, escribe **cuánto llegó** (puede ser 0) y qué pasó.
+4. Cada elemento aparece con su nombre y lo que se envió. Si todo llegó bien, toca **Todo llegó bien**. Si no, toca **Con novedad** en lo que falló y contesta **¿Cuánto llegó?** (si no llegó nada, 0) y **¿Qué pasó?**
 5. Firma en el recuadro y toca **Firmar y recibir**.
 
-<img src="img/rec_recibir.png" width="200" alt="Pantalla Recibir con el botón Escanear el QR"> <img src="img/rec_novedad.png" width="200" alt="Un elemento marcado con novedad, con la cantidad que llegó y la explicación"> <img src="img/rec_firma.png" width="200" alt="Recuadro de firma y botón Firmar y recibir">
+<img src="img/rec_recibir.png" width="200" alt="Pantalla Recibir con el botón Escanear el código QR"> <img src="img/rec_novedad.png" width="200" alt="Un elemento marcado con novedad, con la cantidad que llegó y la explicación"> <img src="img/rec_firma.png" width="200" alt="Recuadro de firma y botón Firmar y recibir">
 
 - Cuenta antes de firmar. **Lo que firmas no se puede cambiar.**
 - Se puede firmar aunque haya novedades: quedan escritas.
@@ -111,6 +111,7 @@ Puede pasar, por ejemplo, si otra persona ya firmó esa remisión. En **Pendient
 | «Demasiados inicios de sesión desde esta red» | Espera un minuto y entra otra vez |
 | «Almacén todavía no la ha marcado como despachada» | Llama a almacén y vuelve a escanear. A ellos también les llega un aviso |
 | Sin señal, «esta remisión no está guardada en el celular» | Busca señal y vuelve a escanear. Salió después de tu última conexión |
+| «Almacén cambió esta remisión» | Lo que escribiste sigue ahí. Revisa los elementos que cambiaron y firma otra vez |
 | «Tu sesión venció» | Entra de nuevo con el mismo usuario. Lo pendiente sigue ahí |
 | No aparece un elemento en la lista | Escribe solo una parte del nombre. Si no está, pídeselo a la líder |
 | Perdiste el celular | Avisa de inmediato para que desactiven tu usuario |

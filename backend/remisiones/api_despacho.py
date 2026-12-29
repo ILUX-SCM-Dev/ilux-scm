@@ -572,5 +572,5 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         rid = documentos.remision_de_token(token)
         rem = self.get_queryset().filter(pk=rid).first() if rid else None
         if rem is None:
-            raise NotFound("Ese código no corresponde a una remisión.")
+            raise NotFound(documentos.QR_NO_ES_REMISION)
         return Response({"id": str(rem.pk), "numero_texto": rem.numero_texto, "estado": rem.estado})

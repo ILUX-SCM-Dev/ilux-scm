@@ -53,7 +53,7 @@ class DecimalesDeLaVersionTests(Base, APITestCase):
         self.assertEqual([e["admite_decimales"] for e in v.contenido["elementos"]], [True, False])
 
     def test_decimales_permitidos_enteros_obligatorios_y_cero(self):
-        self.assertIn("la unidad UND no admite decimales", str(self.recibido(tubo="1.5").json()))
+        self.assertIn("escribe un número entero, sin decimales", str(self.recibido(tubo="1.5").json()))
         self.assertEqual(self.recibido(cable="4.75", tubo="0").status_code, 201)
         self.assertEqual(self.cantidades(), ["4.75", "0.00"])
 
@@ -77,7 +77,7 @@ class DecimalesDeLaVersionTests(Base, APITestCase):
         Material.objects.filter(pk=self.cable.pk).update(unidad="UND")
         Material.objects.filter(pk=self.tubo.pk).update(unidad="MT")
         self.assertEqual(self.admite(), [("MT", True), ("UND", False)])
-        self.assertIn("la unidad UND no admite decimales", str(self.recibido(tubo="1.5").json()))
+        self.assertIn("escribe un número entero, sin decimales", str(self.recibido(tubo="1.5").json()))
         self.assertEqual(self.recibido(cable="4.75").status_code, 201)
 
     def test_sobre_una_version_anterior_vale_la_regla_de_esa_version(self):
@@ -110,7 +110,7 @@ class DecimalesDeLaVersionTests(Base, APITestCase):
         self.assertEqual(self.admite(), [("MT", True), ("UND", False)])
         self.unidad("MT", False)
         self.assertEqual(self.admite(), [("MT", False), ("UND", False)])
-        self.assertIn("la unidad MT no admite decimales", str(self.recibido(cable="4.75").json()))
+        self.assertIn("escribe un número entero, sin decimales", str(self.recibido(cable="4.75").json()))
 
     def test_sin_foto_usa_el_catalogo_de_hoy(self):
         VersionRemision.objects.filter(remision_id=self.d["id"]).update(contenido=None, contenido_sha256="")

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api.js'
+import { setUnidades } from '../util.js'
 import { idDeToken, tokenDe } from './qr.js'
 
 // Recepción en la obra (#48–#50). Datos sintéticos
@@ -56,18 +57,22 @@ const { api, descargar } = vi.hoisted(() => ({ api: { get: vi.fn() }, descargar:
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api, descargar }))
 const { default: RecibirRemision } = await import('./RecibirRemision.jsx')
 
-const montar = () =>
-  render(
-    <MemoryRouter>
-      <RecibirRemision token="u-1:firma" />
-    </MemoryRouter>,
-  )
+const pantalla = () => (
+  <MemoryRouter>
+    <RecibirRemision token="u-1:firma" />
+  </MemoryRouter>
+)
+const montar = () => render(pantalla())
 
 beforeEach(() => {
   vi.clearAllMocks()
   app.online = true
   app.maestros = { remisiones: [] }
   firma.vacia = false
+  setUnidades([
+    { codigo: 'MT', nombre: 'Metro' },
+    { codigo: 'UND', nombre: 'Unidad' },
+  ])
 })
 
 describe('Recibir una remisión (#48–#50)', () => {
@@ -91,18 +96,26 @@ describe('Recibir una remisión (#48–#50)', () => {
     expect(await screen.findByRole('heading', { name: 'Recibir remisión N.º 5121' })).toBeInTheDocument()
     expect(api.get).toHaveBeenCalledWith('/recepciones/remision/u-1%3Afirma/')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(screen.getAllByText('Marca si llegó bien o con novedad.')).toHaveLength(2)
+    expect(screen.getAllByText('Toca «Recibido» o «Con novedad».')).toHaveLength(2)
+    expect(screen.getByText(/^Falta completar 2 elementos\./)).toBeInTheDocument()
+    // El cursor ya está en lo primero que falta: si saltara después, se perdería lo que se está escribiendo
+    const cable = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+    expect(within(cable).getByLabelText('Recibido')).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Todo llegó bien' }))
-    const tubo = screen.getByRole('group', { name: 'Resultado de 200' })
+    const tubo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
     await userEvent.click(within(tubo).getByLabelText('Con novedad'))
-    await userEvent.type(screen.getByLabelText(/Cantidad que llegó de 200/), '1.5')
+    await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1.5')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(await screen.findByText('Describe la novedad.')).toBeInTheDocument()
-    await userEvent.type(screen.getByLabelText(/Novedad de 200/), 'Uno llegó roto')
+    expect(await screen.findByText('Escribe qué pasó. Por ejemplo: «Llegó roto».')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(await screen.findByText('En UND la cantidad es entera.')).toBeInTheDocument()
-    await userEvent.clear(screen.getByLabelText(/Cantidad que llegó de 200/))
-    await userEvent.type(screen.getByLabelText(/Cantidad que llegó de 200/), '1')
+    const mal = 'Escribe un número entero, sin decimales: se cuenta en unidades.'
+    expect(await screen.findByText(mal)).toBeInTheDocument()
+    // El error va junto a su campo y lo escrito sigue ahí
+    expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveAccessibleDescription(`unidades de 2 enviados ${mal}`)
+    expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    await userEvent.clear(screen.getByLabelText(/¿Cuánto llegó\? Tubo/))
+    await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
     await waitFor(() => expect(app.ejecutarAccion).toHaveBeenCalled())
     const a = app.ejecutarAccion.mock.calls[0][0]
@@ -119,13 +132,33 @@ describe('Recibir una remisión (#48–#50)', () => {
     expect(await screen.findByText('Recibida y firmada.')).toBeInTheDocument()
   })
 
+  it('AUD-112: habla por el nombre; el código no aparece en la pantalla', async () => {
+    api.get.mockResolvedValue(rem())
+    const { container } = montar()
+    expect(await screen.findByRole('heading', { name: 'Cable' })).toBeInTheDocument()
+    expect(screen.getByText('Enviado: 5,25 metros')).toBeInTheDocument()
+    expect(screen.getByText('Enviado: 2 unidades')).toBeInTheDocument()
+    for (const x of screen.getAllByLabelText('Con novedad')) await userEvent.click(x)
+    expect(screen.getAllByText('¿Cuánto llegó?')).toHaveLength(2)
+    expect(container).not.toHaveTextContent(/\b[12]00\b/)
+  })
+
+  it('AUD-112: con dos elementos de igual nombre, el código los distingue', async () => {
+    const [a, b] = rem().elementos
+    api.get.mockResolvedValue(rem({ elementos: [a, { ...b, nombre: ' CABLE' }] }))
+    montar()
+    expect(await screen.findByText('Código 100')).toBeInTheDocument()
+    expect(screen.getByText('Código 200')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: '¿Cómo llegó Cable, código 100?' })).toBeInTheDocument()
+  })
+
   it('sin firma no se envía', async () => {
     api.get.mockResolvedValue(rem())
     firma.vacia = true
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Todo llegó bien' }))
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
-    expect(screen.getByText('Firma en el recuadro.')).toBeInTheDocument()
+    expect(screen.getByText('Falta tu firma: dibújala con el dedo en el recuadro.')).toBeInTheDocument()
     expect(app.ejecutarAccion).not.toHaveBeenCalled()
   })
 
@@ -165,6 +198,105 @@ describe('Recibir una remisión (#48–#50)', () => {
     app.online = false
     montar()
     expect(await screen.findByText(/no está guardada en el celular/)).toBeInTheDocument()
+  })
+
+  describe('AUD-119: la remisión cambia o se va la señal mientras se recibe', () => {
+    const [cable, tubo] = rem().elementos
+    const conSenal = (vista, online) => {
+      app.online = online
+      vista.rerender(pantalla())
+    }
+    // Sin señal, con la versión 2 guardada: el cable llegó bien y el tubo, con novedad
+    const empezarSinSenal = async () => {
+      app.online = false
+      app.maestros = { remisiones: [rem()] }
+      const vista = montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Todo llegó bien' }))
+      const grupo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
+      await userEvent.click(within(grupo).getByLabelText('Con novedad'))
+      await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
+      await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
+      return vista
+    }
+
+    it('vuelve la señal con otra versión: conserva lo escrito, dice qué cambió y firma la nueva', async () => {
+      const vista = await empezarSinSenal()
+      api.get.mockResolvedValue(
+        rem({
+          version: 3,
+          elementos: [
+            { ...cable, id: 21, cantidad: '8.00' },
+            { ...tubo, id: 22 },
+            { ...tubo, id: 23, material: 3, codigo: '300', nombre: 'Caja' },
+          ],
+        }),
+      )
+      conSenal(vista, true)
+      expect(await screen.findByRole('heading', { name: 'Almacén cambió esta remisión' })).toBeInTheDocument()
+      // Junto a la firma, para quien ya iba allá: un aviso emergente lo taparía el de «Mientras no tenías señal…»
+      expect(screen.getByRole('alert')).toHaveTextContent('Revisa arriba qué cambió y firma de nuevo.')
+      expect(screen.getByText(/Tu firma se borró/)).toBeInTheDocument()
+      expect(screen.getByText('Almacén cambió la cantidad. Antes decía 5,25 metros.')).toBeInTheDocument()
+      expect(screen.getByText('Almacén agregó este elemento.')).toBeInTheDocument()
+      expect(screen.queryByText('Sin señal: datos guardados en este celular.')).toBeNull()
+      expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveValue('1')
+      expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+      // El cable tiene otra cantidad y la caja es nueva: los dos se vuelven a preguntar
+      await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+      expect(screen.getByText(/^Falta completar 2 elementos\./)).toBeInTheDocument()
+      for (const n of ['Cable', 'Caja'])
+        await userEvent.click(
+          within(screen.getByRole('group', { name: `¿Cómo llegó ${n}?` })).getByLabelText('Recibido'),
+        )
+      app.ejecutarAccion.mockResolvedValue({ datos: rem({ version: 3 }) })
+      await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+      await waitFor(() => expect(app.ejecutarAccion).toHaveBeenCalled())
+      expect(app.ejecutarAccion.mock.calls[0][0].datos).toMatchObject({
+        version: 3,
+        elementos: [
+          { elemento: 21, resultado: 'RECIBIDO' },
+          { elemento: 22, resultado: 'NOVEDAD', recibido: '1', novedad: 'Uno llegó roto' },
+          { elemento: 23, resultado: 'RECIBIDO' },
+        ],
+      })
+    })
+
+    it('si quitaron un elemento, muestra lo que se había escrito de él', async () => {
+      const vista = await empezarSinSenal()
+      api.get.mockResolvedValue(rem({ version: 3, elementos: [{ ...cable, id: 21 }] }))
+      conSenal(vista, true)
+      expect(await screen.findByText('Tubo. Habías escrito: «llegó 1 · Uno llegó roto»')).toBeInTheDocument()
+      expect(screen.getByLabelText('Recibido')).toBeChecked() // el cable no cambió
+    })
+
+    it('vuelve la señal y la versión es la misma: no avisa nada y todo sigue igual', async () => {
+      const vista = await empezarSinSenal()
+      api.get.mockResolvedValue(rem())
+      conSenal(vista, true)
+      await waitFor(() => expect(screen.queryByText('Sin señal: datos guardados en este celular.')).toBeNull())
+      expect(screen.queryByText(/Almacén cambió/)).toBeNull()
+      expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    })
+
+    it('se va la señal y no está guardada en el celular: el formulario sigue abierto', async () => {
+      api.get.mockResolvedValue(rem())
+      const vista = montar()
+      await userEvent.click((await screen.findAllByLabelText('Con novedad'))[1])
+      await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
+      conSenal(vista, false)
+      await new Promise((r) => setTimeout(r)) // la pantalla decide con qué copia sigue
+      expect(screen.queryByText(/no está guardada en el celular/)).toBeNull()
+      expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    })
+
+    it('sin señal y sin copia: al volver la señal abre la remisión', async () => {
+      app.online = false
+      const vista = montar()
+      await screen.findByText(/no está guardada en el celular/)
+      api.get.mockResolvedValue(rem())
+      conSenal(vista, true)
+      expect(await screen.findByRole('heading', { name: 'Cable' })).toBeInTheDocument()
+    })
   })
 
   it('un QR que no es de una remisión muestra el error del servidor', async () => {

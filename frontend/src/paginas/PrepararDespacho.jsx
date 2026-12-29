@@ -14,8 +14,11 @@ import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from '../despacho/filas.js'
 import AccionesRemision from '../despacho/AccionesRemision.jsx'
+import { SinEnviar } from '../despacho/DespachosDeSolicitud.jsx'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
+import QueSigue from '../componentes/QueSigue.jsx'
+import { sigueRemision } from '../queSigue.js'
 
 const COLUMNAS_ENVIADO = [
   ['Código', 'corto'],
@@ -153,7 +156,7 @@ export default function PrepararDespacho() {
       const r = await api.post(`/despachos/${id}/generar/`, { version: base.version, es_ultima: esUltima })
       setGenerando(false)
       hecho(r)
-      avisar(`Remisión ${r.numero_texto} generada`, 'ok')
+      avisar(`Remisión ${r.numero_texto} generada. Falta despacharla para que la puedan recibir.`, 'ok')
     } catch (e) {
       setGenerando(false)
       if (e.codigo === 'version' || e.codigo === 'estado' || e.status === 404) setConflicto(true)
@@ -199,6 +202,8 @@ export default function PrepararDespacho() {
         </p>
       </div>
 
+      <QueSigue sigue={sigueRemision(d, { recibe: puede('remision.recibir') })} />
+
       {(conflicto || cambioAjeno) && (
         <div className="msg-error stack-sm" role="alert">
           <p>
@@ -218,6 +223,17 @@ export default function PrepararDespacho() {
         </p>
       )}
       {!online && <p className="ayuda">Sin conexión: preparar el despacho necesita señal.</p>}
+
+      {/* AUD-114: lo que falta va de primero; al final de una lista larga nadie lo encontraba */}
+      {d.acciones.includes('despachar') && (
+        <Despachar
+          key={`${d.id}-${propias}`}
+          d={d}
+          online={online}
+          onHecho={(r) => hecho(r)}
+          onError={(e) => setError(e)}
+        />
+      )}
 
       <section className="card stack-sm" aria-labelledby="pedido-titulo">
         <h2 id="pedido-titulo">Lo que pidió la solicitud</h2>
@@ -256,15 +272,6 @@ export default function PrepararDespacho() {
           online={online}
           onHecho={(r) => hecho(r)}
           onVerActual={() => cargar({ forzar: true })}
-        />
-      )}
-      {d.acciones.includes('despachar') && (
-        <Despachar
-          key={`${d.id}-${propias}`}
-          d={d}
-          online={online}
-          onHecho={(r) => hecho(r)}
-          onError={(e) => setError(e)}
         />
       )}
 
@@ -408,11 +415,9 @@ function DialogoGenerar({ d, filas, onCerrar, onGenerar, onVerActual }) {
           <p className="ayuda">Con esta remisión se envía todo lo que faltaba.</p>
         ) : ultima ? (
           // AUD-37: cerrar con saldo es una decisión; se muestra qué queda sin enviar (también va a la bitácora)
-          <p className="msg-error">
-            <Icono n="alerta" size={18} />
-            Queda sin enviar: {queda.map((p) => `${p.codigo} × ${formatearDecimal(p.queda)}`).join(', ')}. Al marcarla
-            como la última, eso ya no se despacha y queda escrito en la bitácora.
-          </p>
+          <SinEnviar filas={queda}>
+            <p>Si la marcas como la última, eso ya no se despacha. Queda anotado en la bitácora.</p>
+          </SinEnviar>
         ) : (
           <p className="ayuda">Todavía queda algo pendiente: si no es la última, después se puede preparar otra.</p>
         )}
@@ -488,7 +493,7 @@ function Despachar({ d, online, onHecho, onError }) {
     setError('')
     try {
       const r = await api.post(`/despachos/${base.id}/despachar/`, { version: base.version, conductor })
-      avisar(`Remisión ${r.numero_texto} despachada con ${r.conductor}`, 'ok')
+      avisar(`Remisión ${r.numero_texto} despachada con ${r.conductor}. Ya la pueden recibir en la obra.`, 'ok')
       onHecho(r)
     } catch (e) {
       onError(e.message)

@@ -4,6 +4,7 @@ import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
+import { explicaBotones, opcionesAprobar, quedo, sigueSolicitud } from '../queSigue.js'
 import Elementos from './Elementos.jsx'
 import { aPayload, desdeApi } from './formulario.js'
 import InfoOperativa from './InfoOperativa.jsx'
@@ -100,6 +101,7 @@ function RecuadroFirma({ pad }) {
 // ---------------------------------------------------------------- devolver (#34)
 
 function DialogoDevolver({ s, onCerrar, onHecho, onRecargar }) {
+  const { user } = useApp()
   const [motivo, setMotivo] = useState('')
   const { enviar, enviando, error, setError, conflicto, listo } = useEnviar(onHecho)
   const { base, cambio } = useBase(s)
@@ -112,7 +114,7 @@ function DialogoDevolver({ s, onCerrar, onHecho, onRecargar }) {
     if (!motivo.trim()) return setError('Escribe el motivo: el solicitante lo verá para corregir.')
     const ok = await enviar(
       () => api.post(`/solicitudes/${base.id}/devolver/`, { comentario: motivo.trim(), version: base.version }),
-      `Solicitud ${s.numero_mostrado} devuelta para corrección`,
+      (r) => quedo(`La solicitud ${s.numero_mostrado}`, r.estado_nombre, sigueSolicitud(r, { id: user.id })),
     )
     if (ok) onCerrar()
   }
@@ -157,9 +159,15 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
     onRecargar()
   }
   const aprobar = modo === 'aprobar'
+  const opciones = opcionesAprobar(s)
 
   async function confirmar(conFirma) {
-    if (conFirma && pad.estaVacia()) return setError('Firma en el recuadro o aprueba sin firmar.')
+    if (conFirma && pad.estaVacia())
+      return setError(
+        aprobar
+          ? 'Falta tu firma: dibújala en el recuadro. Si prefieres no firmar, toca «Aprobar sin firmar».'
+          : 'Falta tu firma: dibújala en el recuadro.',
+      )
     const firma = conFirma ? { firma: pad.imagen() } : {}
     const ok = await enviar(
       () =>
@@ -167,7 +175,7 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
           version: base.version,
           ...firma,
         }),
-      (r) => `Solicitud ${s.numero_mostrado}: ${r.estado_nombre}`,
+      (r) => quedo(`La solicitud ${s.numero_mostrado}`, r.estado_nombre, sigueSolicitud(r, { id: user.id })),
     )
     if (ok) onCerrar()
   }
@@ -186,13 +194,18 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
           </p>
         </div>
         <RecuadroFirma pad={pad} />
-        <p className="ayuda">
-          {aprobar
-            ? s.tipo_cotizacion
-              ? 'Tiene Cotización: además de la firma falta marcar la aprobación del cliente.'
-              : 'Con tu firma queda autorizada para almacén. Sin firmar, pasa al director para que la firme.'
-            : 'Al firmar queda autorizada para almacén y se avisa al equipo de almacén.'}
-        </p>
+        {aprobar ? (
+          <ul className="lista-simple">
+            <li>
+              <strong>Aprobar y firmar:</strong> {opciones.firmar}
+            </li>
+            <li>
+              <strong>Aprobar sin firmar:</strong> {opciones.sinFirmar}
+            </li>
+          </ul>
+        ) : (
+          <p>Al firmar, la solicitud pasa a almacén y se le avisa.</p>
+        )}
         {bloqueado ? (
           <AvisoCambio base={base} s={s} accion="aprobar ni firmar" onVerActual={verActual} />
         ) : (
@@ -200,7 +213,7 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
         )}
         <div className="fila-botones">
           <button type="button" className="btn btn-sec" onClick={pad.limpiar} disabled={enviando}>
-            Limpiar
+            Limpiar firma
           </button>
           <button type="button" className="btn btn-sec" onClick={onCerrar} disabled={enviando}>
             Cancelar
@@ -230,6 +243,7 @@ function DialogoFirma({ s, modo, onCerrar, onHecho, onRecargar }) {
 }
 
 function DialogoCliente({ s, onCerrar, onHecho, onRecargar }) {
+  const { user } = useApp()
   const [nota, setNota] = useState('')
   const { enviar, enviando, error, conflicto, listo } = useEnviar(onHecho)
   const { base, cambio } = useBase(s)
@@ -241,7 +255,7 @@ function DialogoCliente({ s, onCerrar, onHecho, onRecargar }) {
   async function confirmar() {
     const ok = await enviar(
       () => api.post(`/solicitudes/${base.id}/aprobacion-cliente/`, { nota: nota.trim(), version: base.version }),
-      (r) => `Aprobación del cliente marcada. Solicitud ${s.numero_mostrado}: ${r.estado_nombre}`,
+      (r) => quedo(`La solicitud ${s.numero_mostrado}`, r.estado_nombre, sigueSolicitud(r, { id: user.id })),
     )
     if (ok) onCerrar()
   }
@@ -342,6 +356,7 @@ export function AccionesRevision({ s, onHecho, onModificar, onRecargar, editando
   return (
     <section className="card stack-sm" aria-labelledby="rev-titulo">
       <h2 id="rev-titulo">{revisar ? 'Revisión' : autorizar ? 'Autorización' : 'Acciones'}</h2>
+      <p>{explicaBotones(s)}</p>
       {!online && (
         <p className="ayuda" role="status">
           Sin conexión: revisar, devolver, firmar y cancelar necesitan señal.

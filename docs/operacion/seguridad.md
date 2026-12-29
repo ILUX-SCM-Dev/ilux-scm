@@ -15,6 +15,7 @@ El doble factor y el cierre por inactividad **no van**: ILUX los quitó el 14 de
 | Cookie HttpOnly, Secure y SameSite | Verificado | `config/tests_produccion.py`, `cuentas/tests.py` |
 | CSRF en toda acción | Verificado | `cuentas/tests.py` |
 | Contraseñas con Argon2 | Verificado | `cuentas/tests.py` |
+| Contraseña de 10 caracteres o más, no solo números, no de las más comunes y no igual al nombre o al usuario (D33) | Verificado, con un riesgo aceptado | `cuentas/tests_clave.py`. Ver «Riesgos que quedan» |
 | Bloqueo a los 5 fallos, por 15 minutos | Verificado | `cuentas/tests.py`. Una ráfaga simultánea pasaba el límite: AUD-68, corregido en el #232 |
 | Límite de peticiones por IP y por usuario | Verificado; en producción, la cabecera | `config/tests_red.py`. Se evitaba inventando una cabecera: AUD-61, corregido en el #236. Abajo, qué pasa cuando muchos entran a la vez |
 | La sesión vence a las horas configuradas | Verificado | `cuentas/tests.py` |
@@ -92,5 +93,6 @@ Una oficina sale a internet con una sola IP, y el límite sin sesión es por IP:
 - **La cabecera de la IP** (AUD-61): la documentación del proveedor dice que la agrega, pero no que reemplace una que mande el cliente. Se comprueba en el entorno de pruebas.
 - **Con Valkey caído** no hay límite de peticiones ni bloqueo por intentos, para que la app siga funcionando (`config/cache_tolerante.py`). `/api/salud/` avisa.
 - **Bloquear a otro:** quien sepa un nombre de usuario puede bloquearlo 15 minutos fallando a propósito. Es el costo de bloquear por usuario; queda en la bitácora.
+- **Contraseñas con el nombre** (D33): se permite «ana.prueba2027», que es más fácil de adivinar que una clave al azar, y con esa cuenta se firma. El equipo lo aceptó para que la gente pueda crear y recordar la suya. Lo que ayuda: el bloqueo a los 5 intentos, el límite por minuto, la lista de claves comunes y que cada intento fallido queda en la bitácora. Conviene decirlo en la capacitación: agregar algo que no se adivine, no solo el año.
 - **Dos alertas de Dependabot** (minimatch, gravedad media) en herramientas de desarrollo. No llegan al navegador ni al servidor.
 - **La búsqueda de claves de GitHub está apagada** en el repositorio. Mientras sea público es gratis: conviene encenderla en Settings → Code security, junto con el bloqueo al subir.
