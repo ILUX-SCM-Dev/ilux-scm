@@ -771,6 +771,33 @@ fieldset:disabled .sino-opcion {
   margin-top: 4px;
 }
 
+.filtros-puestos {
+  flex-basis: 100%;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.filtros-puestos li {
+  display: flex;
+  align-items: center;
+  padding-left: var(--s3);
+  background: var(--marcha-fondo);
+  color: var(--marcha-texto);
+  border-radius: var(--r-panel);
+}
+.filtros-puestos button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
 .cifras {
   list-style: none;
   margin: 0;

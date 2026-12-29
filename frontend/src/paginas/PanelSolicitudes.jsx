@@ -11,6 +11,8 @@ import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
 import { useFiltrosUrl } from '../useFiltrosUrl.js'
+import FiltrosPuestos from '../componentes/FiltrosPuestos.jsx'
+import { FECHAS_SOLICITUD, puestos, vaciosDe } from '../componentes/filtrosPuestos.js'
 
 const COLUMNAS = [
   ['Número y fecha', 'numero'],
@@ -34,8 +36,12 @@ const FILTROS = [
   ['CANCELADA', 'Canceladas', 'CANCELADA'],
 ]
 
-const VACIO = { ...FILTROS_VACIOS, cotizacion: '', estado: 'atender' } // #170; viven en la dirección (AUD-105)
-const grupo = (clave) => FILTROS.find(([k]) => k === clave) || FILTROS[0]
+// #170; viven en la dirección (AUD-105). Los de fecha y `vence` llegan con las cifras del tablero (D32)
+const VACIO = { ...FILTROS_VACIOS, cotizacion: '', estado: 'atender', vence: '', ...vaciosDe(FECHAS_SOLICITUD) }
+// Con uno de esos filtros la lista ya está acotada y puede mostrar todos los estados; sin ellos, no (#33)
+const TODAS = ['todas', 'Todos los estados', '']
+const opciones = (f) => (puestos(f, FECHAS_SOLICITUD).length ? [TODAS, ...FILTROS] : FILTROS)
+const grupo = (f) => opciones(f).find(([k]) => k === f.estado) || FILTROS[0]
 
 // Panel de solicitudes (§6.6, #33) para la líder, el director y el administrador. Requiere conexión (D11).
 // Las nuevas y los cambios de estado llegan en vivo (D22) y se marcan hasta que se recarga la pantalla.
@@ -51,9 +57,11 @@ export default function PanelSolicitudes() {
 
   const cargar = useCallback(async () => {
     // Buscando (número, proyecto, cliente o solicitante) se busca en todas, sin importar el estado elegido
-    const { estado, ...resto } = f
+    const { estado: _, ...resto } = f
     const p = ponerFiltros(new URLSearchParams(), resto)
-    if (!f.q.trim()) p.set('estado', grupo(estado)[2])
+    const estados = grupo(f)[2]
+    if (!f.q.trim() && estados) p.set('estado', estados)
+    if (f.vence) p.set('orden', 'requerida')
     const turno = consulta.nueva()
     try {
       const r = await api.get('/solicitudes/?' + p)
@@ -108,12 +116,8 @@ export default function PanelSolicitudes() {
         </label>
         <label>
           Estado
-          <select
-            value={grupo(f.estado)[0]}
-            onChange={(e) => setF({ ...f, estado: e.target.value })}
-            disabled={buscando}
-          >
-            {FILTROS.map(([k, texto]) => (
+          <select value={grupo(f)[0]} onChange={(e) => setF({ ...f, estado: e.target.value })} disabled={buscando}>
+            {opciones(f).map(([k, texto]) => (
               <option key={k} value={k}>
                 {texto}
               </option>
@@ -139,8 +143,14 @@ export default function PanelSolicitudes() {
           </label>
           <CamposFiltro f={f} cambiar={setF} />
         </div>
+        <FiltrosPuestos lista={puestos(f, FECHAS_SOLICITUD)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>
 
+      {datos?.count > 0 && (
+        <p className="muted">
+          {formatearEntero(datos.count)} {datos.count === 1 ? 'solicitud' : 'solicitudes'}
+        </p>
+      )}
       {datos === null ? (
         <p className="muted">Cargando…</p>
       ) : datos.results.length === 0 ? (
