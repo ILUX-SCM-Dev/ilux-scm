@@ -26,6 +26,8 @@
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
 
+El **logo de la empresa** lo guarda el service worker, aparte de esas tablas (AUD-92). La dirección lleva la huella de la imagen y solo queda el vigente. Es público (sale en el inicio de sesión): no se borra al salir. Si no se alcanzó a guardar, sale el nombre.
+
 Tamaño: con 200+ solicitudes al mes (P8) las remisiones en camino son pocas decenas; el catálogo, unos miles de filas. Cabe de sobra.
 
 Por qué todas las despachadas y no solo las del solicitante: cualquier operativo puede recibir cualquier remisión (P2). El QR lleva un token firmado que el celular no puede verificar sin el secreto del servidor; sin señal se busca la remisión por el identificador del QR en el paquete. Si no está descargada, la pantalla dice "Esta remisión no está en tu celular; necesitas señal para abrirla". El servidor verifica la firma del token al sincronizar.
