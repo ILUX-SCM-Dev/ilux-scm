@@ -3,6 +3,7 @@ import { CampoDecimal, CampoEntero, ListaBusqueda } from '../componentes/campos/
 import Icono from '../componentes/Icono.jsx'
 import Scanner from '../componentes/Scanner.jsx'
 import { formatearDecimal } from '../formato.js'
+import { nombrador, unidadEnTexto } from '../nombres.js'
 import { etiquetaUnidad, TIPOS } from '../util.js'
 import { opcionesMaterial } from './formulario.js'
 import Tabla from '../componentes/Tabla.jsx'
@@ -58,9 +59,14 @@ export default function Elementos({
     if (!cantidad || cantidad <= 0) return setError('Escribe una cantidad mayor que cero.')
     if (cantidad > CANTIDAD_MAXIMA) return setError('La cantidad es demasiado grande.')
     if (!material.admite_decimales && !Number.isInteger(cantidad))
-      return setError(`La unidad ${etiquetaUnidad(material.unidad)} no admite decimales.`)
+      return setError(
+        `Escribe un número entero, sin decimales: este elemento se cuenta en ${unidadEnTexto(material.unidad, 2)}.`,
+      )
     const repetido = form.elementos.findIndex((e, i) => e.material === material.id && i !== editando)
-    if (repetido >= 0) return setError(`${material.codigo} ya está en la lista (fila ${repetido + 1}): edítala.`)
+    if (repetido >= 0)
+      return setError(
+        `«${material.nombre}» ya está en la lista, en la fila ${repetido + 1}. Toca «Editar» en esa fila.`,
+      )
     const fila = {
       material: material.id,
       codigo: material.codigo,
@@ -106,6 +112,7 @@ export default function Elementos({
     setError('')
   }
 
+  const nombre = nombrador(form.elementos)
   const CampoCantidad = material && !material.admite_decimales ? CampoEntero : CampoDecimal
 
   return (
@@ -193,7 +200,7 @@ export default function Elementos({
                     <button
                       type="button"
                       className="btn btn-sec"
-                      aria-label={`Editar ${e.codigo}`}
+                      aria-label={`Editar ${nombre(e)}`}
                       onClick={() => editar(i)}
                     >
                       Editar
@@ -201,7 +208,7 @@ export default function Elementos({
                     <button
                       type="button"
                       className="btn btn-sec txt-bad"
-                      aria-label={`Eliminar ${e.codigo}`}
+                      aria-label={`Eliminar ${nombre(e)}`}
                       onClick={() => eliminar(i)}
                     >
                       Eliminar

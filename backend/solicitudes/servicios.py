@@ -15,6 +15,7 @@ from rest_framework.exceptions import APIException, PermissionDenied, Validation
 
 from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import diferencias, registrar
+from catalogo.nombres import ENTERO, nombrar_materiales
 from configuracion.consecutivos import formato_solicitud, siguiente_solicitud
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
@@ -197,9 +198,12 @@ def requisitos(sol, al_enviar=False):
     if not elementos:
         errores["elementos"] = ["La solicitud debe tener al menos un elemento. Para anularla, cancélala."]
     elif al_enviar:
-        archivados = [e.material.codigo for e in elementos if not e.material.activo]
+        nombres = nombrar_materiales(e.material for e in elementos)
+        archivados = [nombres[e.material_id] for e in elementos if not e.material.activo]
         if archivados:
-            errores["elementos"] = [f"Quita los elementos archivados en el catálogo: {', '.join(archivados)}."]
+            errores["elementos"] = [
+                f"Quita de la lista lo que ya no está en el catálogo (archivado): {'; '.join(archivados)}."
+            ]
     return errores
 
 
@@ -218,14 +222,15 @@ def _exigir_solicitante(usuario, sol, accion):
 def _validar_elementos(elementos, antes=frozenset()):
     """Cantidad > 0, entera si la unidad no admite decimales; material activo salvo que ya estuviera en la solicitud."""
     errores = {}
+    nombres = nombrar_materiales(el["material"] for el in elementos)
     for i, el in enumerate(elementos):
         m, cant = el["material"], el["cantidad"]
         if cant <= 0:
             errores[i] = "La cantidad debe ser mayor que cero."
         elif not m.admite_decimales and cant != cant.to_integral_value():
-            errores[i] = f"{m.codigo}: la unidad {m.unidad} no admite decimales."
+            errores[i] = f"{nombres[m.pk]}: {ENTERO}."
         elif not m.activo and m.pk not in antes:
-            errores[i] = f"{m.codigo} está archivado en el catálogo."
+            errores[i] = f"{nombres[m.pk]} está archivado en el catálogo: quítalo de la lista."
     if errores:
         raise ValidationError({"elementos": {str(k): [v] for k, v in errores.items()}})
 

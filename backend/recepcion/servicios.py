@@ -10,6 +10,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
+from catalogo.nombres import ENTERO, nombrar
 from configuracion.models import unidades
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
@@ -98,6 +99,8 @@ def _resultados(version, filas):
     las de esa versión, no las del catálogo de hoy (AUD-50)."""
     elementos = {e.pk: e for e in version.elementos.select_related("material")}
     datos = datos_de_la_version(version)
+    # A la persona se le habla del elemento por su nombre (AUD-112)
+    nombres = nombrar((pk, d["codigo"], d["nombre"]) for pk, d in datos.items())
     errores, vistos, limpias = {}, set(), []
     for i, f in enumerate(filas):
         e = elementos.get(f["elemento"])
@@ -115,16 +118,16 @@ def _resultados(version, filas):
         novedad = " ".join((f.get("novedad") or "").split())
         recibido = f.get("recibido")
         if not novedad:
-            errores[str(i)] = [f"{m['codigo']}: describe la novedad."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: escribe qué pasó."]
         elif recibido is None:
-            errores[str(i)] = [f"{m['codigo']}: escribe la cantidad que llegó (puede ser 0)."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: escribe cuánto llegó. Si no llegó nada, escribe 0."]
         elif not m["admite_decimales"] and recibido != recibido.to_integral_value():
-            errores[str(i)] = [f"{m['codigo']}: la unidad {m['unidad']} no admite decimales."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: {ENTERO}."]
         else:
             limpias.append((e, N.NOVEDAD, recibido, novedad[:1000]))
-    faltan = [datos[e.material_id]["codigo"] for pk, e in elementos.items() if pk not in vistos]
+    faltan = [nombres[e.material_id] for pk, e in elementos.items() if pk not in vistos]
     if faltan:
-        errores["faltan"] = [f"Falta confirmar: {', '.join(faltan)}."]
+        errores["faltan"] = [f"Falta decir cómo llegó: {'; '.join(faltan)}."]
     if errores:
         raise ValidationError({"elementos": errores})
     return limpias

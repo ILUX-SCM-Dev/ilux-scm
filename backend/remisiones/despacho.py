@@ -23,6 +23,7 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 from auditoria import consulta
 from auditoria.models import Registro
 from auditoria.servicios import registrar
+from catalogo.nombres import ENTERO, nombrar_materiales
 from configuracion.consecutivos import siguiente_remision
 from configuracion.models import Empresa
 from configuracion.servicios import Conflicto
@@ -240,16 +241,17 @@ def _validar(elementos, antes):
     if len(elementos) > MAX_ELEMENTOS:
         raise ValidationError({"elementos": [f"Máximo {MAX_ELEMENTOS} elementos por remisión."]})
     errores, vistos = {}, set()
+    nombres = nombrar_materiales(el["material"] for el in elementos)
     for i, el in enumerate(elementos):
         m, cant = el["material"], el["cantidad"]
         if m.pk in vistos:
-            errores[i] = f"{m.codigo} está repetido: deja una sola fila."
+            errores[i] = f"{nombres[m.pk]} está repetido: deja una sola fila."
         elif cant <= 0:
             errores[i] = "La cantidad debe ser mayor que cero."
         elif not m.admite_decimales and cant != cant.to_integral_value():
-            errores[i] = f"{m.codigo}: la unidad {m.unidad} no admite decimales."
+            errores[i] = f"{nombres[m.pk]}: {ENTERO}."
         elif not m.activo and m.pk not in antes:
-            errores[i] = f"{m.codigo} está archivado en el catálogo."
+            errores[i] = f"{nombres[m.pk]} está archivado en el catálogo: quítalo de la lista."
         vistos.add(m.pk)
     if errores:
         raise ValidationError({"elementos": {str(k): [v] for k, v in errores.items()}})
@@ -259,8 +261,9 @@ def _revalidar(elementos):
     """AUD-42: al generar se vuelve a mirar el catálogo. Si un material dejó de admitir decimales después de
     prepararlo, no se emite una cantidad que la unidad ya no acepta: hay que revisar la preparación. Un material
     archivado que ya estaba en la copia de trabajo sigue valiendo (misma regla que al editar)."""
+    nombres = nombrar_materiales(e.material for e in elementos)
     errores = {
-        str(i): [f"{e.material.codigo}: la unidad {e.material.unidad} ya no admite decimales. Revisa la cantidad."]
+        str(i): [f"{nombres[e.material_id]}: ya no admite decimales. Revisa la cantidad y {ENTERO}."]
         for i, e in enumerate(elementos)
         if not e.material.admite_decimales and e.cantidad != e.cantidad.to_integral_value()
     }

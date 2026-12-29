@@ -7,6 +7,7 @@ import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, plural } from '../formato.js'
+import { cantidadConUnidad, nombrador } from '../nombres.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
@@ -178,6 +179,27 @@ function Saldo({ saldo }) {
   )
 }
 
+// Lo que no se va a despachar, por su nombre (AUD-112): «Cable de prueba: 4 metros». Uno por línea: son nombres largos
+export function SinEnviar({ filas, children }) {
+  const nombre = nombrador(filas)
+  return (
+    <div className="msg-error">
+      <Icono n="alerta" size={18} />
+      <div>
+        <p>Queda sin enviar:</p>
+        <ul className="lista-simple">
+          {filas.map((f) => (
+            <li key={f.material}>
+              {nombre(f)}: <strong>{cantidadConUnidad(f.queda, f.unidad)}</strong>
+            </li>
+          ))}
+        </ul>
+        {children}
+      </div>
+    </div>
+  )
+}
+
 // AUD-35 / AUD-38: se cierra sobre el saldo que se vio al abrir, con esa versión de la solicitud. Si mientras tanto
 // se generó otra remisión, se abrió una preparación o se cerró desde otro lado, la versión cambia: se avisa y no se
 // confirma (el servidor también lo rechaza con 409)
@@ -222,10 +244,7 @@ function DialogoCerrar({ s, saldo, onCerrar, onHecho, onVerActual }) {
         </p>
         {falta.length > 0 ? (
           <>
-            <p className="msg-error">
-              <Icono n="alerta" size={18} />
-              Queda sin enviar: {falta.map((f) => `${f.codigo} × ${num(f.pendiente)}`).join(', ')}.
-            </p>
+            <SinEnviar filas={falta.map((f) => ({ ...f, queda: f.pendiente }))} />
             <label>
               Motivo
               <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={1000} />

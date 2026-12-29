@@ -162,7 +162,8 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     montar(sol('EN_PROCESO_DESPACHO'), onCambio)
     await userEvent.click(await screen.findByRole('button', { name: 'Cerrar despacho' }))
     const d = screen.getByRole('dialog')
-    expect(within(d).getByText(/Queda sin enviar: 200 × 4/)).toBeInTheDocument()
+    expect(within(d).getByText('Queda sin enviar:')).toBeInTheDocument()
+    expect(within(d).getByRole('listitem')).toHaveTextContent('Tubo: 4 UND') // AUD-112: por su nombre
     await userEvent.click(within(d).getByRole('button', { name: 'Cerrar despacho' }))
     expect(within(d).getByRole('alert')).toHaveTextContent('escribe por qué')
     expect(api.post).not.toHaveBeenCalled()

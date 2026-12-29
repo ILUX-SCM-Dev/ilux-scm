@@ -110,7 +110,7 @@ class SolicitudesTests(APITestCase):
         d = self.datos(elementos=[{"material": self.tornillo.id, "cantidad": "1.5"}])
         r = self.como(self.op).post("/api/solicitudes/", d, format="json")
         self.assertEqual(r.status_code, 400)
-        self.assertIn("no admite decimales", r.json()["detail"])
+        self.assertIn("sin decimales", r.json()["detail"])
         self.assertFalse(Solicitud.objects.exists())  # nada a medias
 
     def test_no_acepta_proyecto_ni_material_archivado(self):
