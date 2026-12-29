@@ -280,6 +280,15 @@ code {
 .cab-pagina.fila-entre h1 + p {
   margin-top: var(--s2);
 }
+/* AUD-115: con el nombre completo ya no caben los dos en una línea del celular: uno debajo del otro, igual de anchos */
+@media (max-width: 599px) {
+  .cab-pagina.fila-entre > .fila-botones {
+    flex: 1 1 100%;
+  }
+  .cab-pagina.fila-entre > .fila-botones .btn {
+    flex: 1 1 100%;
+  }
+}
 .fila-titulo .cab-pagina {
   flex: 1 1 360px;
 }
@@ -2881,6 +2890,36 @@ fieldset.grupo-solicitud {
 .que-sigue-toca {
   background: var(--ambar-tinte);
   border-color: var(--ambar-borde);
+}
+
+/* Remisiones de una solicitud (AUD-115): una por bloque, con el nombre completo de su PDF */
+.lista-remisiones {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.lista-remisiones li {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--linea);
+}
+.lista-remisiones li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.lista-remisiones .btn {
+  margin-top: var(--s1);
+}
+.nombre-remision {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-right: var(--s2);
+  font-size: 1.125rem;
+  font-weight: 700;
 }
 
 /* Recepción (#48–#50, AUD-112): cada elemento en su tarjeta, con el nombre grande y dos botones anchos */

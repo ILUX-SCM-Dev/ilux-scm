@@ -567,9 +567,9 @@ describe('Preparar el despacho (#40)', () => {
         }),
       )
       montar()
-      await userEvent.click(await screen.findByRole('button', { name: 'PDF' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'PDF de la remisión 5121' }))
       expect(descargar).toHaveBeenCalledWith('/despachos/r1/pdf/')
-      await userEvent.click(screen.getByRole('button', { name: 'Excel' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Excel de la remisión 5121' }))
       expect(descargar).toHaveBeenCalledWith('/despachos/r1/excel/')
       await userEvent.click(screen.getByText(/Versión 1 · original/))
       await userEvent.click(screen.getByRole('button', { name: 'PDF oficial de la versión 1' }))

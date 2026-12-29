@@ -98,6 +98,9 @@ describe('Recibir una remisión (#48–#50)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
     expect(screen.getAllByText('Toca «Recibido» o «Con novedad».')).toHaveLength(2)
     expect(screen.getByText(/^Falta completar 2 elementos\./)).toBeInTheDocument()
+    // El cursor ya está en lo primero que falta: si saltara después, se perdería lo que se está escribiendo
+    const cable = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+    expect(within(cable).getByLabelText('Recibido')).toHaveFocus()
     await userEvent.click(screen.getByRole('button', { name: 'Todo llegó bien' }))
     const tubo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
     await userEvent.click(within(tubo).getByLabelText('Con novedad'))

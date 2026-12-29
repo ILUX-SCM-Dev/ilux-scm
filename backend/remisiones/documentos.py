@@ -71,6 +71,13 @@ def token_qr(rem):
     return signing.Signer(salt=SAL_QR).sign(str(rem.pk))
 
 
+# Quien lo lee está en la obra: qué hoja buscar y dónde está el código (AUD-115). El QR va al final de `generar_pdf`
+QR_NO_ES_REMISION = (
+    "Ese código no es de una remisión. Busca la hoja que dice «Remisión de materiales», la que trae el conductor: "
+    "el código QR está al final, abajo a la derecha."
+)
+
+
 def remision_de_token(token):
     """El id de la remisión del token, o None si el token no es válido."""
     try:

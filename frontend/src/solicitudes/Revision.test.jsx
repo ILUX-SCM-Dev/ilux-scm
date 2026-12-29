@@ -326,9 +326,9 @@ describe('Cancelar (#36) y documentos (#37)', () => {
     const { descargar } = await import('../api.js')
     rutas(sol({ acciones: [] }))
     montar()
-    await userEvent.click(await screen.findByRole('button', { name: 'PDF' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'PDF de la solicitud' }))
     expect(descargar).toHaveBeenCalledWith('/solicitudes/u1/pdf/', 'Solicitud_SOL-2030-0001.pdf')
-    await userEvent.click(screen.getByRole('button', { name: 'Excel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Excel de la solicitud' }))
     expect(descargar).toHaveBeenCalledWith('/solicitudes/u1/excel/', 'Solicitud_SOL-2030-0001.xlsx')
   })
 
@@ -336,13 +336,13 @@ describe('Cancelar (#36) y documentos (#37)', () => {
     rutas(sol({ numero: null, numero_mostrado: 'Provisional u1', acciones: [] }))
     const { unmount } = montar()
     await screen.findByRole('heading', { name: 'Solicitud Provisional u1' })
-    expect(screen.queryByRole('button', { name: 'PDF' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'PDF de la solicitud' })).not.toBeInTheDocument()
     unmount()
     app.online = false
     rutas(sol({ acciones: [] }))
     montar()
-    expect(await screen.findByRole('button', { name: 'PDF' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Excel' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'PDF de la solicitud' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Excel de la solicitud' })).toBeDisabled()
   })
 })
 
