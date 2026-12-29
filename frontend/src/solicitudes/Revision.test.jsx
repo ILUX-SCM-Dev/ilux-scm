@@ -220,17 +220,21 @@ describe('Aprobación y firma (#35)', () => {
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar y firmar' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Firma en el recuadro')
+    expect(screen.getByRole('alert')).toHaveTextContent('Falta tu firma: dibújala en el recuadro.')
     expect(api.post).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Aprobar sin firmar' }))
     expect(api.post).toHaveBeenCalledWith('/solicitudes/u1/aprobar-revision/', { version: 3 })
+    // AUD-114: la confirmación dice en qué quedó y qué falta, y el detalle lo repite bajo el estado
+    const falta = 'Falta la firma de la líder o de la directora. Almacén la verá cuando esté firmada.'
+    expect(app.avisar).toHaveBeenCalledWith(`La solicitud SOL-2030-0001 quedó en «Pendiente». ${falta}`, 'ok')
+    expect(await screen.findByText(new RegExp(falta))).toHaveTextContent(/^Qué sigue: /)
   })
 
   it('con Cotización avisa que falta la aprobación del cliente y la marca con nota', async () => {
     rutas(sol({ tipo_cotizacion: true }))
     montar()
     await userEvent.click(await screen.findByRole('button', { name: 'Aprobar' }))
-    expect(screen.getByText(/falta marcar la aprobación del cliente/)).toBeInTheDocument()
+    expect(screen.getByText('Aprobar y firmar:').closest('li')).toHaveTextContent('falta la aprobación del cliente')
     await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
 
     rutas(

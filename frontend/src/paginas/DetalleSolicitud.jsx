@@ -14,6 +14,8 @@ import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Re
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
+import QueSigue from '../componentes/QueSigue.jsx'
+import { sigueSolicitud } from '../queSigue.js'
 import Tabla from '../componentes/Tabla.jsx'
 
 const COLUMNAS = [
@@ -163,6 +165,7 @@ export default function DetalleSolicitud() {
           )}
         </div>
       </div>
+      <QueSigue sigue={sigueSolicitud(s, { id: user.id, almacen: puede('remision.preparar') })} />
       <AccionesRevision
         s={s}
         onHecho={hecho}
