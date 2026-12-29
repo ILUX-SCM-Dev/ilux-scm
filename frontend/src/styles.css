@@ -1432,7 +1432,7 @@ label.btn:focus-within {
   gap: var(--s3);
   align-items: end;
 }
-.filtros > label:first-child,
+.filtros > label,
 .filtros-toggle,
 .filtros .check {
   grid-column: 1 / -1;
@@ -2423,7 +2423,7 @@ label.btn:focus-within {
   .filtros-toggle {
     display: none;
   }
-  .filtros > label:first-child,
+  .filtros > label,
   .filtros .check {
     grid-column: auto;
   }
