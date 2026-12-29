@@ -24,7 +24,10 @@ export function useFiltrosUrl(vacio) {
 
   // Atrás o un enlace a esta misma pantalla: mandan los filtros de la dirección. REPLACE es lo que escribe `cambiar`
   useEffect(() => {
-    if (llegada !== 'REPLACE') setF(leer(vacio, params))
+    if (llegada === 'REPLACE') return
+    const nuevo = leer(vacio, params)
+    // Los mismos filtros conservan el mismo objeto: si no, la pantalla pediría sus datos dos veces al abrir
+    setF((antes) => (Object.keys(vacio).every((k) => antes[k] === nuevo[k]) ? antes : nuevo))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar de entrada del historial
   }, [key])
 

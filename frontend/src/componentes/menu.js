@@ -4,6 +4,14 @@
 // `ayuda`: qué se hace ahí, para los accesos de Inicio
 const MENU = [
   {
+    accion: 'tablero.ver',
+    ruta: '/tablero',
+    texto: 'Tablero',
+    ayuda: 'Cómo van las solicitudes y las remisiones',
+    icono: 'grafica',
+    incluye: ['tablero'],
+  },
+  {
     accion: 'solicitud.crear',
     ruta: '/solicitudes',
     texto: 'Mis solicitudes',
