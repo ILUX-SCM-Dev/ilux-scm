@@ -73,7 +73,7 @@
 
   --alto-nav: 64px;
   /* Se toca con el dedo, de pie y en la obra: botones y campos de 48 px (AUD-112) */
-  --alto-control: 48px;
+  --alto-control: max(48px, 1.5rem + 24px);
 
   /* Capas, de abajo hacia arriba (AUD-113). Ningún z-index va suelto: lo revisa estilos.test.js */
   --capa-dentro: 1; /* algo encima de su propia tarjeta: pestañas, firma, marca */
@@ -221,7 +221,7 @@ code {
 .saltar {
   position: absolute;
   left: var(--s4);
-  top: -64px;
+  top: -8rem;
   z-index: var(--capa-saltar);
   background: var(--negro);
   color: #fff;
@@ -3043,4 +3043,49 @@ fieldset.grupo-solicitud {
   .tabla td[data-titulo='Código'] {
     white-space: nowrap;
   }
+}
+
+/* AUD-118: letra del navegador al doble en el celular. En `em`, esta medida crece con la letra que eligió la persona:
+   con la letra normal no aplica en ningún celular. Lo que iba en una sola línea se parte en vez de salirse. */
+@media (max-width: 18em) {
+  .estado,
+  .pill,
+  .chip,
+  .sin-corte,
+  .tabla td[data-lugar='numero'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .estado,
+  .pill {
+    max-width: 100%;
+  }
+  .tabla td[data-lugar='numero'] > *,
+  .tabla td[data-lugar='estado'] {
+    min-width: 0;
+    max-width: 100%;
+    margin-left: 0;
+  }
+  .grupo-solicitud,
+  .grupo-solicitud .fila-izq {
+    min-width: 0;
+  }
+  .sino-opciones {
+    flex-wrap: wrap;
+  }
+  /* Tres botones fijos y grandes taparían el formulario: van al final */
+  .barra-accion,
+  .barra-acciones {
+    position: static;
+  }
+  /* El menú de abajo tiene hasta cinco secciones: su letra crece solo hasta donde caben todas */
+  .nav a {
+    font-size: min(0.875rem, 4.2vw);
+  }
+}
+/* El número no crece hasta tapar la campana */
+.campana-n {
+  min-width: min(1.15rem, 20px);
+  font-size: min(0.7rem, 13px);
+  line-height: min(1.15rem, 20px);
 }
