@@ -10,7 +10,7 @@ import RecibirRemision from '../recepcion/RecibirRemision.jsx'
 export default function AbrirQr() {
   const { token } = useParams()
   const { puede } = useApp()
-  if (puede('remision.recibir')) return <RecibirRemision token={token} />
+  if (puede('remision.recibir')) return <RecibirRemision key={token} token={token} />
   return <AbrirDespacho token={token} puede={puede} />
 }
 
