@@ -82,3 +82,11 @@ class NombreEnVezDeCodigoTests(Base, APITestCase):
         for elementos, texto in casos:
             r = c.patch(f"/api/despachos/{d['id']}/", {"version": d["version"], "elementos": elementos}, format="json")
             self.assertEqual((r.status_code, r.json()["detail"]), (400, texto))
+
+    def test_un_codigo_que_no_es_de_una_remision_dice_que_hoja_buscar(self):
+        """AUD-115: buscaron el QR en la hoja de la solicitud, que no lo tiene."""
+        rutas = ((self.op2, "/api/recepciones/remision/inventado:xx/"), (self.alm, "/api/despachos/qr/inventado:xx/"))
+        for u, ruta in rutas:
+            r = self.como(u).get(ruta)
+            self.assertEqual(r.status_code, 404)
+            self.assertIn("Busca la hoja que dice «Remisión de materiales»", r.json()["detail"])

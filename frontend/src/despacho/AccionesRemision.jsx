@@ -31,10 +31,10 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
       {/* #45: PDF de consulta (con lo que pasó después) y Excel; el oficial de cada versión va en Versiones */}
       <div className="fila-izq">
         <button type="button" className="btn btn-sec" onClick={() => bajar('pdf/')} disabled={!online}>
-          <Icono n="pdf" size={18} /> PDF
+          <Icono n="pdf" size={18} /> PDF de la remisión {d.numero_texto}
         </button>
         <button type="button" className="btn btn-sec" onClick={() => bajar('excel/')} disabled={!online}>
-          <Icono n="excel" size={18} /> Excel
+          <Icono n="excel" size={18} /> Excel de la remisión {d.numero_texto}
         </button>
       </div>
       {(a.includes('modificar') || a.includes('anular') || a.includes('no_entregada')) && abierto !== 'modificar' && (
@@ -340,7 +340,7 @@ function Historial({ d, online, onError }) {
         {d.versiones[0].motivo && ` · motivo: ${d.versiones[0].motivo}`} · {d.versiones[0].creada_por_nombre},{' '}
         {fmtFecha(d.versiones[0].creada_en)} ·{' '}
         <button type="button" className="btn-link" onClick={() => oficial(d.version_vigente)} disabled={!online}>
-          PDF oficial
+          PDF oficial de la versión {d.version_vigente}
         </button>
       </p>
       {anteriores.map((v) => (

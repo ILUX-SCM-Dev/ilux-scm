@@ -61,7 +61,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | E1 | Abre la remisión, marca «Todo llegó bien» y firma | Queda Recibida, con el nombre, la fecha y la firma (D16) | P y S | ☐ |
 | E2 | Marca un elemento con novedad y escribe cuánto llegó | Deja firmar. Queda Recibida con novedades y el soporte lo dice (P7) | P y S | ☐ |
 | E3 | Dos personas abren el mismo QR y las dos firman | Vale la primera. A la segunda le dice quién la recibió y a qué hora (D16) | P y S | ☐ |
-| E4 | Abre un QR sin haber entrado, y luego un código inventado | Primero pide ingresar. El inventado dice que no corresponde a una remisión (D26) | S | ☐ |
+| E4 | Abre un QR sin haber entrado, y luego un código inventado | Primero pide ingresar. El inventado dice que no es de una remisión y qué hoja buscar (D26) | S | ☐ |
 | E5 | Intenta anular una remisión ya recibida | No deja (D7) | S | ☐ |
 | E6 | **Escanea con la cámara un QR impreso** en papel | Abre la remisión. Probar en Android y en iPhone | — | ☐ |
 | E7 | Escanea una remisión que almacén no ha marcado como despachada | Dice que almacén todavía no la ha marcado y qué hacer. A almacén le llega un solo aviso, aunque la escaneen varias veces | P y S | ☐ |

@@ -91,6 +91,18 @@ export function sigueRemision(d, mira = {}) {
   }
 }
 
+/** En la lista de remisiones de una solicitud: ¿ya se puede recibir? */
+export const seRecibe = (estado) =>
+  ({
+    EN_PREPARACION: 'Todavía no se puede recibir: almacén la está preparando.',
+    GENERADA: 'Todavía no se puede recibir: falta que almacén la despache.',
+    DESPACHADA: 'Ya se puede recibir.',
+    PENDIENTE_ENTREGA: 'No llegó a la obra. Si aparece, se puede recibir.',
+    RECIBIDA: 'Ya la recibieron.',
+    RECIBIDA_NOVEDADES: 'Ya la recibieron, con novedades.',
+    ANULADA: 'Se anuló: no se recibe.',
+  })[estado] || ''
+
 /** Lo que hace cada botón de la tarjeta de revisión y autorización */
 export function explicaBotones(s) {
   const puede = (a) => (s.acciones || []).includes(a)

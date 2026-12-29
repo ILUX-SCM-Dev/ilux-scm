@@ -1,6 +1,6 @@
 import { readFileSync } from 'fs'
 import { describe, expect, it } from 'vitest'
-import { explicaBotones, opcionesAprobar, quedo, sigueRemision, sigueSolicitud } from './queSigue.js'
+import { explicaBotones, opcionesAprobar, quedo, seRecibe, sigueRemision, sigueSolicitud } from './queSigue.js'
 
 // Los estados se leen del servidor: si se agrega uno, esta prueba pide su frase
 const estados = (app, desde) => {
@@ -23,6 +23,7 @@ describe('Qué falta y quién lo hace (AUD-114)', () => {
       }
     }
     for (const e of ESTADOS_REMISION) {
+      expect(seRecibe(e), e).toMatch(/\.$/) // AUD-115
       for (const mira of [{}, { recibe: true }]) expect(sigueRemision({ estado: e }, mira)?.texto, e).toMatch(/\.$/)
     }
   })

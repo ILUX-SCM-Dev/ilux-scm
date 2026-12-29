@@ -8,6 +8,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal, plural } from '../formato.js'
 import { cantidadConUnidad, nombrador } from '../nombres.js'
+import { seRecibe } from '../queSigue.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
@@ -84,27 +85,36 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
 
   return (
     <section className="card stack-sm" aria-labelledby="despachos-titulo">
-      <h2 id="despachos-titulo">Despacho</h2>
+      <h2 id="despachos-titulo">{lista?.length ? 'Remisiones de esta solicitud' : 'Despacho'}</h2>
       {!online && <p className="ayuda">Sin conexión: el despacho necesita señal.</p>}
       {veLista &&
         (lista?.length > 0 ? (
-          <ul className="historial">
+          <ul className="lista-remisiones">
             {lista.map((r) => (
               <li key={r.id}>
-                <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link>{' '}
-                <Estado estado={r.estado} nombre={r.estado_nombre} />
-                {r.conductor && ` · lleva ${r.conductor}`}
-                {r.es_ultima ? ' · última' : ''} · {plural(r.total_elementos, 'elemento', 'elementos')} ·{' '}
-                {r.creada_por_nombre}, {fmtFecha(r.generada_en || r.creada_en)}
+                <p>
+                  <Link to={`/despachos/${r.id}`} className="nombre-remision">
+                    {r.numero_texto ? `Remisión ${r.numero_texto}` : 'Remisión en preparación'}
+                  </Link>{' '}
+                  <Estado estado={r.estado} nombre={r.estado_nombre} />
+                </p>
+                <p>
+                  <strong>{seRecibe(r.estado)}</strong>
+                </p>
+                <p className="muted">
+                  {plural(r.total_elementos, 'elemento', 'elementos')}
+                  {r.conductor && ` · la lleva ${r.conductor}`}
+                  {r.es_ultima ? ' · es la última' : ''} · {r.creada_por_nombre},{' '}
+                  {fmtFecha(r.generada_en || r.creada_en)}
+                </p>
                 {r.estado !== 'EN_PREPARACION' && (
                   <button
                     type="button"
                     className="btn btn-sec"
-                    aria-label={`PDF de la remisión ${r.numero_texto}`}
                     disabled={!online}
                     onClick={() => descargar(`/despachos/${r.id}/pdf/`).catch((e) => avisar(e.message, 'error'))}
                   >
-                    <Icono n="pdf" size={18} /> PDF
+                    <Icono n="pdf" size={18} /> PDF de la remisión {r.numero_texto}
                   </button>
                 )}
               </li>
