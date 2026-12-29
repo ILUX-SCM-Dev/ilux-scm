@@ -6,7 +6,7 @@ Repo público: https://github.com/ILUX-SCM-Dev/ilux-scm. Todo lo que dice el equ
 
 ## Qué lees antes de tocar nada
 1. `docs/PRD.md` (qué construimos, qué quedó fuera y el estado actual).
-2. `docs/decisiones.md` (D1–D31 y preguntas P1–P12; si algo choca, **gana la decisión**, y cualquier cambio de regla lo aprueba ILUX antes de programarlo).
+2. `docs/decisiones.md` (D1–D32 y preguntas P1–P12; si algo choca, **gana la decisión**, y cualquier cambio de regla lo aprueba ILUX antes de programarlo).
 3. `docs/diseno/` (modelo de datos, estados, permisos, API y eventos, sin conexión, dónde vive cada dato) y `docs/adr/`.
 4. `docs/flujo-de-trabajo.md` (ramas, PR, definición de terminado).
 5. `docs/entrega/pendientes-ilux.md`: lo que ILUX no ha decidido. No lo resuelvas por tu cuenta.

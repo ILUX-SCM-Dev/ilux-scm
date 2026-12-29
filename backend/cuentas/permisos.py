@@ -58,6 +58,7 @@ ACCIONES = {
     "exportar.todo": {ADMIN},
     "bitacora.ver": {LIDER, DIRECTOR, ADMIN},
     "reportes.ver": set(TODOS_MENOS_OPERATIVO),  # panel e Excel consolidado
+    "tablero.ver": {DIRECTOR},  # D32
     # Solo del prototipo (devoluciones quedan fuera de V1; se quita con #46)
     "herramientas.devolver": {ALMACEN},
 }
