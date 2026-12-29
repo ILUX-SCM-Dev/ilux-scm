@@ -8,7 +8,7 @@ Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una
 
 ## Revisar una solicitud
 
-**Solicitudes** muestra lo que espera por ti. Las nuevas aparecen solas, y la campana te avisa. Con **Buscar** encuentras cualquiera, en cualquier estado.
+Al entrar ves cuántas solicitudes esperan por ti: toca la cifra para abrirlas. También están en **Solicitudes**. Las nuevas aparecen solas, y la campana te avisa. Con **Buscar** encuentras cualquiera, en cualquier estado.
 
 ![Panel de solicitudes por atender, con filtros](img/lid_panel.png)
 

@@ -24,6 +24,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | B5 | Busca por su número la solicitud de otro operativo | No aparece (D1) | S | ☐ |
 | B6 | Corrige y reenvía una devuelta | Conserva el mismo número | S | ☐ |
 | B7 | Cancela una solicitud sin firmar y crea otra | Pide el motivo. La nueva no reutiliza el número (D7). Una ya autorizada no la puede cancelar el operativo | S | ☐ |
+| B8 | Abre una solicitud tuya que ya se despachó | Ves su remisión, el estado, quién la lleva y el PDF, sin botones para cambiarla. Las de otra persona no se abren (D1) | P y S | ☐ |
 
 ## C. Revisar y firmar · líder y director
 
@@ -51,6 +52,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | D8 | Anula una remisión y genera otra | Pide el motivo. Lo que llevaba vuelve a quedar pendiente y el número no se reutiliza (D7) | S | ☐ |
 | D9 | Cierra un despacho al que le falta material | Pide el motivo y la solicitud queda cerrada | S | ☐ |
 | D10 | Dos personas de almacén editan la misma preparación | A la segunda le avisa que cambió. No se pierde lo de la primera | S | ☐ |
+| D11 | La líder cancela una solicitud ya autorizada. En almacén, abre el aviso | Se ve la solicitud con el motivo, sin botones para cambiarla | P y S | ☐ |
 
 ## E. Recibir · operativo, en un celular
 
@@ -62,6 +64,7 @@ En **ILUX** marca ✔ si cumple o ✘ si no cumple. Anota las observaciones al f
 | E4 | Abre un QR sin haber entrado, y luego un código inventado | Primero pide ingresar. El inventado dice que no corresponde a una remisión (D26) | S | ☐ |
 | E5 | Intenta anular una remisión ya recibida | No deja (D7) | S | ☐ |
 | E6 | **Escanea con la cámara un QR impreso** en papel | Abre la remisión. Probar en Android y en iPhone | — | ☐ |
+| E7 | Escanea una remisión que almacén no ha marcado como despachada | Dice que almacén todavía no la ha marcado y qué hacer. A almacén le llega un solo aviso, aunque la escaneen varias veces | P y S | ☐ |
 
 ## F. Sin señal · operativo, en un celular
 
@@ -119,13 +122,13 @@ Se hacen en el entorno de DigitalOcean. J1, J2 y J3 ya se ensayaron en local; lo
 
 | N.º | Haz esto | Debe pasar | Equipo | ILUX |
 |---|---|---|---|---|
-| K1 | Entra con el director | Lo primero que ve es el tablero, y es la primera opción de su menú (D32) | — | ☐ |
-| K2 | Entra con los demás perfiles y escribe a mano la dirección del tablero | No lo ven (D32) | — | ☐ |
-| K3 | Toca cada cifra | Abre la lista con ese filtro y con el mismo número de resultados (D32) | — | ☐ |
-| K4 | Con el tablero abierto, otra persona aprueba una solicitud sin firmarla | «Esperan tu firma» sube solo, sin recargar (D22) | — | ☐ |
-| K5 | Firma esa solicitud y deja que almacén la prepare, la despache y la reciban con una novedad | La cifra pasa de un estado al siguiente. Al final sale en «Lo último que llegó mal» | — | ☐ |
-| K6 | Elige un proyecto, y después cambia el periodo | El proyecto cambia todo el tablero. El periodo solo cambia «En el periodo» | — | ☐ |
-| K7 | Abre el tablero sin señal | Avisa que necesita conexión | — | ☐ |
+| K1 | Entra con el director | Lo primero que ve es el tablero, y es la primera opción de su menú (D32) | P | ☐ |
+| K2 | Entra con los demás perfiles y escribe a mano la dirección del tablero | No lo ven (D32) | P y S | ☐ |
+| K3 | Toca cada cifra | Abre la lista con ese filtro y con el mismo número de resultados (D32) | P y S | ☐ |
+| K4 | Con el tablero abierto, otra persona aprueba una solicitud sin firmarla | «Esperan tu firma» sube solo, sin recargar (D22) | P | ☐ |
+| K5 | Firma esa solicitud y deja que almacén la prepare, la despache y la reciban con una novedad | La cifra pasa de un estado al siguiente. Al final sale en «Lo último que llegó mal» | P | ☐ |
+| K6 | Elige un proyecto, y después cambia el periodo | El proyecto cambia todo el tablero. El periodo solo cambia «En el periodo» | P | ☐ |
+| K7 | Abre el tablero sin señal | Avisa que necesita conexión | P | ☐ |
 
 ## Observaciones
 

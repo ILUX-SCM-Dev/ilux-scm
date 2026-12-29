@@ -11,5 +11,5 @@
 | [manuales/](manuales/README.md) | Uno por perfil, y el técnico |
 | [operacion/](operacion/) | Despliegue, respaldos, carga inicial, seguridad, rendimiento y prueba de carga |
 | [aceptacion/](aceptacion/README.md) | Casos de aceptación y guion de la demo |
-| [entrega/](entrega/) | Pendientes de ILUX, plantilla del acta e informe de cierre |
+| [entrega/](entrega/) | Pendientes de ILUX, plantilla del acta, informe de cierre y revisión del 28 de diciembre |
 | [flujo-de-trabajo.md](flujo-de-trabajo.md) | Ramas, PR, CI y definición de terminado |

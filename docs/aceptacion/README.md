@@ -14,16 +14,16 @@ Con estas pruebas ILUX comprueba que el sistema hace lo acordado. El resultado v
 
 ## Lo que ya probó el equipo
 
-El 24 de diciembre de 2026, en un computador del equipo y con datos inventados:
+El 24 de diciembre de 2026, y los diez casos nuevos (B8, D11, E7 y los del tablero) el 28, en un computador del equipo y con datos inventados:
 
 | | Casos |
 |---|---|
-| Cumplen | 51 |
+| Cumplen | 61 |
 | No cumplen | 0 |
 | Necesitan el entorno de ILUX o un celular real | 6 |
-| **Total** | **57** |
+| **Total** | **67** |
 
-De los 51, 28 se probaron con peticiones al servidor, 19 de las dos formas y 4 solo en la pantalla.
+De los 61, 28 se probaron con peticiones al servidor, 24 de las dos formas y 9 solo en la pantalla.
 
 En la tabla de casos, la columna **Equipo** dice cómo se probó: **P**, en la pantalla, como lo haría una persona; **S**, con peticiones directas al servidor, para comprobar que la regla se cumple aunque alguien se salte la pantalla; **—**, pendiente.
 
