@@ -8,6 +8,10 @@ import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
+import { useFiltrosUrl } from '../useFiltrosUrl.js'
+import FiltrosPuestos from '../componentes/FiltrosPuestos.jsx'
+import { FECHAS_REMISION, puestos, vaciosDe } from '../componentes/filtrosPuestos.js'
+import { formatearEntero } from '../formato.js'
 
 const COLUMNAS = [
   ['Número', 'numero'],
@@ -40,11 +44,12 @@ const VACIO = {
   hasta: '',
   recibida_desde: '',
   recibida_hasta: '',
+  ...vaciosDe(FECHAS_REMISION), // llegan con las cifras del tablero (D32)
 }
 
 export default function Historial() {
   const { maestros } = useApp()
-  const [f, setF] = useState(VACIO)
+  const [f, setF] = useFiltrosUrl(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
   const [cargando, setCargando] = useState(true)
   const [verFiltros, setVerFiltros] = useState(false)
@@ -187,7 +192,13 @@ export default function Historial() {
             <input type="date" value={f.recibida_hasta} onChange={set('recibida_hasta')} />
           </label>
         </div>
+        <FiltrosPuestos lista={puestos(f, FECHAS_REMISION)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>
+      {datos.count > 0 && (
+        <p className="muted">
+          {formatearEntero(datos.count)} {datos.count === 1 ? 'remisión' : 'remisiones'}
+        </p>
+      )}
       {error && (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />
@@ -208,7 +219,9 @@ export default function Historial() {
               <td>
                 <Link to={`/despachos/${r.id}`}>{r.numero_texto}</Link>
               </td>
-              <td>{r.solicitud_numero}</td>
+              <td>
+                <span className="sin-corte">{r.solicitud_numero}</span>
+              </td>
               <td>{r.proyecto_nombre}</td>
               <td>{fmtFecha(r.generada_en)}</td>
               <td>{r.conductor || '—'}</td>

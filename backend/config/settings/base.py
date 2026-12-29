@@ -147,7 +147,7 @@ PASSWORD_HASHERS = [
 ]
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "cuentas.validadores.NoEsElNombreValidator"},  # D33: se puede usar el nombre, pero no solo el nombre
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 10}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -224,11 +224,12 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "remisiones.api_errors.manejador",
     # Límite de peticiones (D26). Por IP sin sesión y por usuario con sesión; "login" es por IP en el inicio de sesión.
+    # "publica", también por IP, es solo para el nombre, el logo y el token CSRF (AUD-91).
     "DEFAULT_THROTTLE_CLASSES": [
         "config.red.LimiteAnonimo",
         "config.red.LimiteUsuario",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "user": "600/min", "login": "30/min"},
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/min", "user": "600/min", "login": "30/min", "publica": "600/min"},
 }
 
 

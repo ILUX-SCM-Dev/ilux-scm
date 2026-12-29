@@ -1,8 +1,10 @@
 """Revisión de la líder (#34) y autorización con firma (#35): historial de cambios con antes y después."""
 
+import re
 import shutil
 import tempfile
 import uuid
+from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework.test import APIClient, APITestCase
@@ -11,6 +13,7 @@ from catalogo.models import Grupo, Material
 from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
 from proyectos.pruebas import proyecto
+from remisiones.services.pdf import _fecha
 from remisiones.tests import png_b64
 from remisiones.tests_documentos import textos_del_pdf
 
@@ -107,8 +110,8 @@ class RevisionTests(Base):
 class CancelarYDocumentosTests(Base):
     """#36 (cancelar con motivo, D7) y #37 (PDF y Excel de la solicitud, §11, D25)."""
 
-    def autorizada(self, firma_de=None):
-        s = self.enviada(numero_cotizacion_interna="77")
+    def autorizada(self, **kw):
+        s = self.enviada(numero_cotizacion_interna="77", **kw)
         lid = self.como(self.lider)
         lid.post(
             f"/api/solicitudes/{s['id']}/aprobar-revision/",
@@ -173,6 +176,57 @@ class CancelarYDocumentosTests(Base):
         sin = self.como(self.op).get(f"/api/solicitudes/{s['id']}/pdf/").content
         self.assertIn(b"/Subtype /Image", con)
         self.assertNotIn(b"/Subtype /Image", sin)
+
+    # ------------------------------------------------------------ AUD-116
+
+    def pdf(self, sol, ver_firmas):
+        """(hojas, textos) del PDF."""
+        with patch.object(documentos, "Paragraph", wraps=documentos.Paragraph) as p:
+            contenido = documentos.generar_pdf(sol, ver_firmas)
+        return len(re.findall(rb"/Type /Page\b", contenido)), [c.args[0] for c in p.call_args_list]
+
+    def con_elementos(self, n):
+        ms = Material.objects.bulk_create(
+            Material(codigo=f"P{i}", nombre=f"Material de prueba número {i}", grupo=self.cable.grupo, unidad="MT")
+            for i in range(n)
+        )
+        s = self.autorizada(
+            elementos=[{"material": m.id, "cantidad": "2"} for m in ms],
+            numero_servicio=15943,
+            observaciones="Entregar en la portería antes de las 8:00 a. m.",
+            actividades=["Tender el cable de los circuitos 1 a 4", "Montar el tablero y rotular los circuitos"],
+        )
+        return Solicitud.objects.get(pk=s["id"])
+
+    def test_quien_no_ve_la_firma_lee_que_si_esta_autorizada(self):
+        sol = self.con_elementos(1)
+        a = sol.autorizaciones.get()
+        _, oculta = self.pdf(sol, False)
+        dice = f"<b>Autorizada con firma en el SCM</b> por {a.firmante}, {a.get_tipo_display()}, el {_fecha(a.fecha)}."
+        self.assertIn(dice, oculta)
+        self.assertTrue(any("La imagen de la firma no sale en esta copia" in t for t in oculta))
+        _, visible = self.pdf(sol, True)
+        self.assertNotIn(dice, visible)
+
+    def test_una_solicitud_corta_cabe_en_una_hoja(self):
+        sol = self.con_elementos(3)
+        self.assertEqual([self.pdf(sol, ver)[0] for ver in (True, False)], [1, 1])
+
+    def test_el_numero_de_servicio_lleva_puntos_y_va_en_rojo(self):
+        from io import BytesIO
+
+        from openpyxl import load_workbook
+
+        sol = self.con_elementos(1)
+        _, textos = self.pdf(sol, True)
+        self.assertTrue(any("15.943" in t and "0xa11d13" in t for t in textos), textos)
+        self.assertIn("Datos como estaban al momento de la firma.", textos)
+        libros = (f"/api/solicitudes/{sol.pk}/excel/", "Solicitud"), ("/api/reportes/consolidado/", "Solicitudes")
+        for ruta, hoja in libros:
+            with self.subTest(hoja=hoja):
+                ws = load_workbook(BytesIO(self.como(self.lider).get(ruta).content))[hoja]
+                c = next(c for fila in ws.iter_rows(min_row=2) for c in fila if c.value == 15943)
+                self.assertEqual((c.number_format, c.font.color.rgb), ("#,##0", "00A11D13"))
 
     def test_una_cancelada_sin_firma_no_dice_que_puede_cambiar(self):
         # AUD-76: decía «puede cambiar» y «Sin firma de autorización todavía»

@@ -40,7 +40,10 @@ describe('Centro de avisos (#55)', () => {
   it('empieza por los sin leer; «Todos» pide también los leídos', async () => {
     api.get.mockResolvedValue(pagina([aviso(1)]))
     montar()
-    expect(await screen.findByText('Se recibió una remisión con novedades · SOL-2030-0001')).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: /^Se recibió una remisión con novedades · SOL-2030-0001/ }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('SOL-2030-0001')).toHaveClass('sin-corte') // AUD-111: no se parte en el guion
     expect(pedidas()).toEqual(['/notificaciones/bandeja/?estado=no_leidas'])
     await userEvent.click(screen.getByRole('tab', { name: 'Todos' }))
     await waitFor(() => expect(pedidas().at(-1)).toBe('/notificaciones/bandeja/'))

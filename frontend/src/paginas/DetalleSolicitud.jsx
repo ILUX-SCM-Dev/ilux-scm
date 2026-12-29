@@ -14,6 +14,8 @@ import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Re
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
+import QueSigue from '../componentes/QueSigue.jsx'
+import { sigueSolicitud } from '../queSigue.js'
 import Tabla from '../componentes/Tabla.jsx'
 
 const COLUMNAS = [
@@ -149,10 +151,10 @@ export default function DetalleSolicitud() {
           {s.numero && (
             <>
               <button type="button" className="btn btn-sec" onClick={() => bajar('pdf')} disabled={!online}>
-                PDF
+                <Icono n="pdf" size={18} /> PDF de la solicitud
               </button>
               <button type="button" className="btn btn-sec" onClick={() => bajar('excel')} disabled={!online}>
-                Excel
+                <Icono n="excel" size={18} /> Excel de la solicitud
               </button>
             </>
           )}
@@ -163,6 +165,9 @@ export default function DetalleSolicitud() {
           )}
         </div>
       </div>
+      <QueSigue sigue={sigueSolicitud(s, { id: user.id, almacen: puede('remision.preparar') })} />
+      {/* AUD-115: las remisiones van cerca del estado; al operativo le importa cuál puede recibir */}
+      <DespachosDeSolicitud s={s} onCambio={cargar} />
       <AccionesRevision
         s={s}
         onHecho={hecho}
@@ -170,7 +175,6 @@ export default function DetalleSolicitud() {
         editando={modificando}
         onModificar={() => setModificando(true)}
       />
-      <DespachosDeSolicitud s={s} onCambio={cargar} />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (

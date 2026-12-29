@@ -35,6 +35,11 @@ const { default: Proyectos } = await import('./Proyectos.jsx')
 describe('Proyectos y clientes', () => {
   beforeEach(() => vi.clearAllMocks())
 
+  it('el número del proyecto no se parte en los guiones (AUD-111)', async () => {
+    render(<Proyectos />)
+    expect(await screen.findByText('P-1')).toHaveClass('sin-corte')
+  })
+
   it('lista proyectos con su cliente y crea uno eligiendo el cliente de la lista', async () => {
     render(<Proyectos />)
     expect(await screen.findByText('Obra norte')).toBeInTheDocument()

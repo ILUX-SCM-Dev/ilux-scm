@@ -7,7 +7,7 @@ Uno por perfil. Cada persona solo necesita el suyo.
 | Operativo o Ingeniería: pides materiales y recibes en la obra | [Operativo](operativo.md) |
 | Almacén: preparas y despachas | [Almacén](almacen.md) |
 | Líder de servicios: revisas y apruebas | [Líder](lider.md) |
-| Director operativo: firmas autorizaciones | [Director](director.md) |
+| Director operativo: firmas autorizaciones y ves cómo va todo | [Director](director.md) |
 | Administrador: usuarios, catálogo y configuración | [Administrador](administrador.md) |
 | Quien instala y mantiene el sistema | [Técnico](tecnico.md) |
 

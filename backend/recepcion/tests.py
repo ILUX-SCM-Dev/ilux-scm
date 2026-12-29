@@ -118,9 +118,9 @@ class RecibirTests(Base, APITestCase):
                 {"elemento": tubo["id"], "resultado": "NOVEDAD", "novedad": "x", "recibido": "1.5"},
             ],
         )
-        self.assertIn("no admite decimales", str(decimal_mal.json()))
+        self.assertIn("sin decimales", str(decimal_mal.json()))
         falta, _ = self.recibir(q, [{"elemento": cable["id"], "resultado": "RECIBIDO"}])
-        self.assertIn("Falta confirmar", str(falta.json()))
+        self.assertIn("Falta decir cómo llegó: ", str(falta.json()))
         ok, _ = self.recibir(
             q,
             [

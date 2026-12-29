@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useAviso } from '../vivo/useAviso.js'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
+import { plural } from '../formato.js'
 import { TIPOS } from '../util.js'
 import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Usuarios from './Usuarios.jsx'
@@ -119,7 +120,7 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
       {!conErrores && r.a_archivar > 0 && (
         <label className="check">
           <input type="checkbox" checked={confirma} onChange={(e) => setConfirma(e.target.checked)} />
-          Confirmo archivar {r.a_archivar} elemento(s) que no están en el archivo
+          Confirmo archivar {plural(r.a_archivar, 'elemento que no está', 'elementos que no están')} en el archivo
         </label>
       )}
       {!conErrores && (
@@ -347,7 +348,9 @@ function Catalogo() {
             </select>
           </label>
         </div>
-        <p className="ayuda">{datos.count} ítem(s). El tipo dice si es material, herramienta o equipo.</p>
+        <p className="ayuda">
+          {plural(datos.count, 'ítem', 'ítems')}. El tipo dice si es material, herramienta o equipo.
+        </p>
         <Tabla etiqueta="Catálogo de ítems" columnas={COLUMNAS_CATALOGO} tarjeta>
           {datos.results.map((m) => (
             <tr key={m.id} className={m.activo ? '' : 'inactivo'}>

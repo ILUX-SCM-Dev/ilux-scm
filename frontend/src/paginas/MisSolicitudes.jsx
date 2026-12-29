@@ -13,6 +13,7 @@ import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
+import { useFiltrosUrl } from '../useFiltrosUrl.js'
 
 const COLUMNAS = [['Número', 'numero'], ['Proyecto'], ['Estado', 'estado'], ['Creada'], ['', 'acciones']]
 
@@ -21,11 +22,14 @@ const EDITABLES = ['EN_ELABORACION', 'DEVUELTA']
 const ESTADOS = [
   ['', 'Todas'],
   ['EN_ELABORACION,DEVUELTA', 'Por terminar o corregir'],
+  ['DEVUELTA', 'Devueltas para corregir'],
+  ['EN_ELABORACION', 'Borradores'],
   ['EN_REVISION,PENDIENTE_APROBACION_CLIENTE,PENDIENTE_AUTORIZACION', 'En revisión o por autorizar'],
   ['AUTORIZADA,EN_PROCESO_DESPACHO', 'Autorizadas o en despacho'],
   ['REMISIONADA', 'Remisionadas'],
   ['CANCELADA', 'Canceladas'],
 ]
+const VACIO = { numero: '', estado: '' } // viven en la dirección (AUD-105)
 
 // Mis solicitudes (#31, #32): las del servidor, lo que está en la cola sin enviar y la que se está llenando.
 // Búsqueda por número. Sin respuesta del servidor se ve todo lo descargado en este celular (todas las páginas y
@@ -38,8 +42,7 @@ export default function MisSolicitudes() {
   const [siguiente, setSiguiente] = useState(null)
   const [deCopia, setDeCopia] = useState(false)
   const [enCurso, setEnCurso] = useState(null)
-  const [numero, setNumero] = useState('')
-  const [estado, setEstado] = useState('')
+  const [{ numero, estado }, setF] = useFiltrosUrl(VACIO)
   const [error, setError] = useState('')
   const consulta = useConsultaVigente()
 
@@ -157,12 +160,12 @@ export default function MisSolicitudes() {
             type="search"
             placeholder="Buscar por número (SOL-…)"
             value={numero}
-            onChange={(e) => setNumero(e.target.value)}
+            onChange={(e) => setF({ estado, numero: e.target.value })}
           />
         </label>
         <label>
           Estado
-          <select value={estado} onChange={(e) => setEstado(e.target.value)}>
+          <select value={estado} onChange={(e) => setF({ numero, estado: e.target.value })}>
             {ESTADOS.map(([v, t]) => (
               <option key={t} value={v}>
                 {t}

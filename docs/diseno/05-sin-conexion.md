@@ -26,6 +26,8 @@
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
 
+El **logo de la empresa** lo guarda el service worker, aparte de esas tablas (AUD-92). La dirección lleva la huella de la imagen y solo queda el vigente. Es público (sale en el inicio de sesión): no se borra al salir. Si no se alcanzó a guardar, sale el nombre.
+
 Tamaño: con 200+ solicitudes al mes (P8) las remisiones en camino son pocas decenas; el catálogo, unos miles de filas. Cabe de sobra.
 
 Por qué todas las despachadas y no solo las del solicitante: cualquier operativo puede recibir cualquier remisión (P2). El QR lleva un token firmado que el celular no puede verificar sin el secreto del servidor; sin señal se busca la remisión por el identificador del QR en el paquete. Si no está descargada, la pantalla dice "Esta remisión no está en tu celular; necesitas señal para abrirla". El servidor verifica la firma del token al sincronizar.
@@ -73,6 +75,8 @@ Reglas:
 | Dos personas reciben la misma remisión (P2) | Gana la primera firma que llega al servidor (`UNIQUE` en la base). La segunda recibe 409 `ya_recibida` con el nombre y la hora; su celular muestra "Ya la recibió …" y descarta su recepción local. |
 | La remisión se anuló mientras estaba sin señal | 409 `anulada`; la pantalla lo explica y avisa a almacén. |
 | La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
+| La remisión se modificó y la señal vuelve **antes de firmar** | La pantalla pasa a la versión nueva sin perder lo escrito (se compara por material). Dice qué cambió, vuelve a preguntar lo agregado y lo «Recibido» que cambió de cantidad, y pide firmar de nuevo (AUD-119, #317). |
+| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). |
 | La unidad de un material cambió, o dejó de admitir decimales, mientras estaba sin señal | Se valida con la unidad de la versión que se firmó, no con el catálogo de hoy (AUD-50, #184). |
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |

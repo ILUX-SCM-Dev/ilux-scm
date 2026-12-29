@@ -38,7 +38,7 @@ RUTAS = [
     ("get", "exportar/", {ADMIN}),
     ("get", "bitacora/", {LIDER, DIRECTOR, ADMIN}),
     ("get", "reportes/consolidado/", TODOS - {OPERATIVO}),
-    ("get", "despachos/", TODOS - {OPERATIVO}),
+    ("get", "despachos/", TODOS),  # al operativo le llegan solo las suyas (AUD-106)
     ("post", "solicitudes/", {OPERATIVO}),
     ("post", "despachos/", {ALMACEN}),
 ]

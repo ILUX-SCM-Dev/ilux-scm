@@ -15,6 +15,7 @@ import { agrupar } from './vivo/agrupar.js'
 import { conectarAvisos } from './vivo/avisos.js'
 import { armarRecuperacion, cadena } from './solicitudes/recuperar.js'
 import { guardarEnCurso, leerEnCurso } from './solicitudes/formulario.js'
+import { plural } from './formato.js'
 
 const Ctx = createContext(null)
 // eslint-disable-next-line react-refresh/only-export-components -- el hook y su proveedor van juntos
@@ -69,7 +70,7 @@ export function AppProvider({ children }) {
   }, [])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 4200)
+    const t = setTimeout(() => setToast(null), Math.max(4200, String(toast.texto).length * 80)) // un texto largo se lee con calma
     return () => clearTimeout(t)
   }, [toast])
 
@@ -121,7 +122,7 @@ export function AppProvider({ children }) {
     if (
       pendientes &&
       !window.confirm(
-        `Tienes ${pendientes} acción(es) sin enviar al servidor. Si sales ahora se pierden. ¿Salir de todas formas?`,
+        `Tienes ${plural(pendientes, 'acción', 'acciones')} sin enviar al servidor. Si sales ahora se pierde lo que falta. ¿Salir de todas formas?`,
       )
     )
       return
@@ -297,11 +298,11 @@ export function AppProvider({ children }) {
       }
       if (total.enviadas) {
         setVersion((v) => v + 1)
-        avisar(`${total.enviadas} acción(es) enviada(s) al servidor.`)
+        avisar(`${plural(total.enviadas, 'acción enviada', 'acciones enviadas')} al servidor.`)
       }
       if (total.rechazadas || total.bloqueadas)
         avisar(
-          `${total.rechazadas + total.bloqueadas} acción(es) sin enviar (rechazadas o detenidas por una anterior): revisa Pendientes.`,
+          `${plural(total.rechazadas + total.bloqueadas, 'acción', 'acciones')} sin enviar (por un rechazo o por esperar a una anterior): revisa Pendientes.`,
           'error',
         )
       return total.enviadas

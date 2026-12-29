@@ -43,6 +43,7 @@ ACCIONES = {
     "solicitud.cancelar": {LIDER, ADMIN},  # el solicitante cancela la suya antes de autorizar (regla del servicio)
     # Remisiones (Fase 3; el prototipo usa ver, preparar y anular)
     "remision.ver_todas": set(TODOS_MENOS_OPERATIVO),
+    "remision.ver_propias": {OPERATIVO},  # las de sus solicitudes y las que recibió, ya generadas y solo lectura
     "remision.preparar": {ALMACEN},  # preparar, generar, despachar, modificar con versión nueva (D7)
     "remision.pendiente_entrega": {ALMACEN, LIDER},  # D29
     "remision.anular": {ALMACEN, LIDER, ADMIN},
@@ -57,6 +58,7 @@ ACCIONES = {
     "exportar.todo": {ADMIN},
     "bitacora.ver": {LIDER, DIRECTOR, ADMIN},
     "reportes.ver": set(TODOS_MENOS_OPERATIVO),  # panel e Excel consolidado
+    "tablero.ver": {DIRECTOR},  # D32
     # Solo del prototipo (devoluciones quedan fuera de V1; se quita con #46)
     "herramientas.devolver": {ALMACEN},
 }

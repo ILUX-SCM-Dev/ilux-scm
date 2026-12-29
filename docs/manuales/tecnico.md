@@ -78,7 +78,7 @@ Lo guardado en un celular perdido se borra al cerrar sesión, pero no a distanci
 | Todos reciben «Demasiados inicios de sesión» a la vez | La app ve una sola IP para todo el mundo | Revisar `SCM_CABECERA_IP` |
 | Un usuario no puede entrar y la clave está bien | Bloqueado por 5 intentos | Esperar 15 minutos. En la bitácora queda el intento, con su IP |
 | Un PDF sale sin logo | El logo no se ha subido, o es de antes del cambio | Los PDF ya emitidos no cambian: es lo esperado |
-| Un QR dice que no corresponde a una remisión | Se cambió `DJANGO_SECRET_KEY`, o es de otro entorno | Descargar el PDF otra vez |
+| Un QR bueno dice que no es de una remisión | Se cambió `DJANGO_SECRET_KEY`, o es de otro entorno | Descargar el PDF otra vez |
 | Una persona tiene cosas que «no se envían» | Está sin señal, o el servidor las rechazó | En su celular, **Pendientes** dice el motivo |
 
 Los errores del servidor salen en el registro de la plataforma con su traza completa. Al reportar uno, incluye la hora, el usuario y lo que estaba haciendo; **nunca** claves ni capturas con datos de personas.

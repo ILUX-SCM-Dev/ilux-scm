@@ -17,6 +17,11 @@ describe('destinoAviso', () => {
       destinoAviso({ tipo: 'solicitud.autorizada_solicitante', objeto_id: 's3' }, puede(['solicitud.crear'])),
     ).toBe('/solicitudes/s3')
   })
+  it('el de una remisión escaneada sin despachar lleva a la remisión (AUD-109)', () => {
+    const aviso = { tipo: 'remision.sin_despachar', objeto_id: 'r1' }
+    expect(destinoAviso(aviso, puede(['remision.preparar', 'solicitud.ver_autorizadas']))).toBe('/despachos/r1')
+    expect(destinoAviso(aviso, puede(['solicitud.crear']))).toBeNull()
+  })
   it('sin un perfil que vea solicitudes, o con otro tipo de aviso, no lleva a ningún lado', () => {
     expect(destinoAviso({ tipo: 'solicitud.enviada', objeto_id: 's2' }, puede([]))).toBeNull()
     expect(destinoAviso({ tipo: 'catalogo.cambio', objeto_id: '*' }, puede(['solicitud.crear']))).toBeNull()

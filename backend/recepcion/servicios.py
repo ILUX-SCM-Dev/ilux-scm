@@ -10,9 +10,11 @@ from rest_framework.exceptions import APIException, NotFound, PermissionDenied, 
 
 from auditoria.models import ImagenFirma, Registro
 from auditoria.servicios import registrar
+from catalogo.nombres import ENTERO, nombrar
 from configuracion.models import unidades
 from cuentas.permisos import ALMACEN, LIDER, OPERATIVO, puede
 from notificaciones.eventos import publicar
+from notificaciones.models import Notificacion
 from remisiones.models import Remision
 from solicitudes import servicios as sol_servicios
 
@@ -20,6 +22,7 @@ from . import documentos
 from .models import Recepcion, RecepcionElemento
 
 R = Remision.Estado
+SIN_DESPACHAR = "remision.sin_despachar"
 RECIBIBLES = {R.DESPACHADA, R.PENDIENTE_ENTREGA}  # Pendiente de entrega: aparece y se recibe (Q4)
 N = RecepcionElemento.Resultado
 
@@ -42,13 +45,35 @@ def ya_recibida(rem):
     return NoRecibible(f"Ya la recibió {_nombre(r.receptor)} el {cuando:%d/%m/%Y a las %H:%M}.", codigo="ya_recibida")
 
 
+def motivo_no_recibible(rem):
+    """(código, texto) de por qué no se puede recibir, o None. Lo muestra la pantalla al escanear y lo usa la regla."""
+    if rem.estado in RECIBIBLES:
+        return None
+    if rem.estado == R.ANULADA:
+        return "anulada", "Esta remisión fue anulada: no se recibe."
+    if rem.estado == R.GENERADA:  # AUD-109: decía el estado, no qué hacer
+        return "estado", "Almacén todavía no la ha marcado como despachada. Avísale y vuelve a escanear."
+    return "estado", f"No se puede recibir: la remisión está «{rem.get_estado_display()}»."
+
+
 def comprobar_recibible(rem):
     if hasattr(rem, "recepcion"):
         raise ya_recibida(rem)
-    if rem.estado == R.ANULADA:
-        raise NoRecibible("Esta remisión fue anulada: no se recibe.", codigo="anulada")
-    if rem.estado not in RECIBIBLES:
-        raise NoRecibible(f"No se puede recibir: la remisión está «{rem.get_estado_display()}».")
+    motivo = motivo_no_recibible(rem)
+    if motivo:
+        raise NoRecibible(motivo[1], codigo=motivo[0])
+
+
+@transaction.atomic
+def avisar_sin_despachar(usuario, rem):
+    """AUD-109: quien recibe escaneó una remisión que nadie marcó como despachada. Almacén recibe un solo aviso por
+    remisión, aunque la escaneen varias veces."""
+    if rem.estado != R.GENERADA or not puede(usuario, "remision.recibir"):
+        return
+    rem = Remision.objects.select_for_update().get(pk=rem.pk)  # dos escaneos a la vez: un aviso
+    ya = Notificacion.objects.filter(tipo=SIN_DESPACHAR, objeto_id=str(rem.pk)).exists()
+    if rem.estado == R.GENERADA and not ya:
+        publicar(SIN_DESPACHAR, rem.pk, perfiles=[ALMACEN])
 
 
 def datos_de_la_version(version, elementos=None):
@@ -74,6 +99,8 @@ def _resultados(version, filas):
     las de esa versión, no las del catálogo de hoy (AUD-50)."""
     elementos = {e.pk: e for e in version.elementos.select_related("material")}
     datos = datos_de_la_version(version)
+    # A la persona se le habla del elemento por su nombre (AUD-112)
+    nombres = nombrar((pk, d["codigo"], d["nombre"]) for pk, d in datos.items())
     errores, vistos, limpias = {}, set(), []
     for i, f in enumerate(filas):
         e = elementos.get(f["elemento"])
@@ -91,16 +118,16 @@ def _resultados(version, filas):
         novedad = " ".join((f.get("novedad") or "").split())
         recibido = f.get("recibido")
         if not novedad:
-            errores[str(i)] = [f"{m['codigo']}: describe la novedad."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: escribe qué pasó."]
         elif recibido is None:
-            errores[str(i)] = [f"{m['codigo']}: escribe la cantidad que llegó (puede ser 0)."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: escribe cuánto llegó. Si no llegó nada, escribe 0."]
         elif not m["admite_decimales"] and recibido != recibido.to_integral_value():
-            errores[str(i)] = [f"{m['codigo']}: la unidad {m['unidad']} no admite decimales."]
+            errores[str(i)] = [f"{nombres[e.material_id]}: {ENTERO}."]
         else:
             limpias.append((e, N.NOVEDAD, recibido, novedad[:1000]))
-    faltan = [datos[e.material_id]["codigo"] for pk, e in elementos.items() if pk not in vistos]
+    faltan = [nombres[e.material_id] for pk, e in elementos.items() if pk not in vistos]
     if faltan:
-        errores["faltan"] = [f"Falta confirmar: {', '.join(faltan)}."]
+        errores["faltan"] = [f"Falta decir cómo llegó: {'; '.join(faltan)}."]
     if errores:
         raise ValidationError({"elementos": errores})
     return limpias

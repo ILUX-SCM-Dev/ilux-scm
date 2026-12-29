@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, clasificar } from '../api.js'
 import Campo from '../componentes/campos/Campo.jsx'
@@ -6,10 +6,12 @@ import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
 import { BotonSoporte } from '../despacho/AccionesRemision.jsx'
-import { formatearDecimal } from '../formato.js'
+import { formatearDecimal, plural } from '../formato.js'
+import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.js'
 import { nuevaAccion } from '../sinconexion/cola.js'
-import { etiquetaUnidad, fmtFecha, uuid } from '../util.js'
+import { fmtFecha, uuid } from '../util.js'
 import { idDeToken } from './qr.js'
+import { pasarALaNueva, VACIA } from './remisionCambiada.js'
 
 // Recibir en la obra (#48, #49, #50; D16, D11, P2, P7). Quien escanea con su sesión confirma cada elemento
 // (recibido o con novedad, con la cantidad que llegó) y firma. Con señal va directo; sin señal queda en Pendientes
@@ -28,7 +30,11 @@ export default function RecibirRemision({ token }) {
       if (online) {
         try {
           const r = await api.get(`/recepciones/remision/${encodeURIComponent(token)}/`)
-          if (vivo) setRem(r)
+          if (vivo) {
+            setRem(r)
+            setDesdeCelular(false)
+            setError('')
+          }
           return
         } catch (e) {
           if (!['sin_conexion', 'tiempo', 'servidor'].includes(clasificar(e))) {
@@ -39,7 +45,9 @@ export default function RecibirRemision({ token }) {
       }
       const r = local()
       if (!vivo) return
-      if (r) {
+      // AUD-119: si se va la señal con la remisión abierta, sigue la misma: quien recibe no pierde lo que escribió
+      if (rem && !(r?.version > rem.version)) setDesdeCelular(Boolean(r))
+      else if (r) {
         setRem(r)
         setDesdeCelular(true)
       } else
@@ -81,7 +89,8 @@ export default function RecibirRemision({ token }) {
         <h1>Recibir remisión N.º {rem.numero_texto}</h1>
         <p className="muted">
           {rem.proyecto_nombre}
-          {rem.cliente_nombre ? ` · ${rem.cliente_nombre}` : ''} · solicitud {rem.solicitud_numero}
+          {rem.cliente_nombre ? ` · ${rem.cliente_nombre}` : ''} · solicitud{' '}
+          <span className="sin-corte">{rem.solicitud_numero}</span>
           {rem.conductor ? ` · la trajo ${rem.conductor}` : ''}
         </p>
         {desdeCelular && <p className="ayuda">Sin señal: datos guardados en este celular.</p>}
@@ -98,14 +107,14 @@ export default function RecibirRemision({ token }) {
             <BotonSoporte rec={rem.recepcion} online={online} onError={(m) => avisar(m, 'error')} />
           )}
         </>
-      ) : !['DESPACHADA', 'PENDIENTE_ENTREGA'].includes(rem.estado) ? (
+      ) : rem.no_recibible ? ( // la regla y el texto son del servidor (AUD-109)
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />
-          No se puede recibir: la remisión está «{rem.estado_nombre}».
+          {rem.no_recibible}
         </p>
       ) : (
         <Formulario
-          rem={rem}
+          recibida={rem}
           onListo={async (cuerpo) => {
             const accion = nuevaAccion({
               tipo: 'recepcion.crear',
@@ -126,41 +135,81 @@ export default function RecibirRemision({ token }) {
   )
 }
 
-function Formulario({ rem, onListo }) {
-  const [filas, setFilas] = useState(() =>
-    Object.fromEntries(rem.elementos.map((e) => [e.id, { resultado: '', recibido: '', novedad: '' }])),
-  )
+function Formulario({ recibida, onListo }) {
+  // La remisión a la vista. Si llega otra versión cambia junto con las respuestas, que van por material (AUD-119)
+  const [rem, setRem] = useState(recibida)
+  const [filas, setFilas] = useState(() => Object.fromEntries(rem.elementos.map((e) => [e.material, VACIA])))
+  const [cambio, setCambio] = useState(null) // qué cambió almacén mientras se recibía
   const { canvas, vacia, estaVacia, limpiar, imagen } = usePadFirma()
   const [error, setError] = useState('')
   const [errores, setErrores] = useState({})
   const [enviando, setEnviando] = useState(false)
+  const lista = useRef(null)
+  const [intento, setIntento] = useState(0)
+  // Se lleva a la persona al primero que falta: en el celular queda fuera de la vista. Va apenas salen los errores, sin
+  // esperar: si el cursor saltara un instante después, se perdería lo que ya empezó a escribir
+  useEffect(() => {
+    if (!intento) return
+    const primero = lista.current?.querySelector('[data-falta]')
+    primero?.scrollIntoView?.({ block: 'start' })
+    primero?.querySelector('[aria-invalid], input')?.focus({ preventScroll: true })
+  }, [intento])
+  useEffect(() => {
+    if (recibida.version === rem.version) return
+    const { filas: nuevas, ...resto } = pasarALaNueva(rem, recibida, filas)
+    const habiaFirma = !estaVacia()
+    setRem(recibida)
+    setFilas(nuevas)
+    setErrores({})
+    setError('')
+    setCambio({ ...resto, habiaFirma })
+    limpiar() // la firma vale por lo que se vio al firmar
+  }, [recibida]) // eslint-disable-line react-hooks/exhaustive-deps
+  // AUD-112: quien recibe no conoce los códigos. Solo sale si hay dos elementos con el mismo nombre
+  const repetido = conNombreRepetido(rem.elementos)
   const cambiar = (id, parcial) => {
     setFilas((f) => ({ ...f, [id]: { ...f[id], ...parcial } }))
-    setErrores((e) => ({ ...e, [id]: '' }))
+    // Se quita el error de lo que se acaba de corregir; los demás siguen a la vista
+    setErrores((e) => ({ ...e, [id]: { ...e[id], ...Object.fromEntries(Object.keys(parcial).map((k) => [k, ''])) } }))
   }
-  const todosRecibidos = () =>
-    setFilas(Object.fromEntries(rem.elementos.map((e) => [e.id, { ...filas[e.id], resultado: 'RECIBIDO' }])))
+  const todosRecibidos = () => {
+    setFilas(
+      Object.fromEntries(rem.elementos.map((e) => [e.material, { ...filas[e.material], resultado: 'RECIBIDO' }])),
+    )
+    setErrores({})
+    setError('')
+  }
 
   function revisar() {
     const errs = {}
     for (const e of rem.elementos) {
-      const f = filas[e.id]
-      if (!f.resultado) errs[e.id] = 'Marca si llegó bien o con novedad.'
+      const f = filas[e.material]
+      const x = {}
+      if (!f.resultado) x.resultado = 'Toca «Recibido» o «Con novedad».'
       else if (f.resultado === 'NOVEDAD') {
         const n = Number(String(f.recibido).replace(',', '.'))
-        if (!f.novedad.trim()) errs[e.id] = 'Describe la novedad.'
-        else if (f.recibido === '' || Number.isNaN(n) || n < 0) errs[e.id] = 'Escribe cuánto llegó (puede ser 0).'
-        else if (!e.admite_decimales && !Number.isInteger(n)) errs[e.id] = `En ${e.unidad} la cantidad es entera.`
+        if (f.recibido.trim() === '' || Number.isNaN(n) || n < 0)
+          x.recibido = 'Escribe con números cuánto llegó. Si no llegó nada, escribe 0.'
+        else if (!e.admite_decimales && !Number.isInteger(n))
+          x.recibido = `Escribe un número entero, sin decimales: se cuenta en ${unidadEnTexto(e.unidad, 2)}.`
+        if (!f.novedad.trim()) x.novedad = 'Escribe qué pasó. Por ejemplo: «Llegó roto».'
       }
+      if (Object.keys(x).length) errs[e.material] = x
     }
     setErrores(errs)
-    return Object.keys(errs).length === 0
+    return Object.keys(errs).length
   }
 
   async function firmar() {
     setError('')
-    if (!revisar()) return setError('Revisa los elementos marcados.')
-    if (estaVacia()) return setError('Firma en el recuadro.')
+    const faltan = revisar()
+    if (faltan) {
+      setError(
+        `Falta completar ${plural(faltan, 'elemento', 'elementos')}. Arriba, en rojo, dice qué falta en cada uno.`,
+      )
+      return setIntento((n) => n + 1)
+    }
+    if (estaVacia()) return setError('Falta tu firma: dibújala con el dedo en el recuadro.')
     setEnviando(true)
     try {
       await onListo({
@@ -170,7 +219,7 @@ function Formulario({ rem, onListo }) {
         firmada_en: new Date().toISOString(),
         firma: imagen(),
         elementos: rem.elementos.map((e) => {
-          const f = filas[e.id]
+          const f = filas[e.material]
           return f.resultado === 'RECIBIDO'
             ? { elemento: e.id, resultado: 'RECIBIDO' }
             : {
@@ -189,79 +238,102 @@ function Formulario({ rem, onListo }) {
 
   return (
     <>
-      <section className="card stack" aria-labelledby="elementos-titulo">
-        <div className="fila-entre">
-          <h2 id="elementos-titulo">Confirma cada elemento</h2>
+      {cambio && <AvisoCambio cambio={cambio} />}
+      <section className="stack" aria-labelledby="elementos-titulo">
+        <div className="card stack-sm">
+          <h2 id="elementos-titulo">¿Cómo llegó cada elemento?</h2>
+          <p>
+            Toca «Recibido» si llegó completo y en buen estado. Toca «Con novedad» si faltó, sobró o llegó dañado: ahí
+            escribes qué pasó.
+          </p>
           <button type="button" className="btn btn-sec" onClick={todosRecibidos}>
-            Todo llegó bien
+            <Icono n="check" size={20} /> Todo llegó bien
           </button>
         </div>
-        <ul className="lista-recepcion">
+        <ul className="lista-recepcion" ref={lista}>
           {rem.elementos.map((e) => {
-            const f = filas[e.id]
+            const f = filas[e.material]
+            const x = errores[e.material] || {}
+            const falta = x.resultado || x.recibido || x.novedad
+            const nombre = repetido(e) ? `${e.nombre}, código ${e.codigo}` : e.nombre
             return (
-              <li key={e.id} className="stack-sm">
-                <p>
-                  <strong>
-                    {e.codigo} · {e.nombre}
-                  </strong>{' '}
-                  — {formatearDecimal(Number(e.cantidad))} {etiquetaUnidad(e.unidad)}
-                  {e.observacion && <small className="muted"> · {e.observacion}</small>}
-                </p>
-                <fieldset className="fila-izq">
-                  <legend className="oculto-visual">Resultado de {e.codigo}</legend>
-                  <label className="check">
-                    <input
-                      type="radio"
-                      name={`r-${e.id}`}
-                      checked={f.resultado === 'RECIBIDO'}
-                      onChange={() => cambiar(e.id, { resultado: 'RECIBIDO' })}
-                    />
-                    Recibido
-                  </label>
-                  <label className="check">
-                    <input
-                      type="radio"
-                      name={`r-${e.id}`}
-                      checked={f.resultado === 'NOVEDAD'}
-                      onChange={() => cambiar(e.id, { resultado: 'NOVEDAD' })}
-                    />
-                    Con novedad
-                  </label>
+              <li
+                key={e.material}
+                className={`card stack-sm${falta ? ' con-falta' : ''}`}
+                data-falta={falta ? '' : undefined}
+              >
+                <div>
+                  <h3>{e.nombre}</h3>
+                  {repetido(e) && <p className="muted">Código {e.codigo}</p>}
+                  <p>Enviado: {cantidadConUnidad(e.cantidad, e.unidad)}</p>
+                  {cambio?.cambios[e.material] && (
+                    <p className="msg-aviso">
+                      <Icono n="alerta" size={18} />
+                      {cambio.cambios[e.material]}
+                    </p>
+                  )}
+                  {e.observacion && <p className="muted">Nota de almacén: {e.observacion}</p>}
+                </div>
+                <fieldset aria-describedby={x.resultado ? `falta-${e.id}` : undefined}>
+                  <legend className="oculto-visual">¿Cómo llegó {nombre}?</legend>
+                  <Opcion e={e} f={f} valor="RECIBIDO" texto="Recibido" cambiar={cambiar} />
+                  <Opcion e={e} f={f} valor="NOVEDAD" texto="Con novedad" cambiar={cambiar} />
                 </fieldset>
+                {x.resultado && (
+                  <p className="msg-error" id={`falta-${e.id}`} role="alert">
+                    <Icono n="alerta" size={18} />
+                    {x.resultado}
+                  </p>
+                )}
                 {f.resultado === 'NOVEDAD' && (
-                  <div className="grid2">
-                    <Campo etiqueta={`Cantidad que llegó de ${e.codigo}`} requerido>
+                  <>
+                    <Campo
+                      etiqueta={
+                        <>
+                          ¿Cuánto llegó?<span className="oculto-visual"> {nombre}</span>
+                        </>
+                      }
+                      requerido
+                      error={x.recibido}
+                    >
                       {(a) => (
-                        <input
-                          {...a}
-                          inputMode="decimal"
-                          value={f.recibido}
-                          onChange={(ev) => cambiar(e.id, { recibido: ev.target.value })}
-                        />
+                        <div className="con-unidad">
+                          <input
+                            {...a}
+                            aria-describedby={[`unidad-${e.id}`, a['aria-describedby']].filter(Boolean).join(' ')}
+                            inputMode="decimal"
+                            autoComplete="off"
+                            value={f.recibido}
+                            onChange={(ev) => cambiar(e.material, { recibido: ev.target.value })}
+                          />
+                          <span id={`unidad-${e.id}`}>
+                            <strong>{unidadEnTexto(e.unidad, 2)}</strong> de {formatearDecimal(Number(e.cantidad))}{' '}
+                            {Number(e.cantidad) === 1 ? 'enviado' : 'enviados'}
+                          </span>
+                        </div>
                       )}
                     </Campo>
                     <Campo
-                      etiqueta={`Novedad de ${e.codigo}`}
+                      etiqueta={
+                        <>
+                          ¿Qué pasó?<span className="oculto-visual"> {nombre}</span>
+                        </>
+                      }
                       requerido
-                      ayuda="Daño, cantidad distinta o faltante, incompleto, condiciones distintas…"
+                      error={x.novedad}
+                      ayuda="Por ejemplo: faltaron 2, llegó roto, no es lo que se pidió."
                     >
                       {(a) => (
                         <textarea
                           {...a}
-                          rows={2}
+                          rows={3}
                           maxLength={1000}
                           value={f.novedad}
-                          onChange={(ev) => cambiar(e.id, { novedad: ev.target.value })}
+                          onChange={(ev) => cambiar(e.material, { novedad: ev.target.value })}
                         />
                       )}
                     </Campo>
-                  </div>
-                )}
-                {errores[e.id] && (
-                  <p className="txt-bad" role="alert">
-                    {errores[e.id]}
-                  </p>
+                  </>
                 )}
               </li>
             )
@@ -271,6 +343,12 @@ function Formulario({ rem, onListo }) {
       <section className="card stack-sm" aria-labelledby="firma-titulo">
         <h2 id="firma-titulo">Firma de quien recibe</h2>
         <p className="ayuda">Firmas con tu usuario: queda a tu nombre, con la fecha y la hora.</p>
+        {cambio && (
+          <p className="msg-aviso" role="alert">
+            <Icono n="alerta" size={18} />
+            Almacén cambió esta remisión. Revisa arriba qué cambió y firma{cambio.habiaFirma && ' de nuevo'}.
+          </p>
+        )}
         <div className="firma-caja">
           <canvas
             ref={canvas}
@@ -296,5 +374,52 @@ function Formulario({ rem, onListo }) {
         </div>
       </section>
     </>
+  )
+}
+
+// AUD-119: el detalle, arriba del formulario. Junto a la firma hay otro mensaje, por si la persona ya iba allá
+function AvisoCambio({ cambio }) {
+  const n = Object.keys(cambio.cambios).length
+  return (
+    <section className="card stack-sm aviso-clave" aria-labelledby="cambio-titulo">
+      <h2 id="cambio-titulo">
+        <Icono n="alerta" size={20} /> Almacén cambió esta remisión
+      </h2>
+      <p>
+        Lo que ya marcaste y escribiste sigue aquí.{' '}
+        {n > 0
+          ? `Revisa ${n === 1 ? 'el elemento que cambió: lo dice' : `los ${n} elementos que cambiaron: lo dice`} debajo del nombre.`
+          : cambio.quitados.length === 0 && 'Los elementos y las cantidades son los mismos.'}
+        {cambio.habiaFirma && ' Tu firma se borró porque la remisión es otra: vuelve a firmar.'}
+      </p>
+      {cambio.quitados.length > 0 && (
+        <>
+          <p>Ya no vienen en la remisión:</p>
+          <ul>
+            {cambio.quitados.map((q) => (
+              <li key={q.material}>
+                {q.nombre}
+                {q.escrito && `. Habías escrito: «${q.escrito}»`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+// Botón grande de una opción: se toca con el dedo, de pie y con guantes. Es un radio de verdad (teclado y lector)
+function Opcion({ e, f, valor, texto, cambiar }) {
+  return (
+    <label className="opcion-recepcion">
+      <input
+        type="radio"
+        name={`r-${e.id}`}
+        checked={f.resultado === valor}
+        onChange={() => cambiar(e.material, { resultado: valor })}
+      />
+      {texto}
+    </label>
   )
 }

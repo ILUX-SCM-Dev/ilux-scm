@@ -25,9 +25,9 @@ const fila = (n, extra = {}) => ({
   tipo_cotizacion: false,
   ...extra,
 })
-const montar = () =>
+const montar = (dir = '/panel-solicitudes') =>
   render(
-    <MemoryRouter initialEntries={['/panel-solicitudes']}>
+    <MemoryRouter initialEntries={[dir]}>
       <Routes>
         <Route path="/panel-solicitudes" element={<PanelSolicitudes />} />
         <Route path="/solicitudes/:id" element={<p>DETALLE</p>} />
@@ -63,10 +63,43 @@ describe('Panel de la líder (#33)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'AUTORIZADA')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA'))
     await userEvent.selectOptions(screen.getByLabelText('Cotización'), '1')
-    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?estado=AUTORIZADA&cotizacion=1'))
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?cotizacion=1&estado=AUTORIZADA'))
     await userEvent.type(screen.getByLabelText('Buscar'), '0042')
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?q=0042&cotizacion=1'))
     expect(screen.getByLabelText('Estado')).toBeDisabled()
+  })
+
+  it('AUD-105: abre con los filtros de la dirección; un estado que no existe vuelve a «Por atender»', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    const { unmount } = montar('/panel-solicitudes?estado=DEVUELTA&proyecto=7')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?proyecto=7&estado=DEVUELTA'))
+    expect(screen.getByLabelText('Estado')).toHaveValue('DEVUELTA')
+    unmount()
+    montar('/panel-solicitudes?estado=NADA')
+    expect(screen.getByLabelText('Estado')).toHaveValue('atender')
+  })
+
+  it('D32: abre con los filtros de una cifra del tablero, dice cuántas hay y deja quitarlos', async () => {
+    api.get.mockResolvedValue({ results: [fila(1)], count: 7, next: null })
+    montar('/panel-solicitudes?estado=todas&enviada_desde=2030-01-01&enviada_hasta=2030-01-31')
+    await waitFor(() =>
+      expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?enviada_desde=2030-01-01&enviada_hasta=2030-01-31'),
+    )
+    expect(await screen.findByText('7 solicitudes')).toBeInTheDocument()
+    expect(screen.getByLabelText('Estado')).toHaveDisplayValue('Todos los estados')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Quitar el filtro: Enviadas del 01/01/2030 al 31/01/2030' }),
+    )
+    // Sin ese filtro la lista no muestra todo: vuelve a lo por atender (#33)
+    await waitFor(() => expect(screen.getByLabelText('Estado')).toHaveDisplayValue('Por atender'))
+    expect(screen.queryByRole('option', { name: 'Todos los estados' })).toBeNull()
+  })
+
+  it('D32: las que se vencen salen por fecha requerida', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar('/panel-solicitudes?estado=todas&vence=1')
+    await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/solicitudes/?vence=1&orden=requerida'))
+    expect(screen.getByText('Se necesitan en 2 días o ya se pasó la fecha')).toBeInTheDocument()
   })
 
   it('#170: más filtros por proyecto, cliente y fechas, junto con el estado', async () => {

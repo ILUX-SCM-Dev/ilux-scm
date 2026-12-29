@@ -8,11 +8,14 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
-from rest_framework.throttling import ScopedRateThrottle
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 
 from auditoria.models import Registro
+from config.settings import base
 
 CLAVE = "Clave-Buena-2026"
+# Los de verdad: la configuración de pruebas los apaga
+LIMITES = dict(base.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"])
 
 
 @mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"login": "3/min"})
@@ -58,3 +61,35 @@ class IpDelClienteTests(TestCase):
         orden = (settings.BASE_DIR.parent / "Dockerfile").read_text(encoding="utf-8").split("CMD")[-1]
         segundos = re.search(r'"--timeout-keep-alive", "(\d+)"', orden)
         self.assertGreater(int(segundos[1]) if segundos else 5, 60)
+
+
+class LecturasPublicasTests(TestCase):
+    """AUD-91: el nombre, el logo y el token CSRF no gastan el límite de quien no tiene sesión."""
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        p = mock.patch.object(SimpleRateThrottle, "THROTTLE_RATES", LIMITES)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def leer(self, ruta, veces=1):
+        return {APIClient().get(ruta).status_code for _ in range(veces)}
+
+    def test_una_oficina_con_una_sola_ip_no_se_queda_sin_logo_ni_sin_entrar(self):
+        for ruta in ("/api/configuracion/publica/", "/api/configuracion/logo/", "/api/auth/csrf/"):
+            self.assertNotIn(429, self.leer(ruta, 150), ruta)
+
+    def test_siguen_teniendo_limite(self):
+        with mock.patch.dict(LIMITES, publica="5/min"):
+            self.assertEqual(self.leer("/api/configuracion/publica/", 5), {200})
+            self.assertEqual(self.leer("/api/auth/csrf/"), {429})  # las tres comparten la cuenta
+
+    def test_el_de_inicio_de_sesion_sigue_igual(self):
+        self.leer("/api/configuracion/publica/", 150)
+        self.assertEqual((LIMITES["anon"], LIMITES["login"]), ("120/min", "30/min"))
+        intentos = [
+            APIClient().post("/api/auth/login/", {"username": f"x{i}", "password": "mala"}, format="json").status_code
+            for i in range(31)
+        ]
+        self.assertEqual(intentos, [400] * 30 + [429])

@@ -3,6 +3,7 @@ import { useApp } from '../contexto.jsx'
 import { CAIDAS, entidadDe } from '../sinconexion/cola.js'
 import { fmtFecha } from '../util.js'
 import Icono from '../componentes/Icono.jsx'
+import { plural } from '../formato.js'
 
 // Lo hecho sin señal que todavía no llega al servidor (#25). Se envía solo, en orden, al volver la conexión.
 export default function Pendientes() {
@@ -62,7 +63,7 @@ export default function Pendientes() {
                     : c.estado === 'bloqueada'
                       ? 'Detenida: depende de una acción rechazada'
                       : c.intentos
-                        ? `Pendiente · ${c.intentos} intento(s)`
+                        ? `Pendiente · ${plural(c.intentos, 'intento', 'intentos')}`
                         : 'Pendiente'}
                 </small>
                 {c.error && (

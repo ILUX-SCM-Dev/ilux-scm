@@ -8,4 +8,7 @@ CHANNEL_LAYERS = {"default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
 
 # Las pruebas hacen cientos de peticiones seguidas desde la misma IP: ahí el límite no aplica
 # (las pruebas del límite lo fijan ellas mismas)
-REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"] = {"anon": None, "user": None, "login": None}  # noqa: F405
+REST_FRAMEWORK = {
+    **REST_FRAMEWORK,  # noqa: F405
+    "DEFAULT_THROTTLE_RATES": {"anon": None, "user": None, "login": None, "publica": None},
+}

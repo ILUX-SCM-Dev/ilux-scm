@@ -34,6 +34,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from catalogo.nombres import nombrar_foto
 from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa
 
@@ -68,6 +69,13 @@ def token_qr(rem):
     puede inventar. Es siempre el mismo para una remisión (#48): sin señal, el celular lo reconoce por el uuid entre
     las remisiones que tiene descargadas, y el servidor comprueba la firma al sincronizar."""
     return signing.Signer(salt=SAL_QR).sign(str(rem.pk))
+
+
+# Quien lo lee está en la obra: qué hoja buscar y dónde está el código (AUD-115). El QR va al final de `generar_pdf`
+QR_NO_ES_REMISION = (
+    "Ese código no es de una remisión. Busca la hoja que dice «Remisión de materiales», la que trae el conductor: "
+    "el código QR está al final, abajo a la derecha."
+)
 
 
 def remision_de_token(token):
@@ -276,6 +284,7 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         ]
     ]
     observaciones = []
+    nombres = nombrar_foto(d["elementos"])  # en las observaciones, por su nombre (AUD-112)
     from recepcion.servicios import aviso_otra_version, firmo_la_version  # recepcion importa remisiones
 
     rec = getattr(rem, "recepcion", None) if not oficial else None
@@ -307,10 +316,10 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             ]
         )
         if e.get("observacion"):
-            observaciones.append(f"{e['codigo']}: {e['observacion']}")
+            observaciones.append(f"{nombres[e['material']]}: {e['observacion']}")
         x = recibidos.get(e["material"])
         if x is not None and x.novedad:
-            observaciones.append(f"Novedad {e['codigo']}: {x.novedad}")
+            observaciones.append(f"Novedad en {nombres[e['material']]}: {x.novedad}")
     tabla = Table(
         filas,
         colWidths=[ancho * w for w in (0.1, 0.09, 0.45, 0.09, 0.09, 0.09, 0.09)],
@@ -473,10 +482,11 @@ def generar_excel(rem, version=None):
     if rec is not None and not firmo_la_version(rec, mostrada):
         datos.append(("Recepción", aviso_otra_version(rec, mostrada)))  # RN8 (#157)
     elif rec is not None:
+        nombres = nombrar_foto(d["elementos"])
         recibidos_excel = {x.elemento.material_id: x.recibido for x in rec.elementos.select_related("elemento")}
         datos.append(("Recibido por", f"{rec.firmante} · {_fecha(rec.firmada_en_dispositivo or rec.recibida_en)}"))
         datos += [
-            (f"Novedad {x.elemento.material.codigo}", x.novedad)
+            (f"Novedad en {nombres.get(x.elemento.material_id, x.elemento.material.nombre)}", x.novedad)
             for x in rec.elementos.select_related("elemento__material")
             if x.novedad
         ]
