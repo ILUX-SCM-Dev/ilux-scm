@@ -137,6 +137,15 @@ function Formulario({ rem, onListo }) {
   const [errores, setErrores] = useState({})
   const [enviando, setEnviando] = useState(false)
   const lista = useRef(null)
+  const [intento, setIntento] = useState(0)
+  // Se lleva a la persona al primero que falta: en el celular queda fuera de la vista. Va apenas salen los errores, sin
+  // esperar: si el cursor saltara un instante después, se perdería lo que ya empezó a escribir
+  useEffect(() => {
+    if (!intento) return
+    const primero = lista.current?.querySelector('[data-falta]')
+    primero?.scrollIntoView?.({ block: 'start' })
+    primero?.querySelector('[aria-invalid], input')?.focus({ preventScroll: true })
+  }, [intento])
   // AUD-112: quien recibe no conoce los códigos. Solo sale si hay dos elementos con el mismo nombre
   const repetido = conNombreRepetido(rem.elementos)
   const cambiar = (id, parcial) => {
@@ -177,12 +186,7 @@ function Formulario({ rem, onListo }) {
       setError(
         `Falta completar ${plural(faltan, 'elemento', 'elementos')}. Arriba, en rojo, dice qué falta en cada uno.`,
       )
-      // Se lleva a la persona al primero que falta: en el celular queda fuera de la vista
-      return requestAnimationFrame(() => {
-        const primero = lista.current?.querySelector('[data-falta]')
-        primero?.scrollIntoView?.({ block: 'start' })
-        primero?.querySelector('[aria-invalid], input')?.focus({ preventScroll: true })
-      })
+      return setIntento((n) => n + 1)
     }
     if (estaVacia()) return setError('Falta tu firma: dibújala con el dedo en el recuadro.')
     setEnviando(true)
