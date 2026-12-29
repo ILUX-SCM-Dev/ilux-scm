@@ -81,7 +81,8 @@ export default function RecibirRemision({ token }) {
         <h1>Recibir remisión N.º {rem.numero_texto}</h1>
         <p className="muted">
           {rem.proyecto_nombre}
-          {rem.cliente_nombre ? ` · ${rem.cliente_nombre}` : ''} · solicitud {rem.solicitud_numero}
+          {rem.cliente_nombre ? ` · ${rem.cliente_nombre}` : ''} · solicitud{' '}
+          <span className="sin-corte">{rem.solicitud_numero}</span>
           {rem.conductor ? ` · la trajo ${rem.conductor}` : ''}
         </p>
         {desdeCelular && <p className="ayuda">Sin señal: datos guardados en este celular.</p>}

@@ -56,7 +56,7 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     ])
     montar(sol('EN_PROCESO_DESPACHO'))
     expect(await screen.findByRole('button', { name: /Seguir preparando/ })).toBeInTheDocument()
-    expect(screen.getByText(/En preparación · 2 elementos · Andrés/)).toBeInTheDocument()
+    expect(screen.getByRole('listitem')).toHaveTextContent(/En preparación · 2 elementos · Andrés/)
   })
 
   it('la líder ve los despachos pero no prepara', async () => {
@@ -204,7 +204,8 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     // Despachar no sube la versión, pero llega el aviso de esa remisión
     rutas([{ ...r1, estado: 'DESPACHADA', estado_nombre: 'Despachada', conductor: 'Ana' }], saldo('30'))
     window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id: 'r1' } }))
-    expect(await screen.findByText(/Despachada · lleva Ana/)).toBeInTheDocument()
+    expect(await screen.findByText('Despachada')).toHaveClass('estado')
+    expect(screen.getByRole('listitem')).toHaveTextContent(/Despachada · lleva Ana · 1 elemento · /) // AUD-111
   })
 
   it('AUD-38: una respuesta vieja que llega tarde no pisa el saldo nuevo', async () => {

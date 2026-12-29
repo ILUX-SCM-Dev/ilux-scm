@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api, descargar } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
+import Estado from '../componentes/Estado.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
-import { formatearDecimal } from '../formato.js'
+import { formatearDecimal, plural } from '../formato.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
@@ -89,11 +90,11 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
           <ul className="historial">
             {lista.map((r) => (
               <li key={r.id}>
-                <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link> ·{' '}
-                {r.estado_nombre}
+                <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link>{' '}
+                <Estado estado={r.estado} nombre={r.estado_nombre} />
                 {r.conductor && ` · lleva ${r.conductor}`}
-                {r.es_ultima ? ' · última' : ''} · {r.total_elementos} elementos · {r.creada_por_nombre},{' '}
-                {fmtFecha(r.generada_en || r.creada_en)}
+                {r.es_ultima ? ' · última' : ''} · {plural(r.total_elementos, 'elemento', 'elementos')} ·{' '}
+                {r.creada_por_nombre}, {fmtFecha(r.generada_en || r.creada_en)}
                 {r.estado !== 'EN_PREPARACION' && (
                   <button
                     type="button"

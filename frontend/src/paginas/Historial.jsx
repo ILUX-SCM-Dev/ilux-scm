@@ -219,7 +219,9 @@ export default function Historial() {
               <td>
                 <Link to={`/despachos/${r.id}`}>{r.numero_texto}</Link>
               </td>
-              <td>{r.solicitud_numero}</td>
+              <td>
+                <span className="sin-corte">{r.solicitud_numero}</span>
+              </td>
               <td>{r.proyecto_nombre}</td>
               <td>{fmtFecha(r.generada_en)}</td>
               <td>{r.conductor || '—'}</td>

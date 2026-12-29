@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { coincide, formatearDecimal, formatearEntero, leerDecimal, leerEntero, normalizar } from './formato.js'
+import { coincide, formatearDecimal, formatearEntero, leerDecimal, leerEntero, normalizar, plural } from './formato.js'
+
+it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
+  expect([0, 1, 2, 1500].map((n) => plural(n, 'elemento', 'elementos'))).toEqual([
+    '0 elementos',
+    '1 elemento',
+    '2 elementos',
+    '1.500 elementos',
+  ])
+})
 
 describe('enteros', () => {
   it('pone puntos de miles', () => {
