@@ -74,6 +74,16 @@
   --alto-nav: 64px;
   /* Se toca con el dedo, de pie y en la obra: botones y campos de 48 px (AUD-112) */
   --alto-control: 48px;
+
+  /* Capas, de abajo hacia arriba (AUD-113). Ningún z-index va suelto: lo revisa estilos.test.js */
+  --capa-dentro: 1; /* algo encima de su propia tarjeta: pestañas, firma, marca */
+  --capa-barra: 10; /* barras pegadas al borde mientras se llena un formulario */
+  --capa-lista: 20; /* listas que se abren al escribir */
+  --capa-menu: 30; /* el menú principal: arriba en computador, abajo en el celular */
+  --capa-avisos: 40; /* el panel de la campana tapa el menú, no al revés */
+  --capa-dialogo: 50;
+  --capa-mensaje: 60; /* «Guardado»: se ve también con un diálogo abierto */
+  --capa-saltar: 100; /* «Saltar al contenido», con el teclado */
 }
 
 * {
@@ -212,7 +222,7 @@ code {
   position: absolute;
   left: var(--s4);
   top: -64px;
-  z-index: 100;
+  z-index: var(--capa-saltar);
   background: var(--negro);
   color: #fff;
   padding: var(--s3) var(--s4);
@@ -444,7 +454,7 @@ code {
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 30;
+  z-index: var(--capa-menu);
   display: flex;
   background: var(--superficie);
   border-top: 1px solid var(--linea);
@@ -1302,7 +1312,7 @@ label.btn:focus-within {
   margin: 4px 0 0;
   padding: 0;
   position: absolute;
-  z-index: 15;
+  z-index: var(--capa-lista);
   left: 0;
   right: 0;
   background: var(--superficie);
@@ -1415,7 +1425,7 @@ label.btn:focus-within {
 .barra-accion {
   position: sticky;
   bottom: calc(var(--alto-nav) + env(safe-area-inset-bottom));
-  z-index: 10;
+  z-index: var(--capa-barra);
   margin: 0 calc(var(--s4) * -1);
   padding: var(--s3) var(--s4);
   background: var(--superficie);
@@ -1820,7 +1830,7 @@ label.btn:focus-within {
 .tabs-caja::before,
 .tabs-caja::after {
   position: absolute;
-  z-index: 1;
+  z-index: var(--capa-dentro);
   top: 0;
   bottom: 1px;
   width: 48px;
@@ -1964,7 +1974,7 @@ label.btn:focus-within {
   position: fixed;
   inset: 0;
   background: rgba(28, 27, 27, 0.6);
-  z-index: 50;
+  z-index: var(--capa-dialogo);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -2057,7 +2067,7 @@ label.btn:focus-within {
   padding: 0;
   background: transparent;
   position: relative;
-  z-index: 1;
+  z-index: var(--capa-dentro);
 }
 .firma-hint {
   position: absolute;
@@ -2068,7 +2078,7 @@ label.btn:focus-within {
   color: var(--tinta-3);
   pointer-events: none;
   font-size: 1.0625rem;
-  z-index: 2;
+  z-index: var(--capa-dentro);
 }
 
 .toast {
@@ -2085,7 +2095,7 @@ label.btn:focus-within {
   color: #fff;
   padding: var(--s3) var(--s4);
   border-radius: var(--r-control);
-  z-index: 60;
+  z-index: var(--capa-mensaje);
   max-width: 92vw;
   font-size: 1rem;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
@@ -2259,7 +2269,7 @@ label.btn:focus-within {
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 5;
+  z-index: var(--capa-lista);
 }
 .seg:last-child::after {
   left: auto;
@@ -2328,7 +2338,7 @@ label.btn:focus-within {
 }
 .acceso-panel {
   position: relative;
-  z-index: 1;
+  z-index: var(--capa-dentro);
   flex: 1;
   display: flex;
   align-items: center;
@@ -2689,7 +2699,7 @@ fieldset.grupo-solicitud {
   bottom: 0;
   padding: 0.75rem 0;
   background: var(--fondo);
-  z-index: 2;
+  z-index: var(--capa-barra);
 }
 
 /* Campana de notificaciones (#66) */
@@ -2717,7 +2727,7 @@ fieldset.grupo-solicitud {
   position: absolute;
   right: 0;
   top: calc(100% + 0.4rem);
-  z-index: 20;
+  z-index: var(--capa-avisos);
   width: min(22rem, 90vw);
   max-height: 70vh;
   overflow: auto;

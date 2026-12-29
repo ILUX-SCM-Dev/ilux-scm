@@ -16,3 +16,14 @@ it('ninguna etiqueta usa .fila-izq', () => {
   expect(malas.map(([ruta]) => ruta)).toEqual([])
   expect(Object.keys(fuentes).length).toBeGreaterThan(20) // que de verdad haya leído los archivos
 })
+
+// AUD-113: el panel de la campana (20) quedaba debajo del menú (30) porque los números estaban sueltos
+it('AUD-113: las capas salen de variables y van en orden', () => {
+  const sueltos = [...estilos.matchAll(/z-index:\s*([^;]+);/g)].map((m) => m[1]).filter((v) => !/^var\(--capa-/.test(v))
+  expect(sueltos).toEqual([])
+  const capas = Object.fromEntries([...estilos.matchAll(/--capa-([a-z]+): (\d+);/g)].map((m) => [m[1], Number(m[2])]))
+  const orden = ['dentro', 'barra', 'lista', 'menu', 'avisos', 'dialogo', 'mensaje', 'saltar']
+  expect(Object.keys(capas).sort((a, b) => capas[a] - capas[b])).toEqual(orden)
+  const de = (selector) => new RegExp(`^\\${selector} \\{[^}]*z-index: var\\(--capa-([a-z]+)\\)`, 'm').exec(estilos)[1]
+  expect([de('.nav'), de('.campana-panel'), de('.modal-fondo')]).toEqual(['menu', 'avisos', 'dialogo'])
+})
