@@ -21,7 +21,7 @@ from rest_framework.views import APIView
 
 from auditoria.models import Registro
 from auditoria.servicios import registrar
-from config.red import LimitePorVista
+from config.red import LimitePorVista, LimitePublico
 from configuracion.models import Empresa
 from notificaciones.eventos import cerrar_sesion
 
@@ -36,6 +36,7 @@ class CsrfView(APIView):
 
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [LimitePublico]
 
     def get(self, request):
         return Response(status=status.HTTP_204_NO_CONTENT)

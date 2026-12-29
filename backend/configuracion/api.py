@@ -8,6 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.red import LimitePublico
 from cuentas.permisos import Puede, PuedeEscribir
 
 from . import consecutivos, servicios
@@ -54,6 +55,7 @@ def datos_publicos(e):
 class PublicaView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [LimitePublico]
 
     def get(self, request):
         return Response(datos_publicos(Empresa.actual()))
@@ -85,6 +87,9 @@ class LogoView(APIView):
 
     def get_authenticators(self):
         return [] if self.request.method == "GET" else super().get_authenticators()
+
+    def get_throttles(self):
+        return [LimitePublico()] if self.request.method == "GET" else super().get_throttles()
 
     def get(self, request):
         e = Empresa.actual()
