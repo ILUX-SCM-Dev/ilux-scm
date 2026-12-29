@@ -24,10 +24,10 @@ Al entrar ves las solicitudes autorizadas. **Primero salen las que se necesitan 
 
    <img src="img/alm_generar.png" width="480" alt="Diálogo Generar la remisión con la casilla de última remisión">
 
-5. Descarga el **PDF** e imprímelo: lleva el QR que van a escanear en la obra.
+5. Descarga el **PDF de la remisión** e imprímelo: al final, abajo a la derecha, lleva el código QR que van a escanear en la obra. El de la solicitud no lo tiene.
 6. Escribe el nombre del **conductor** y toca **Despachar**.
 
-   ![Remisión generada, con los botones PDF y Excel y el campo Conductor](img/alm_despachar.png)
+   ![Remisión generada, con el campo Conductor y el botón Despachar](img/alm_despachar.png)
 
 Desde ese momento la puede recibir cualquier operativo que escanee el QR. Si se te olvida **Despachar** y alguien la escanea en la obra, te llega un aviso: ábrelo y despáchala.
 
