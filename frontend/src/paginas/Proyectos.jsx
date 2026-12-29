@@ -246,7 +246,9 @@ export default function Proyectos() {
                 {p.nombre}
                 {p.archivado && <span className="pill pill-gray"> Archivado</span>}
               </td>
-              <td>{p.codigo || '—'}</td>
+              <td>
+                <span className="sin-corte">{p.codigo || '—'}</span>
+              </td>
               <td>{p.cliente_nombre}</td>
               <td>
                 <div className="fila-izq">

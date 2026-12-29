@@ -183,6 +183,12 @@ code {
 .sin-corte {
   white-space: nowrap;
 }
+/* En la tarjeta del celular sí se puede partir: hay números de proyecto de hasta 40 letras */
+@media (max-width: 719px) {
+  td .sin-corte {
+    white-space: normal;
+  }
+}
 
 /* ---------- Foco visible (teclado) ---------- */
 :focus {
