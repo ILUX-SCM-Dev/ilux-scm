@@ -307,8 +307,11 @@ class SolicitudesTests(APITestCase):
         self.assertEqual(r.json()["estado"], E.PENDIENTE_APROBACION_CLIENTE)
         r = self.post(self.lider, s, "aprobacion-cliente")
         self.assertEqual(r.json()["estado"], E.PENDIENTE_AUTORIZACION)
+        # AUD-114: la pantalla explica qué pasa al aprobar con lo que dice el servidor
+        self.assertTrue(self.como(self.lider).get(f"/api/solicitudes/{s['id']}/").json()["espera_aprobacion_cliente"])
         Empresa.objects.filter(pk=1).update(aprobacion_cliente_con_cotizacion=False)
         s2 = self.enviada(tipo_cotizacion=True)
+        self.assertFalse(self.como(self.lider).get(f"/api/solicitudes/{s2['id']}/").json()["espera_aprobacion_cliente"])
         self.assertEqual(self.post(self.lider, s2, "aprobar-revision").json()["estado"], E.PENDIENTE_AUTORIZACION)
 
     def test_el_admin_no_firma_por_otros(self):

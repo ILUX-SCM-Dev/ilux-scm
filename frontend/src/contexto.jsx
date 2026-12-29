@@ -70,7 +70,7 @@ export function AppProvider({ children }) {
   }, [])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => setToast(null), 4200)
+    const t = setTimeout(() => setToast(null), Math.max(4200, String(toast.texto).length * 80)) // un texto largo se lee con calma
     return () => clearTimeout(t)
   }, [toast])
 

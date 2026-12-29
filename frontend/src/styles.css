@@ -2863,6 +2863,26 @@ fieldset.grupo-solicitud {
   cursor: pointer;
 }
 
+/* Qué falta y quién lo hace (AUD-114): bajo el estado, en el detalle de la solicitud y de la remisión */
+.que-sigue {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 46rem;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-panel);
+}
+.que-sigue svg {
+  flex: none;
+  margin-top: 2px;
+}
+.que-sigue-toca {
+  background: var(--ambar-tinte);
+  border-color: var(--ambar-borde);
+}
+
 /* Recepción (#48–#50, AUD-112): cada elemento en su tarjeta, con el nombre grande y dos botones anchos */
 .lista-recepcion,
 .lista-simple {

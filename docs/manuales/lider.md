@@ -28,7 +28,9 @@ Abre una y elige:
 Al tocar **Aprobar** tienes dos opciones:
 
 - **Aprobar y firmar:** firmas en el recuadro y pasa directo a almacén.
-- **Aprobar sin firmar:** queda «Pendiente de autorización» para que la firme el director. También puedes firmarla tú después.
+- **Aprobar sin firmar:** queda «Pendiente de autorización». **Almacén no la ve** hasta que la firmes tú o la firme la directora.
+
+Bajo el estado de cada solicitud, la app dice **qué falta y a quién le toca**.
 
 <img src="img/lid_firma.png" width="480" alt="Diálogo para aprobar la revisión con el recuadro de firma">
 

@@ -475,6 +475,11 @@ def devolver(usuario, sol, comentario, version=None, request=None):
     return sol
 
 
+def espera_cliente(sol):
+    """Con la casilla Cotización y la opción activa en la empresa (D20), el cliente aprueba antes de autorizar."""
+    return sol.tipo_cotizacion and Empresa.actual().aprobacion_cliente_con_cotizacion
+
+
 @transaction.atomic
 def aprobar_revision(usuario, sol, firma=None, version=None, request=None):
     """Sin firma: queda Pendiente de autorización para el director. Con firma (Q2): Autorizada.
@@ -490,7 +495,7 @@ def aprobar_revision(usuario, sol, firma=None, version=None, request=None):
     _exigir_requisitos(sol)  # antes de guardar la firma: un rechazo no deja nada a medias
     if firma:
         _firma(sol, usuario, firma)
-    if sol.tipo_cotizacion and Empresa.actual().aprobacion_cliente_con_cotizacion:
+    if espera_cliente(sol):
         _cambiar(sol, E.PENDIENTE_APROBACION_CLIENTE, usuario, request, detalle="Aprobó la revisión")
     elif firma:
         _cambiar(sol, E.AUTORIZADA, usuario, request, detalle="Aprobó y firmó")

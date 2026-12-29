@@ -35,7 +35,7 @@ Si no has terminado, toca **Guardar borrador** y sigue después. ¿No aparece un
 
 ## Seguir tus pedidos
 
-En **Solicitudes** están todos los tuyos, con su estado:
+En **Solicitudes** están todos los tuyos, con su estado. Al abrir uno, la app dice **qué falta y a quién le toca**:
 
 | Estado | Qué significa |
 |---|---|
