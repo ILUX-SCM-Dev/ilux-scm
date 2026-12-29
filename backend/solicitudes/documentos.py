@@ -57,6 +57,7 @@ TIPOS = [
     ("tipo_equipo_seguridad", "Equipo de seguridad"),
     ("tipo_cotizacion", "Cotización"),
 ]
+SERVICIO = "Número de servicio"
 VERDES = {E.AUTORIZADA, E.EN_PROCESO_DESPACHO, E.REMISIONADA}
 
 
@@ -101,7 +102,7 @@ def datos_generales(sol, v):
         ("Solicitante", v["solicitante"]),
         ("Fecha requerida", _dia(date.fromisoformat(v["fecha_requerida"]) if v["fecha_requerida"] else None)),
         ("Enviada", _fecha(sol.enviada_en)),
-        ("Número de servicio", str(v["numero_servicio"]) if v["numero_servicio"] else "—"),
+        (SERVICIO, v["numero_servicio"] or "—"),  # el número va sin formato: cada documento le pone los puntos
         ("Cotización interna", v["numero_cotizacion_interna"] or "—"),
         ("Tipo", ", ".join(t for k, t in TIPOS if v["tipos"].get(k)) or "—"),
     ]
@@ -123,7 +124,7 @@ def datos_operativos(v):
 def origen(sol, v):
     """Una línea que dice de dónde salen los datos del documento (AUD-16)."""
     if v["fuente"] == "firmada":
-        return f"Contenido tal como se firmó (versión {v['version_firmada']} de la solicitud)."
+        return "Datos como estaban al momento de la firma."
     if v["fuente"] == "actual_firma_antigua":
         return (
             "Firmada antes de guardar el contenido firmado: el documento usa los datos actuales del catálogo "
@@ -175,17 +176,38 @@ def _chip(sol):
     return chip
 
 
-def _bloque_datos(pares, ancho):
-    """Datos en dos columnas sobre fondo gris: etiqueta arriba, valor abajo."""
-    filas = []
-    for i in range(0, len(pares), 2):
-        par = pares[i : i + 2] + ([("", "")] if len(pares[i : i + 2]) == 1 else [])
-        filas.append([Paragraph(_escape(t), ST["etq"]) for t, _ in par])
-        filas.append([Paragraph(_escape(v), ST["valor"]) for _, v in par])
-    t = Table(filas, colWidths=[ancho * 0.5, ancho * 0.5])
+def _valor(dato, valor):
+    # El número de servicio va como en la app: con puntos de miles, en rojo y negrita (AUD-116)
+    if dato == SERVICIO and valor != "—":
+        return Paragraph(f'<font name="{F["neg"]}" color="{MAL.hexval()}">{_fmt_cantidad(valor)}</font>', ST["valor"])
+    return Paragraph(_escape(valor), ST["valor"])
+
+
+# Cuántas columnas ocupa cada dato, fila por fila; todas las filas suman lo mismo. Los nombres largos llevan más ancho
+# y así una solicitud corta cabe en una hoja (AUD-116)
+ANCHOS_GENERALES = [(2, 2), (1, 1, 1, 1), (1, 3)]
+ANCHOS_OPERATIVOS = [(1, 1, 1, 1, 1, 2, 1)]
+
+
+def _bloque_datos(pares, anchos, ancho):
+    """Datos sobre fondo gris: etiqueta arriba, valor abajo."""
+    filas, uniones, pendientes = [], [], list(pares)
+    for fila in anchos:
+        etiquetas, valores = [], []
+        for columnas in fila:
+            dato, valor = pendientes.pop(0)
+            if columnas > 1:
+                desde, hasta = len(etiquetas), len(etiquetas) + columnas - 1
+                uniones += [("SPAN", (desde, n), (hasta, n)) for n in (len(filas), len(filas) + 1)]
+            etiquetas += [Paragraph(_escape(dato), ST["etq"])] + [""] * (columnas - 1)
+            valores += [_valor(dato, valor)] + [""] * (columnas - 1)
+        filas += [etiquetas, valores]
+    t = Table(filas, colWidths=[ancho / sum(anchos[0])] * sum(anchos[0]))
     t.setStyle(
         TableStyle(
             [
+                *uniones,
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
                 ("BACKGROUND", (0, 0), (-1, -1), FONDO),
                 ("BOX", (0, 0), (-1, -1), 0.6, LINEA),
                 ("TOPPADDING", (0, 0), (-1, -1), 2.5),
@@ -273,7 +295,7 @@ def generar_pdf(sol, ver_firmas):
     )
     v = vista(sol)
     story += [cab, Spacer(1, 1.5 * mm), P(origen(sol, v), "peq"), Spacer(1, 3 * mm)]
-    story += [_bloque_datos(datos_generales(sol, v), ancho), Spacer(1, 6 * mm)]
+    story += [_bloque_datos(datos_generales(sol, v), ANCHOS_GENERALES, ancho), Spacer(1, 4 * mm)]
 
     if sol.estado == E.CANCELADA:
         story += [
@@ -315,7 +337,7 @@ def generar_pdf(sol, ver_firmas):
         )
     )
     story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), tabla, Spacer(1, 2 * mm)]
-    story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 5 * mm)]
+    story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 3 * mm)]
 
     actividades = v["actividades"]
     if actividades:
@@ -335,10 +357,10 @@ def generar_pdf(sol, ver_firmas):
             [
                 P("Información operativa del servicio", "etq"),
                 Spacer(1, 1.5 * mm),
-                _bloque_datos(datos_operativos(v), ancho),
+                _bloque_datos(datos_operativos(v), ANCHOS_OPERATIVOS, ancho),
             ]
         ),
-        Spacer(1, 6 * mm),
+        Spacer(1, 4 * mm),
     ]
 
     aprobacion = _aprobacion(sol)
@@ -354,15 +376,29 @@ def generar_pdf(sol, ver_firmas):
     # Firmas de autorización (D1: la imagen solo para quien puede verla)
     bloque = [P("Autorización", "etq"), Spacer(1, 2 * mm)]
     auts = _autorizaciones(sol)
-    if auts:
+    if auts and not ver_firmas:
+        # Sin línea ni espacio vacío: parecía que faltaba firmar (AUD-116)
+        for a in auts:
+            texto = (
+                f"<b>Autorizada con firma en el SCM</b> por {_escape(a.firmante)}, {_escape(a.get_tipo_display())}, "
+                f"el {_fecha(a.fecha)}."
+            )
+            bloque += [_aviso(texto, OK, OK_FONDO, ancho), Spacer(1, 1.5 * mm)]
+        bloque.append(
+            P(
+                "La imagen de la firma no sale en esta copia: solo la ven la líder, el director y el administrador.",
+                "peq",
+            )
+        )
+    elif auts:
         celdas = []
         for a in auts:
             pie = Paragraph(
                 f"<b>{_escape(a.firmante)}</b><br/>{_escape(a.get_tipo_display())}<br/>Firmó el {_fecha(a.fecha)}",
                 ST["peq"],
             )
-            # Imagen (o espacio) sobre la línea; debajo, quién firmó
-            celda = Table([[_imagen_firma(a) if ver_firmas else Spacer(1, 6 * mm)], [pie]], colWidths=[ancho * 0.44])
+            # Imagen sobre la línea; debajo, quién firmó
+            celda = Table([[_imagen_firma(a)], [pie]], colWidths=[ancho * 0.44])
             celda.setStyle(
                 TableStyle(
                     [
@@ -386,11 +422,6 @@ def generar_pdf(sol, ver_firmas):
             )
         )
         bloque.append(firmas)
-        if not ver_firmas:
-            bloque += [
-                Spacer(1, 1.5 * mm),
-                P("La imagen de la firma solo la ven la líder, el director y el administrador.", "peq"),
-            ]
     else:
         cancelada = sol.estado == E.CANCELADA
         bloque.append(P("Se canceló antes de firmarse." if cancelada else "Sin firma de autorización todavía.", "peq"))

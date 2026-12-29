@@ -116,7 +116,7 @@ class IntegridadDocumentosTests(Base, APITestCase):
         datos, filas = despues
         self.assertEqual(filas[0][1:5], ("100", "Cable", filas[0][3], 5.5))
         self.assertEqual(datos["Proyecto"], "Obra")
-        self.assertIn("tal como se firmó", datos["Origen de los datos"])
+        self.assertEqual(datos["Origen de los datos"], "Datos como estaban al momento de la firma.")
         # El original enviado sigue aparte (3), no se confunde con lo firmado (5,5)
         sol = Solicitud.objects.get(pk=s["id"])
         self.assertEqual(sol.original["elementos"][0]["cantidad"], "3.00")
