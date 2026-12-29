@@ -6,7 +6,7 @@ Este documento es el **punto de entrada**: resume qué se construye, qué no y e
 
 | Orden | Fuente | Qué manda |
 |---|---|---|
-| 1 | [`decisiones.md`](decisiones.md) (D1–D32, P1–P12) | Lo que ILUX aprobó y lo que el equipo decidió. Cambiar una regla lo aprueba ILUX antes de programarla |
+| 1 | [`decisiones.md`](decisiones.md) (D1–D33, P1–P12) | Lo que ILUX aprobó y lo que el equipo decidió. Cambiar una regla lo aprueba ILUX antes de programarla |
 | 2 | [`requerimientos-v1.md`](requerimientos-v1.md) | Alcance funcional por módulo (resumen del documento maestro de ILUX) |
 | 3 | [`diseno/`](diseno/README.md) | Modelo de datos, estados, permisos, API y eventos, sin conexión, dónde vive cada dato |
 | 4 | [`adr/`](adr/README.md) | Decisiones de arquitectura |

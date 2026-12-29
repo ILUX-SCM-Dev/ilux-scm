@@ -26,6 +26,7 @@ from notificaciones.eventos import cerrar_conexiones
 
 from .models import Ficha, ficha_de
 from .permisos import ADMIN, LIDER, PERFILES, exigir, perfil_de
+from .validadores import explicar
 
 User = get_user_model()
 PERFILES_RESERVADOS = {LIDER, ADMIN}  # solo el administrador los asigna o gestiona
@@ -223,8 +224,11 @@ def cambiar_mi_clave(u, actual, nueva, request=None):
     if not u.check_password(actual or ""):
         raise ValidationError({"actual": "La contraseña actual no es correcta."})
     if (actual or "") == (nueva or ""):
-        raise ValidationError({"nueva": "La nueva contraseña debe ser distinta."})
-    password_validation.validate_password(nueva, user=u)
+        raise ValidationError({"nueva": "Es la misma de antes. Escribe una distinta."})
+    try:
+        password_validation.validate_password(nueva, user=u)
+    except ValidationError as exc:
+        raise ValidationError({"nueva": explicar(exc)}) from exc
     u.set_password(nueva)
     u.save(update_fields=["password"])
     f = ficha_de(u)

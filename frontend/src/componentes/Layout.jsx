@@ -35,11 +35,13 @@ export default function Layout() {
               {user.perfil_nombre || 'Sin perfil'}
             </span>
             <Campana />
-            <Link to="/mi-clave" className="btn-salir" aria-label="Cambiar mi contraseña" title="Cambiar mi contraseña">
-              <Icono n="llave" size={18} />
+            {/* AUD-117: con texto también en el celular, donde no cabe además el dibujo */}
+            <Link to="/mi-clave" className="btn-salir con-texto" aria-label="Cambiar mi clave o contraseña">
+              <Icono n="llave" size={18} /> <span className="solo-celular">Clave</span>
+              <span className="solo-escritorio">Contraseña</span>
             </Link>
-            <button className="btn-salir" onClick={salir} aria-label="Salir">
-              <Icono n="salir" size={18} /> <span className="solo-escritorio">Salir</span>
+            <button className="btn-salir con-texto" onClick={salir}>
+              <Icono n="salir" size={18} /> Salir
             </button>
           </div>
         </div>

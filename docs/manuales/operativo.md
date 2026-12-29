@@ -6,7 +6,7 @@ Con el SCM pides materiales, sigues tus pedidos y recibes lo que llega a la obra
 
 1. Abre la dirección que te dio la empresa.
 2. Escribe tu usuario y la clave temporal, y toca **Ingresar**.
-3. Crea tu contraseña: 10 caracteres o más, que no sean solo números ni se parezcan a tu usuario.
+3. Crea tu contraseña: 10 caracteres o más, que no sean solo números. Puede llevar tu nombre, pero no ser solo tu nombre o tu usuario.
 
 Para tenerla a la mano, abre el menú del navegador y elige **Agregar a la pantalla de inicio**.
 
