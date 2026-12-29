@@ -111,6 +111,7 @@ Puede pasar, por ejemplo, si otra persona ya firmó esa remisión. En **Pendient
 | «Demasiados inicios de sesión desde esta red» | Espera un minuto y entra otra vez |
 | «Almacén todavía no la ha marcado como despachada» | Llama a almacén y vuelve a escanear. A ellos también les llega un aviso |
 | Sin señal, «esta remisión no está guardada en el celular» | Busca señal y vuelve a escanear. Salió después de tu última conexión |
+| «Almacén cambió esta remisión» | Lo que escribiste sigue ahí. Revisa los elementos que cambiaron y firma otra vez |
 | «Tu sesión venció» | Entra de nuevo con el mismo usuario. Lo pendiente sigue ahí |
 | No aparece un elemento en la lista | Escribe solo una parte del nombre. Si no está, pídeselo a la líder |
 | Perdiste el celular | Avisa de inmediato para que desactiven tu usuario |

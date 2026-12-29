@@ -78,6 +78,7 @@ Pon el celular en modo avión. Antes entra con señal, para que guarde lo necesa
 | F4 | Firma sin señal una remisión que otra persona ya recibió | Al volver la señal, Pendientes dice por qué no se aceptó | P | ☐ |
 | F5 | Con algo pendiente, toca Salir | Avisa que se pierde. Al salir de verdad, el celular no conserva los datos de esa persona | P | ☐ |
 | F6 | **Instala la app** en la pantalla de inicio y ábrela en modo avión | Abre y muestra lo guardado. Probar en Android y en iPhone | — | ☐ |
+| F7 | Sin señal, abre una remisión y marca un elemento con novedad, sin firmar. Almacén cambia esa remisión. Quita el modo avión | Avisa que almacén la cambió y qué cambió. Lo escrito sigue ahí. Pide revisar y firmar de nuevo | P y S | ☐ |
 
 ## G. Avisos en vivo · dos personas a la vez
 

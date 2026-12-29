@@ -73,6 +73,8 @@ Reglas:
 | Dos personas reciben la misma remisión (P2) | Gana la primera firma que llega al servidor (`UNIQUE` en la base). La segunda recibe 409 `ya_recibida` con el nombre y la hora; su celular muestra "Ya la recibió …" y descarta su recepción local. |
 | La remisión se anuló mientras estaba sin señal | 409 `anulada`; la pantalla lo explica y avisa a almacén. |
 | La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
+| La remisión se modificó y la señal vuelve **antes de firmar** | La pantalla pasa a la versión nueva sin perder lo escrito (se compara por material). Dice qué cambió, vuelve a preguntar lo agregado y lo «Recibido» que cambió de cantidad, y pide firmar de nuevo (AUD-119, #317). |
+| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). |
 | La unidad de un material cambió, o dejó de admitir decimales, mientras estaba sin señal | Se valida con la unidad de la versión que se firmó, no con el catálogo de hoy (AUD-50, #184). |
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |

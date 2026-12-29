@@ -11,6 +11,7 @@ import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.
 import { nuevaAccion } from '../sinconexion/cola.js'
 import { fmtFecha, uuid } from '../util.js'
 import { idDeToken } from './qr.js'
+import { pasarALaNueva, VACIA } from './remisionCambiada.js'
 
 // Recibir en la obra (#48, #49, #50; D16, D11, P2, P7). Quien escanea con su sesión confirma cada elemento
 // (recibido o con novedad, con la cantidad que llegó) y firma. Con señal va directo; sin señal queda en Pendientes
@@ -29,7 +30,11 @@ export default function RecibirRemision({ token }) {
       if (online) {
         try {
           const r = await api.get(`/recepciones/remision/${encodeURIComponent(token)}/`)
-          if (vivo) setRem(r)
+          if (vivo) {
+            setRem(r)
+            setDesdeCelular(false)
+            setError('')
+          }
           return
         } catch (e) {
           if (!['sin_conexion', 'tiempo', 'servidor'].includes(clasificar(e))) {
@@ -40,7 +45,9 @@ export default function RecibirRemision({ token }) {
       }
       const r = local()
       if (!vivo) return
-      if (r) {
+      // AUD-119: si se va la señal con la remisión abierta, sigue la misma: quien recibe no pierde lo que escribió
+      if (rem && !(r?.version > rem.version)) setDesdeCelular(Boolean(r))
+      else if (r) {
         setRem(r)
         setDesdeCelular(true)
       } else
@@ -107,7 +114,7 @@ export default function RecibirRemision({ token }) {
         </p>
       ) : (
         <Formulario
-          rem={rem}
+          recibida={rem}
           onListo={async (cuerpo) => {
             const accion = nuevaAccion({
               tipo: 'recepcion.crear',
@@ -128,10 +135,11 @@ export default function RecibirRemision({ token }) {
   )
 }
 
-function Formulario({ rem, onListo }) {
-  const [filas, setFilas] = useState(() =>
-    Object.fromEntries(rem.elementos.map((e) => [e.id, { resultado: '', recibido: '', novedad: '' }])),
-  )
+function Formulario({ recibida, onListo }) {
+  // La remisión a la vista. Si llega otra versión cambia junto con las respuestas, que van por material (AUD-119)
+  const [rem, setRem] = useState(recibida)
+  const [filas, setFilas] = useState(() => Object.fromEntries(rem.elementos.map((e) => [e.material, VACIA])))
+  const [cambio, setCambio] = useState(null) // qué cambió almacén mientras se recibía
   const { canvas, vacia, estaVacia, limpiar, imagen } = usePadFirma()
   const [error, setError] = useState('')
   const [errores, setErrores] = useState({})
@@ -146,6 +154,17 @@ function Formulario({ rem, onListo }) {
     primero?.scrollIntoView?.({ block: 'start' })
     primero?.querySelector('[aria-invalid], input')?.focus({ preventScroll: true })
   }, [intento])
+  useEffect(() => {
+    if (recibida.version === rem.version) return
+    const { filas: nuevas, ...resto } = pasarALaNueva(rem, recibida, filas)
+    const habiaFirma = !estaVacia()
+    setRem(recibida)
+    setFilas(nuevas)
+    setErrores({})
+    setError('')
+    setCambio({ ...resto, habiaFirma })
+    limpiar() // la firma vale por lo que se vio al firmar
+  }, [recibida]) // eslint-disable-line react-hooks/exhaustive-deps
   // AUD-112: quien recibe no conoce los códigos. Solo sale si hay dos elementos con el mismo nombre
   const repetido = conNombreRepetido(rem.elementos)
   const cambiar = (id, parcial) => {
@@ -154,7 +173,9 @@ function Formulario({ rem, onListo }) {
     setErrores((e) => ({ ...e, [id]: { ...e[id], ...Object.fromEntries(Object.keys(parcial).map((k) => [k, ''])) } }))
   }
   const todosRecibidos = () => {
-    setFilas(Object.fromEntries(rem.elementos.map((e) => [e.id, { ...filas[e.id], resultado: 'RECIBIDO' }])))
+    setFilas(
+      Object.fromEntries(rem.elementos.map((e) => [e.material, { ...filas[e.material], resultado: 'RECIBIDO' }])),
+    )
     setErrores({})
     setError('')
   }
@@ -162,7 +183,7 @@ function Formulario({ rem, onListo }) {
   function revisar() {
     const errs = {}
     for (const e of rem.elementos) {
-      const f = filas[e.id]
+      const f = filas[e.material]
       const x = {}
       if (!f.resultado) x.resultado = 'Toca «Recibido» o «Con novedad».'
       else if (f.resultado === 'NOVEDAD') {
@@ -173,7 +194,7 @@ function Formulario({ rem, onListo }) {
           x.recibido = `Escribe un número entero, sin decimales: se cuenta en ${unidadEnTexto(e.unidad, 2)}.`
         if (!f.novedad.trim()) x.novedad = 'Escribe qué pasó. Por ejemplo: «Llegó roto».'
       }
-      if (Object.keys(x).length) errs[e.id] = x
+      if (Object.keys(x).length) errs[e.material] = x
     }
     setErrores(errs)
     return Object.keys(errs).length
@@ -198,7 +219,7 @@ function Formulario({ rem, onListo }) {
         firmada_en: new Date().toISOString(),
         firma: imagen(),
         elementos: rem.elementos.map((e) => {
-          const f = filas[e.id]
+          const f = filas[e.material]
           return f.resultado === 'RECIBIDO'
             ? { elemento: e.id, resultado: 'RECIBIDO' }
             : {
@@ -217,6 +238,7 @@ function Formulario({ rem, onListo }) {
 
   return (
     <>
+      {cambio && <AvisoCambio cambio={cambio} />}
       <section className="stack" aria-labelledby="elementos-titulo">
         <div className="card stack-sm">
           <h2 id="elementos-titulo">¿Cómo llegó cada elemento?</h2>
@@ -230,13 +252,13 @@ function Formulario({ rem, onListo }) {
         </div>
         <ul className="lista-recepcion" ref={lista}>
           {rem.elementos.map((e) => {
-            const f = filas[e.id]
-            const x = errores[e.id] || {}
+            const f = filas[e.material]
+            const x = errores[e.material] || {}
             const falta = x.resultado || x.recibido || x.novedad
             const nombre = repetido(e) ? `${e.nombre}, código ${e.codigo}` : e.nombre
             return (
               <li
-                key={e.id}
+                key={e.material}
                 className={`card stack-sm${falta ? ' con-falta' : ''}`}
                 data-falta={falta ? '' : undefined}
               >
@@ -244,6 +266,12 @@ function Formulario({ rem, onListo }) {
                   <h3>{e.nombre}</h3>
                   {repetido(e) && <p className="muted">Código {e.codigo}</p>}
                   <p>Enviado: {cantidadConUnidad(e.cantidad, e.unidad)}</p>
+                  {cambio?.cambios[e.material] && (
+                    <p className="msg-aviso">
+                      <Icono n="alerta" size={18} />
+                      {cambio.cambios[e.material]}
+                    </p>
+                  )}
                   {e.observacion && <p className="muted">Nota de almacén: {e.observacion}</p>}
                 </div>
                 <fieldset aria-describedby={x.resultado ? `falta-${e.id}` : undefined}>
@@ -276,7 +304,7 @@ function Formulario({ rem, onListo }) {
                             inputMode="decimal"
                             autoComplete="off"
                             value={f.recibido}
-                            onChange={(ev) => cambiar(e.id, { recibido: ev.target.value })}
+                            onChange={(ev) => cambiar(e.material, { recibido: ev.target.value })}
                           />
                           <span id={`unidad-${e.id}`}>
                             <strong>{unidadEnTexto(e.unidad, 2)}</strong> de {formatearDecimal(Number(e.cantidad))}{' '}
@@ -301,7 +329,7 @@ function Formulario({ rem, onListo }) {
                           rows={3}
                           maxLength={1000}
                           value={f.novedad}
-                          onChange={(ev) => cambiar(e.id, { novedad: ev.target.value })}
+                          onChange={(ev) => cambiar(e.material, { novedad: ev.target.value })}
                         />
                       )}
                     </Campo>
@@ -315,6 +343,12 @@ function Formulario({ rem, onListo }) {
       <section className="card stack-sm" aria-labelledby="firma-titulo">
         <h2 id="firma-titulo">Firma de quien recibe</h2>
         <p className="ayuda">Firmas con tu usuario: queda a tu nombre, con la fecha y la hora.</p>
+        {cambio && (
+          <p className="msg-aviso" role="alert">
+            <Icono n="alerta" size={18} />
+            Almacén cambió esta remisión. Revisa arriba qué cambió y firma{cambio.habiaFirma && ' de nuevo'}.
+          </p>
+        )}
         <div className="firma-caja">
           <canvas
             ref={canvas}
@@ -343,6 +377,38 @@ function Formulario({ rem, onListo }) {
   )
 }
 
+// AUD-119: el detalle, arriba del formulario. Junto a la firma hay otro mensaje, por si la persona ya iba allá
+function AvisoCambio({ cambio }) {
+  const n = Object.keys(cambio.cambios).length
+  return (
+    <section className="card stack-sm aviso-clave" aria-labelledby="cambio-titulo">
+      <h2 id="cambio-titulo">
+        <Icono n="alerta" size={20} /> Almacén cambió esta remisión
+      </h2>
+      <p>
+        Lo que ya marcaste y escribiste sigue aquí.{' '}
+        {n > 0
+          ? `Revisa ${n === 1 ? 'el elemento que cambió: lo dice' : `los ${n} elementos que cambiaron: lo dice`} debajo del nombre.`
+          : cambio.quitados.length === 0 && 'Los elementos y las cantidades son los mismos.'}
+        {cambio.habiaFirma && ' Tu firma se borró porque la remisión es otra: vuelve a firmar.'}
+      </p>
+      {cambio.quitados.length > 0 && (
+        <>
+          <p>Ya no vienen en la remisión:</p>
+          <ul>
+            {cambio.quitados.map((q) => (
+              <li key={q.material}>
+                {q.nombre}
+                {q.escrito && `. Habías escrito: «${q.escrito}»`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
 // Botón grande de una opción: se toca con el dedo, de pie y con guantes. Es un radio de verdad (teclado y lector)
 function Opcion({ e, f, valor, texto, cambiar }) {
   return (
@@ -351,7 +417,7 @@ function Opcion({ e, f, valor, texto, cambiar }) {
         type="radio"
         name={`r-${e.id}`}
         checked={f.resultado === valor}
-        onChange={() => cambiar(e.id, { resultado: valor })}
+        onChange={() => cambiar(e.material, { resultado: valor })}
       />
       {texto}
     </label>
