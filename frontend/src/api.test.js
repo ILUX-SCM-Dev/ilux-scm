@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, descargar } from './api.js'
+import { nuevaAccion, procesar } from './sinconexion/cola.js'
 
 // AUD-01: el código del servidor llega intacto a quien maneja el error
 function respuesta(status, cuerpo) {
@@ -43,6 +44,43 @@ describe('ApiError conserva el código del servidor', () => {
         'Algo falló en el sistema. Espera un momento y vuelve a intentarlo. Si sigue igual, avísale al administrador.',
       )
     }
+  })
+
+  describe('AUD-143: un wifi que contesta con su propia página es como no tener señal', () => {
+    const pagina = () =>
+      Promise.resolve(new Response('<html>Acepta los términos</html>', { headers: { 'content-type': 'text/html' } }))
+
+    it('al leer, al guardar y al descargar', async () => {
+      vi.stubGlobal('fetch', pagina)
+      for (const intento of [api.get('/x/'), api.post('/x/', {}), descargar('/x/pdf/')]) {
+        const e = await intento.catch((x) => x)
+        expect(e).toBeInstanceOf(ApiError)
+        expect([e.status, e.sinConexion]).toEqual([0, true])
+      }
+    })
+
+    it('una respuesta que llega a medias también', async () => {
+      vi.stubGlobal('fetch', () =>
+        Promise.resolve(new Response('{"id": 1, "num', { headers: { 'content-type': 'application/json' } })),
+      )
+      expect(await api.get('/x/').catch((x) => x.sinConexion)).toBe(true)
+    })
+
+    it('lo que estaba en la cola no se pierde: se queda y sale después con el mismo UUID', async () => {
+      const a = nuevaAccion({ tipo: 'recepcion.crear', ruta: '/recepciones/', datos: {}, usuarioId: 1 })
+      const guardar = vi.fn()
+      const quitar = vi.fn()
+      vi.stubGlobal('fetch', pagina)
+      const r = await procesar([a], { usuarioId: 1, enviar: api.accion, guardar, quitar })
+      expect(r).toMatchObject({ enviadas: 0, rechazadas: 0, detenida: true })
+      expect(quitar).not.toHaveBeenCalled()
+      expect(guardar).toHaveBeenCalledWith(expect.objectContaining({ id: a.id, estado: 'pendiente', intentos: 1 }))
+    })
+  })
+
+  it('un 204 sigue siendo una respuesta buena', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 204 })))
+    expect(await api.post('/x/', {})).toBeNull()
   })
 
   it('la acción viaja con su UUID como Idempotency-Key y la hora del celular', async () => {

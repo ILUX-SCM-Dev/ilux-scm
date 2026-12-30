@@ -86,7 +86,11 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
   if (res.status === 401 && auth) window.dispatchEvent(new Event('ilux:sesion-vencida'))
   if (res.status === 204) return null
   const tipo = res.headers.get('content-type') || ''
-  const data = tipo.includes('json') ? await res.json().catch(() => null) : null
+  let llego = tipo.includes('json')
+  const data = llego ? await res.json().catch(() => ((llego = false), null)) : null
+  // La API siempre contesta JSON. Un «200» con otra cosa es la página del wifi que pide entrar (o una respuesta a
+  // medias): no se guardó nada, así que vale como no tener señal y la cola conserva la acción (AUD-143)
+  if (res.ok && !llego) throw new ApiError(SIN_SENAL, 0)
   // Cookie CSRF ausente o vencida: se pide una nueva y se reintenta una sola vez
   if (res.status === 403 && reintento && /CSRF/.test(data?.detail || '')) {
     await prepararCsrf()
@@ -123,6 +127,7 @@ export async function descargar(path, nombreSugerido = 'archivo') {
     throw new ApiError(SIN_SENAL, 0)
   }
   if (res.status === 401) window.dispatchEvent(new Event('ilux:sesion-vencida'))
+  if (res.ok && (res.headers.get('content-type') || '').includes('html')) throw new ApiError(SIN_SENAL, 0) // la página del wifi, no el documento (AUD-143)
   if (!res.ok) {
     const d = await res.json().catch(() => null)
     throw new ApiError(d?.detail || FALLA, res.status)
