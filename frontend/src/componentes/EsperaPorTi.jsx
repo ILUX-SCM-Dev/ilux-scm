@@ -8,7 +8,9 @@ import { leerLista } from '../solicitudes/lista.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 
 // Lo que espera por cada perfil. `consulta` es lo que se cuenta y `ruta`, la lista con ese mismo filtro: la cifra y el
-// total de la lista salen de la misma consulta de la API. `estado`: para contar sin señal con la copia del celular
+// total de la lista salen de la misma consulta de la API. `estado`: para contar sin señal con la copia del celular.
+// `de`: dónde se cuenta, si no son solicitudes
+const REMISIONES = '/despachos/?generadas=1&'
 const CIFRAS = [
   {
     accion: 'solicitud.revisar',
@@ -30,9 +32,24 @@ const CIFRAS = [
     ruta: '/solicitudes?estado=EN_ELABORACION',
     estado: 'EN_ELABORACION',
   },
+  // AUD-134: al generar la última remisión, la solicitud sale de la Bandeja aunque la remisión siga sin salir
+  {
+    accion: 'remision.preparar',
+    texto: 'Remisiones por despachar',
+    de: REMISIONES,
+    consulta: 'estado=GENERADA',
+    ruta: '/remisiones?estado=GENERADA',
+  },
+  {
+    accion: 'remision.preparar',
+    texto: 'No llegaron a la obra',
+    de: REMISIONES,
+    consulta: 'estado=PENDIENTE_ENTREGA',
+    ruta: '/remisiones?estado=PENDIENTE_ENTREGA',
+  },
 ]
 
-// AUD-105: encima de los accesos de Inicio. Cada cifra abre la lista ya filtrada
+// AUD-105: encima de los accesos de Inicio y de la Bandeja. Cada cifra abre la lista ya filtrada
 export default function EsperaPorTi() {
   const { user, puede, online, cola } = useApp()
   const [cifras, setCifras] = useState({})
@@ -47,7 +64,7 @@ export default function EsperaPorTi() {
     const pares = await Promise.all(
       CIFRAS.filter((c) => claves.split(',').includes(c.texto)).map(async (c) => {
         try {
-          return [c.texto, (await api.get('/solicitudes/?' + c.consulta)).count]
+          return [c.texto, (await api.get((c.de ?? '/solicitudes/?') + c.consulta)).count]
         } catch (e) {
           if (!c.estado || !usarCopiaLocal(e)) return [c.texto, null]
           copia ??= leerLista(user.id)
@@ -63,7 +80,7 @@ export default function EsperaPorTi() {
   useEffect(() => {
     if (claves) contar()
   }, [contar, claves, online])
-  useAviso(['solicitud.'], () => claves && contar(), CADA_LISTA)
+  useAviso(['solicitud.', 'remision.'], () => claves && contar(), CADA_LISTA)
 
   if (!mias.length) return null
   const filas = mias.map((c) => [c.texto, c.ruta, cifras[c.texto]])
@@ -80,7 +97,7 @@ export default function EsperaPorTi() {
           </li>
         ))}
       </ul>
-      {deCopia && <p className="ayuda">Sin respuesta del servidor: se cuenta lo descargado en este celular.</p>}
+      {deCopia && <p className="ayuda">El sistema no responde: se cuenta lo descargado en este celular.</p>}
     </section>
   )
 }

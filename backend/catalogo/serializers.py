@@ -31,7 +31,10 @@ class MaterialSerializer(serializers.ModelSerializer):
     def validate_unidad(self, v):
         v = v.strip().upper()
         if not unidades().get(v, {}).get("activa"):
-            raise serializers.ValidationError("Unidad desconocida o inactiva. Se crean en Configuración > Unidades.")
+            raise serializers.ValidationError(
+                "Esa unidad no existe o está desactivada. Se crean en Gestión › Unidades. "
+                "Si no ves esa pestaña, pídesela al administrador."
+            )
         return v
 
     def validate_nombre(self, v):

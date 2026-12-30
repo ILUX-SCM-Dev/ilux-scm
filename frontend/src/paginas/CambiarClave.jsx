@@ -144,13 +144,13 @@ export default function CambiarClave({ obligatorio = false }) {
       <button type="button" className="btn btn-sec" onClick={() => (key === 'default' ? nav('/') : nav(-1))}>
         <Icono n="atras" size={18} /> Volver
       </button>
-      <div className="cab-pagina">
-        <h1>Cambiar mi contraseña</h1>
-        <p>No la compartas con nadie: lo que firmes queda a tu nombre.</p>
-      </div>
-      <form className="card stack" onSubmit={enviar} noValidate>
+      <form className="acceso-caja" onSubmit={enviar} noValidate>
+        <div className="cab-pagina">
+          <h1>Cambiar mi contraseña</h1>
+          <p>No la compartas con nadie: lo que firmes queda a tu nombre.</p>
+        </div>
         {campos}
-        <button className="btn btn-pri" disabled={ocupado}>
+        <button className="btn btn-pri ancho" disabled={ocupado}>
           {guardar}
         </button>
       </form>

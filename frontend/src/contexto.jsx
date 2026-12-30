@@ -122,7 +122,7 @@ export function AppProvider({ children }) {
     if (
       pendientes &&
       !window.confirm(
-        `Tienes ${plural(pendientes, 'acción', 'acciones')} sin enviar al servidor. Si sales ahora se pierde lo que falta. ¿Salir de todas formas?`,
+        `Tienes ${plural(pendientes, 'acción', 'acciones')} sin enviar. Si sales ahora se pierde lo que falta. ¿Salir de todas formas?`,
       )
     )
       return
@@ -298,7 +298,7 @@ export function AppProvider({ children }) {
       }
       if (total.enviadas) {
         setVersion((v) => v + 1)
-        avisar(`${plural(total.enviadas, 'acción enviada', 'acciones enviadas')} al servidor.`)
+        avisar(`${plural(total.enviadas, 'acción enviada', 'acciones enviadas')}.`)
       }
       if (total.rechazadas || total.bloqueadas)
         avisar(
@@ -489,7 +489,8 @@ export function AppProvider({ children }) {
     if (m.tipo === 'catalogo.cambio' || m.tipo === 'proyectos.cambio') pedir.paquete()
     // Quien recibe guarda en el celular las remisiones en camino: se actualizan cuando una cambia (#48)
     else if (m.tipo.startsWith('remision.') && user?.permisos?.includes('remision.recibir')) pedir.paquete()
-    else if (!m.tipo.endsWith('.cambio')) pedir.notificaciones() // un aviso dirigido a esta persona
+    // Un aviso dirigido a esta persona: cambia la campana, también si es de una remisión (AUD-133)
+    if (!m.tipo.endsWith('.cambio')) pedir.notificaciones()
   }
   // AUD-10: ¿esta cuenta ya tuvo una conexión antes? Se recuerda aunque el efecto se rehaga al perder y volver la
   // red; solo se reinicia al cambiar de cuenta. Así la primera conexión tras volver la red cuenta como reconexión.

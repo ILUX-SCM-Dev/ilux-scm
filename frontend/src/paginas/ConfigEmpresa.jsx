@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, descargar } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import Icono from '../componentes/Icono.jsx'
+import Confirmar from '../componentes/Confirmar.jsx'
 import Marca from '../componentes/Marca.jsx'
 import { Campo, CampoEntero, CampoFecha, CampoSiNo } from '../componentes/campos/index.js'
 import Tabla from '../componentes/Tabla.jsx'
+import { juntar, loCambiado } from './juntarConfig.js'
 
 const COLUMNAS_UNIDADES = [
   ['Código', 'numero'],
@@ -24,14 +26,23 @@ const TEXTOS = [
 
 export function ConfigEmpresa() {
   const { avisar, cargarEmpresa, empresa: publica } = useApp()
-  const [e, setE] = useState(null)
+  const [e, setE] = useState(null) // lo que se ve, con lo que la persona va escribiendo
+  const [base, setBase] = useState(null) // lo último que se sabe guardado
+  const [cambioOtro, setCambioOtro] = useState(null) // AUD-142: lo que otra persona guardó primero
+  const [quitando, setQuitando] = useState(false)
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
 
-  const cargar = useCallback(() => api.get('/configuracion/').then(setE), [])
+  const poneAmbos = (r) => {
+    setBase(r)
+    setE(r)
+  }
   useEffect(() => {
-    cargar().catch((err) => setError(err.message))
-  }, [cargar])
+    api
+      .get('/configuracion/')
+      .then(poneAmbos)
+      .catch((err) => setError(err.message))
+  }, [])
 
   const poner = (k) => (v) => setE((a) => ({ ...a, [k]: v }))
 
@@ -40,17 +51,42 @@ export function ConfigEmpresa() {
     setOcupado(true)
     setError('')
     try {
-      setE(await api.patch('/configuracion/', e))
+      poneAmbos(await api.patch('/configuracion/', { ...loCambiado(base, e), version: base.version }))
+      setCambioOtro(null)
       await cargarEmpresa()
       avisar('Configuración guardada.')
     } catch (err) {
-      if (err.status === 409) {
-        await cargar()
-        setError('Alguien más cambió la configuración. Se cargó lo último: revisa y guarda de nuevo.')
-      } else setError(err.message)
+      if (err.status === 409) await ponerAlDia()
+      else setError(err.message)
     } finally {
       setOcupado(false)
     }
+  }
+
+  // Otra persona guardó primero: se conserva lo escrito y se muestra qué cambió
+  async function ponerAlDia() {
+    try {
+      const ultimo = await api.get('/configuracion/')
+      const { datos, cambios } = juntar(base, e, ultimo)
+      setBase(ultimo)
+      setE(datos)
+      setCambioOtro(cambios)
+      await cargarEmpresa()
+    } catch {
+      setError('Otra persona cambió la configuración y no se pudo ver qué cambió. Lo tuyo sigue aquí: guarda de nuevo.')
+    }
+  }
+
+  // Solo se actualiza el logo: lo que se esté escribiendo no se pierde. Si la versión saltó más de uno, otra persona
+  // guardó algo: se deja la anterior para que al guardar se avise qué cambió.
+  function ponerLogo(r) {
+    const conLogo = (a) => ({
+      ...a,
+      tiene_logo: r.tiene_logo,
+      version: r.version === a.version + 1 ? r.version : a.version,
+    })
+    setBase(conLogo)
+    setE(conLogo)
   }
 
   async function subirLogo(ev) {
@@ -61,8 +97,7 @@ export function ConfigEmpresa() {
     form.append('logo', archivo)
     try {
       const r = await api.reemplazar('/configuracion/logo/', form)
-      // Solo se actualiza el logo y la versión: lo que se esté escribiendo en el formulario no se pierde
-      setE((a) => ({ ...a, tiene_logo: r.tiene_logo, version: r.version }))
+      ponerLogo(r)
       await cargarEmpresa()
       avisar('Logo actualizado.')
     } catch (err) {
@@ -73,9 +108,9 @@ export function ConfigEmpresa() {
   async function quitarLogo() {
     try {
       const r = await api.del('/configuracion/logo/')
-      setE((a) => ({ ...a, tiene_logo: r.tiene_logo, version: r.version }))
+      ponerLogo(r)
       await cargarEmpresa()
-      avisar('Logo quitado.')
+      avisar('Se quitó el logo. En su lugar sale el nombre de la empresa.')
     } catch (err) {
       avisar(err.message, 'error')
     }
@@ -133,7 +168,7 @@ export function ConfigEmpresa() {
                 <input type="file" accept="image/png,image/jpeg" onChange={subirLogo} className="oculto-visual" />
               </label>
               {e.tiene_logo && (
-                <button type="button" className="btn btn-sec txt-bad" onClick={quitarLogo}>
+                <button type="button" className="btn btn-sec txt-bad" onClick={() => setQuitando(true)}>
                   Quitar logo
                 </button>
               )}
@@ -275,6 +310,27 @@ export function ConfigEmpresa() {
           </div>
         </section>
 
+        {cambioOtro && (
+          <div className="msg-aviso columna" role="alert">
+            <p>
+              <strong>Otra persona guardó la configuración mientras escribías.</strong> Lo que escribiste sigue aquí,
+              pero todavía no está guardado.
+            </p>
+            {cambioOtro.length > 0 ? (
+              <>
+                <p>Esto cambió:</p>
+                <ul>
+                  {cambioOtro.map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>Cambió el logo.</p>
+            )}
+            <p>Revisa y toca «Guardar configuración»: queda lo que ves en esta pantalla.</p>
+          </div>
+        )}
         {error && (
           <p className="msg-error" role="alert">
             <Icono n="alerta" size={18} />
@@ -287,6 +343,20 @@ export function ConfigEmpresa() {
           </button>
         </div>
       </form>
+      {quitando && (
+        <Confirmar
+          titulo="¿Quitar el logo?"
+          boton="Sí, quitar el logo"
+          peligro
+          onConfirmar={quitarLogo}
+          onCerrar={() => setQuitando(false)}
+        >
+          <p>
+            Deja de salir en la app, en el inicio de sesión y en los PDF nuevos. Los documentos ya emitidos no cambian.
+          </p>
+          <p>Para volver a ponerlo tienes que subir la imagen otra vez.</p>
+        </Confirmar>
+      )}
       <Consecutivos />
 
       <section className="card stack">
@@ -358,18 +428,59 @@ function Consecutivos() {
   )
 }
 
+// Lo que se pregunta antes de cambiar una unidad y lo que se dice al terminar (AUD-142)
+const cual = (u) => `${u.nombre} (${u.codigo})`
+const preguntaDecimales = (u) =>
+  u.admite_decimales
+    ? {
+        unidad: u,
+        datos: { admite_decimales: false },
+        titulo: `¿Quitar los decimales a ${cual(u)}?`,
+        texto: 'Desde ahora solo se podrán pedir y despachar cantidades enteras, como 12. Lo ya emitido no cambia.',
+        boton: 'Sí, solo enteras',
+        comoQuedo: `${cual(u)} quedó sin decimales: solo cantidades enteras.`,
+      }
+    : {
+        unidad: u,
+        datos: { admite_decimales: true },
+        titulo: `¿Permitir decimales en ${cual(u)}?`,
+        texto: 'Desde ahora se podrán pedir y despachar fracciones, como 12,5. Lo ya emitido no cambia.',
+        boton: 'Sí, permitir decimales',
+        comoQuedo: `${cual(u)} quedó con decimales: ya se puede pedir 12,5.`,
+      }
+const preguntaActiva = (u) =>
+  u.activa
+    ? {
+        unidad: u,
+        datos: { activa: false },
+        titulo: `¿Desactivar ${cual(u)}?`,
+        texto: 'Ya no se podrá escoger para los ítems del catálogo. No se borra: la puedes activar cuando quieras.',
+        boton: 'Sí, desactivar',
+        comoQuedo: `${cual(u)} quedó desactivada. Ya no sale para escoger en el catálogo.`,
+      }
+    : {
+        unidad: u,
+        datos: { activa: true },
+        titulo: `¿Activar ${cual(u)}?`,
+        texto: 'Vuelve a salir para escogerla en los ítems del catálogo.',
+        boton: 'Sí, activar',
+        comoQuedo: `${cual(u)} quedó activa. Ya se puede escoger en el catálogo.`,
+      }
+
 export function Unidades() {
   const { avisar, cargarMaestros } = useApp()
   const [lista, setLista] = useState([])
   const [nueva, setNueva] = useState({ codigo: '', nombre: '', admite_decimales: false })
+  const [pregunta, setPregunta] = useState(null) // AUD-142: lo que se va a cambiar, hasta que la persona confirme
   const cargar = useCallback(() => api.get('/unidades/?todas=1').then(setLista), [])
   useEffect(() => {
     cargar().catch(() => {})
   }, [cargar])
 
-  async function cambiar(u, datos) {
+  async function cambiar(u, datos, comoQuedo) {
     try {
       await api.patch(`/unidades/${u.id}/`, datos)
+      avisar(comoQuedo)
       await Promise.all([cargar(), cargarMaestros()])
     } catch (err) {
       avisar(err.message, 'error')
@@ -420,21 +531,24 @@ export function Unidades() {
       <div className="card">
         <Tabla etiqueta="Unidades" columnas={COLUMNAS_UNIDADES}>
           {lista.map((u) => (
-            <tr key={u.id}>
-              <td>{u.codigo}</td>
+            <tr key={u.id} className={u.activa ? undefined : 'fila-inactiva'}>
+              <td>
+                {u.codigo}
+                {!u.activa && <span className="pill pill-gray"> Desactivada</span>}
+              </td>
               <td>{u.nombre}</td>
               <td>
                 <label className="check">
                   <input
                     type="checkbox"
                     checked={u.admite_decimales}
-                    onChange={() => cambiar(u, { admite_decimales: !u.admite_decimales })}
+                    onChange={() => setPregunta(preguntaDecimales(u))}
                   />
                   {u.admite_decimales ? 'Sí' : 'No'}
                 </label>
               </td>
               <td>
-                <button type="button" className="btn btn-sec" onClick={() => cambiar(u, { activa: !u.activa })}>
+                <button type="button" className="btn btn-sec" onClick={() => setPregunta(preguntaActiva(u))}>
                   {u.activa ? 'Desactivar' : 'Activar'}
                 </button>
               </td>
@@ -442,6 +556,16 @@ export function Unidades() {
           ))}
         </Tabla>
       </div>
+      {pregunta && (
+        <Confirmar
+          titulo={pregunta.titulo}
+          boton={pregunta.boton}
+          onConfirmar={() => cambiar(pregunta.unidad, pregunta.datos, pregunta.comoQuedo)}
+          onCerrar={() => setPregunta(null)}
+        >
+          <p>{pregunta.texto}</p>
+        </Confirmar>
+      )}
     </div>
   )
 }

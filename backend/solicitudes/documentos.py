@@ -5,6 +5,7 @@ empresa (#63, D20), con el mismo diseño del PDF de la remisión. La imagen de l
 el documento de quien puede verlas (líder, director, administrador; D1); para los demás sale quién firmó y cuándo.
 """
 
+import re
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
@@ -17,7 +18,6 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
-    Image,
     KeepTogether,
     PageTemplate,
     Paragraph,
@@ -45,6 +45,8 @@ from remisiones.services.pdf import (
     _estilo,
     _fecha,
     _fmt_cantidad,
+    imagen_firma,
+    que_quepa,
 )
 
 from .models import Solicitud
@@ -94,6 +96,11 @@ def _decimal(v):
     return None if v is None else Decimal(str(v))
 
 
+def _con_miles(texto):
+    """Como en la app (AUD-143): «1200» se ve «1.200»; «COT-045» y «0045» quedan igual."""
+    return f"{int(texto):,}".replace(",", ".") if re.fullmatch(r"[1-9][0-9]*", texto or "") else texto
+
+
 def datos_generales(sol, v):
     """Pares (dato, valor) que comparten el PDF y el Excel."""
     return [
@@ -103,7 +110,7 @@ def datos_generales(sol, v):
         ("Fecha requerida", _dia(date.fromisoformat(v["fecha_requerida"]) if v["fecha_requerida"] else None)),
         ("Enviada", _fecha(sol.enviada_en)),
         (SERVICIO, v["numero_servicio"] or "—"),  # el número va sin formato: cada documento le pone los puntos
-        ("Cotización interna", v["numero_cotizacion_interna"] or "—"),
+        ("Cotización interna", _con_miles(v["numero_cotizacion_interna"]) or "—"),
         ("Tipo", ", ".join(t for k, t in TIPOS if v["tipos"].get(k)) or "—"),
     ]
 
@@ -235,18 +242,7 @@ def _aviso(texto, fg, bg, ancho):
             ]
         )
     )
-    return t
-
-
-def _imagen_firma(aut):
-    # La imagen está en la base (#156); falta solo en firmas viejas cuyo archivo no estaba al migrarlas
-    try:
-        if aut.imagen_firma is not None:
-            png = bytes(aut.imagen_firma.png)
-            return Image(BytesIO(png), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
-    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
-        pass
-    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+    return que_quepa(t, ancho)
 
 
 def generar_pdf(sol, ver_firmas):
@@ -336,7 +332,7 @@ def generar_pdf(sol, ver_firmas):
             ]
         )
     )
-    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), tabla, Spacer(1, 2 * mm)]
+    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), que_quepa(tabla, ancho), Spacer(1, 2 * mm)]
     story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 3 * mm)]
 
     actividades = v["actividades"]
@@ -398,7 +394,7 @@ def generar_pdf(sol, ver_firmas):
                 ST["peq"],
             )
             # Imagen sobre la línea; debajo, quién firmó
-            celda = Table([[_imagen_firma(a)], [pie]], colWidths=[ancho * 0.44])
+            celda = Table([[imagen_firma(a.imagen_firma, 60 * mm, 20 * mm)], [pie]], colWidths=[ancho * 0.44])
             celda.setStyle(
                 TableStyle(
                     [
