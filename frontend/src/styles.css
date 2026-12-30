@@ -2960,6 +2960,67 @@ fieldset.grupo-solicitud {
   cursor: pointer;
 }
 
+/* Editar debajo de la fila que se tocó (AUD-123). La fila y su formulario van juntos dentro de un mismo borde */
+.tabla :is(tr.fila-activa:has(+ .fila-edicion), tr.fila-edicion) {
+  border: 2px solid var(--tinta);
+}
+.tabla tr.fila-activa:has(+ .fila-edicion) {
+  border-bottom: 0;
+}
+.tabla tr.fila-activa + .fila-edicion {
+  border-top: 0;
+}
+.tabla tr.fila-edicion:hover {
+  background: none;
+}
+.tabla .fila-edicion > td {
+  padding: var(--s4);
+  font-weight: 400;
+}
+.form-edicion {
+  scroll-margin-bottom: var(--s5);
+}
+.form-edicion > h3 {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.form-edicion > h3 svg {
+  flex: none;
+}
+/* La lista para elegir cliente empuja lo de abajo en vez de flotar: la tabla la cortaría */
+.form-edicion .sugerencias {
+  position: static;
+}
+@media (min-width: 720px) {
+  /* Si la tabla es más ancha que la pantalla, el formulario se queda en lo que se ve */
+  .tabla-scroll:has(.fila-edicion) {
+    container-type: inline-size;
+  }
+  .form-edicion {
+    position: sticky;
+    left: var(--s4);
+    max-width: calc(100cqw - 2 * var(--s4) - 4px);
+  }
+}
+@media (max-width: 719px) {
+  .tabla tr.fila-activa:has(+ .fila-edicion) {
+    border-radius: var(--r-panel) var(--r-panel) 0 0;
+  }
+  .tabla tr.fila-activa + .fila-edicion {
+    margin-top: 0;
+    border-radius: 0 0 var(--r-panel) var(--r-panel);
+  }
+  .tabla .fila-edicion > td {
+    padding: 0;
+  }
+  .form-edicion {
+    scroll-margin-bottom: calc(var(--alto-nav) + var(--s5));
+  }
+}
+
 /* En estas pantallas nada baja de 16 px: ni los encabezados de las tablas ni el estado (AUD-122) */
 .letra-16 :is(.tabla th, .tabla td, .estado, .pill),
 .letra-16 .tabla td::before {

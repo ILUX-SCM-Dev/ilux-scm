@@ -80,9 +80,49 @@ describe('Usuarios (ajustes 18 dic)', () => {
     render(<Usuarios />)
     const fila = (await screen.findByText('luis.r')).closest('tr')
     await userEvent.click(within(fila).getByRole('button', { name: 'Editar' }))
-    const form = screen.getByRole('form', { name: 'Editar luis.r' })
+    const form = screen.getByRole('form', { name: 'Editar usuario: Luis R' })
     await userEvent.type(within(form).getByLabelText(/^Cédula/), '1000000555')
     await userEvent.click(within(form).getByRole('button', { name: 'Guardar' }))
     expect(api.patch).toHaveBeenCalledWith('/usuarios/6/', expect.objectContaining({ cedula: '1000000555' }))
+  })
+})
+
+describe('Editar debajo de la fila (AUD-123)', () => {
+  const filaDe = async (u) => (await screen.findByText(u)).closest('tr')
+  const editar = async (u) => userEvent.click(within(await filaDe(u)).getByRole('button', { name: 'Editar' }))
+  const form = (n) => screen.getByRole('form', { name: `Editar usuario: ${n}` })
+
+  it('se abre bajo la fila que se tocó, resaltada y con el cursor en el primer campo', async () => {
+    render(<Usuarios />)
+    await editar('ana.p')
+    const fila = await filaDe('ana.p')
+    expect(fila.nextElementSibling).toContainElement(form('Ana P'))
+    expect(fila).toHaveClass('fila-activa')
+    expect(within(form('Ana P')).getByLabelText(/^Nombre/)).toHaveFocus()
+    expect(within(fila).getByRole('button', { name: 'Editar' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('Enter guarda, se cierra y el cursor vuelve al «Editar» de esa fila', async () => {
+    render(<Usuarios />)
+    await editar('luis.r')
+    await userEvent.type(within(form('Luis R')).getByLabelText(/^Apellidos/), 'uiz{Enter}')
+    expect(api.patch).toHaveBeenCalledWith('/usuarios/6/', {
+      first_name: 'Luis',
+      last_name: 'Ruiz',
+      perfil: 'ALMACEN',
+      cedula: '',
+    })
+    await waitFor(() => expect(screen.queryByRole('form', { name: /Editar usuario/ })).toBeNull())
+    expect(within(await filaDe('luis.r')).getByRole('button', { name: 'Editar' })).toHaveFocus()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
+  it('si no se puede guardar, lo dice en el formulario y no se pierde lo escrito', async () => {
+    api.patch.mockRejectedValueOnce(new Error('Esa cédula ya la tiene otra persona.'))
+    render(<Usuarios />)
+    await editar('luis.r')
+    await userEvent.type(within(form('Luis R')).getByLabelText(/^Cédula/), '1000000123{Enter}')
+    expect(await within(form('Luis R')).findByRole('alert')).toHaveTextContent('Esa cédula ya la tiene otra persona.')
+    expect(within(form('Luis R')).getByLabelText(/^Cédula/)).toHaveValue('1000000123')
   })
 })
