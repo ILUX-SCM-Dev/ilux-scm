@@ -69,6 +69,22 @@ class AvisosTests(TransactionTestCase):
 
         async_to_sync(prueba)()
 
+    def test_un_superusuario_sin_grupo_recibe_lo_del_administrador(self):
+        # AUD-139: la cuenta `admin` de la demo. Los permisos ya la cuentan como Administrador (`perfil_de`)
+        self.user = get_user_model().objects.create_superuser("jefe", password="Clave-Buena-2026")
+        cookie = self.cookie_de_sesion()
+
+        async def prueba():
+            com, conectado, _ = await self.conectar(ORIGEN, cookie)
+            self.assertTrue(conectado)
+            await sync_publicar("solicitud.cambio", 7, perfiles=["LIDER", "DIRECTOR", "ADMIN"])
+            self.assertEqual(await com.receive_json_from(), {"tipo": "solicitud.cambio", "id": "7"})
+            await sync_publicar("remision.cambio", 7, perfiles=["ALMACEN"])
+            self.assertTrue(await com.receive_nothing(timeout=0.2))
+            await com.disconnect()
+
+        async_to_sync(prueba)()
+
     def test_el_servidor_puede_cerrar_las_conexiones_de_un_usuario(self):
         cookie = self.cookie_de_sesion()
         uid = self.user.pk

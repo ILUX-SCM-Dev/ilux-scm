@@ -239,13 +239,15 @@ export default function Proyectos() {
 
       <section className="card stack">
         <div className="fila-form">
-          <input
-            type="search"
-            aria-label="Buscar proyecto"
-            placeholder="Buscar por nombre, número o cliente…"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
+          <label className="crece">
+            Buscar proyecto
+            <input
+              type="search"
+              placeholder="Nombre, número o cliente"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
           <label className="check">
             <input type="checkbox" checked={verArchivados} onChange={(e) => setVerArchivados(e.target.checked)} />
             Ver archivados

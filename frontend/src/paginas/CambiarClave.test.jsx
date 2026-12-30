@@ -99,7 +99,8 @@ describe('Contraseña (AUD-117)', () => {
 
   it('la voluntaria usa los mismos campos y se puede volver', async () => {
     montar(<CambiarClave />)
-    expect(screen.getByRole('heading', { name: 'Cambiar mi contraseña' })).toBeInTheDocument()
+    // AUD-141: con la misma tarjeta centrada del primer ingreso
+    expect(screen.getByRole('heading', { name: 'Cambiar mi contraseña' }).closest('.acceso-caja')).not.toBeNull()
     expect(screen.getAllByRole('button', { name: /^Mostrar/ })).toHaveLength(3)
     await userEvent.click(screen.getByRole('button', { name: 'Volver' }))
     expect(screen.getByText('INICIO')).toBeInTheDocument()

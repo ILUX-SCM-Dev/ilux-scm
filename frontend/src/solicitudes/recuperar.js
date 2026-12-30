@@ -67,7 +67,7 @@ export async function armarRecuperacion({ acciones, entidad, usuarioId, api, cat
   }
   if (servidor && !EDITABLES.includes(servidor.estado)) {
     const e = new Error(
-      `La solicitud ${servidor.numero || ''} ya está «${servidor.estado_nombre}» en el servidor: no se puede editar. Puedes descartar estas acciones.`,
+      `La solicitud ${servidor.numero || ''} ya está «${servidor.estado_nombre}»: no se puede editar. Puedes descartar estas acciones.`,
     )
     e.codigo = 'no_editable'
     throw e

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -13,6 +13,8 @@ const app = vi.hoisted(() => ({
     ],
   },
 }))
+const archivados = { proyectos: [{ id: 70, nombre: 'Obra vieja' }], clientes: [{ id: 30, nombre: 'Cliente viejo' }] }
+vi.mock('../componentes/useArchivados.js', () => ({ useArchivados: () => archivados })) // cómo se piden: en su prueba
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api, descargar } = vi.hoisted(() => ({ api: { get: vi.fn() }, descargar: vi.fn() }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api, descargar }))
@@ -67,4 +69,38 @@ describe('Reportes: Excel consolidado (#53)', () => {
     await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
     expect(await screen.findByRole('alert')).toHaveTextContent('La fecha final es anterior a la inicial.')
   })
+})
+
+it('AUD-138: los archivados salen aparte y sirven para filtrar', async () => {
+  descargar.mockResolvedValue()
+  render(<Reportes />)
+  for (const [campo, nombre] of [
+    ['Proyecto', 'Obra vieja'],
+    ['Cliente', 'Cliente viejo'],
+  ]) {
+    const opcion = within(screen.getByLabelText(campo)).getByRole('option', { name: nombre })
+    expect(opcion.closest('optgroup')).toHaveAttribute('label', 'Archivados')
+  }
+  await userEvent.selectOptions(screen.getByLabelText('Proyecto'), 'Obra vieja')
+  await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
+  expect(descargar).toHaveBeenCalledWith('/reportes/consolidado/?proyecto=70', 'SCM_consolidado.xlsx')
+})
+
+it('AUD-138: el número de servicio se escribe como lo muestra la app; si está mal, no baja sin ese filtro', async () => {
+  descargar.mockResolvedValue()
+  render(<Reportes />)
+  const campo = () => screen.getByLabelText('Número de servicio')
+  await userEvent.type(campo(), '15.943')
+  expect(campo()).toHaveValue('15.943')
+  await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
+  expect(descargar).toHaveBeenCalledWith('/reportes/consolidado/?servicio=15943', 'SCM_consolidado.xlsx')
+  descargar.mockClear()
+  await userEvent.clear(campo())
+  await userEvent.type(campo(), '1,5')
+  await userEvent.click(screen.getByRole('button', { name: /Descargar Excel/ }))
+  expect(descargar).not.toHaveBeenCalled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Corrige el número que está en rojo: Número de servicio.')
+  await userEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }))
+  expect(campo()).toHaveValue('')
+  expect(screen.queryByRole('alert')).toBeNull()
 })

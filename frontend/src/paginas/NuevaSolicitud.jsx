@@ -128,7 +128,7 @@ export default function NuevaSolicitud() {
   }
 
   async function alDescartar() {
-    if (!window.confirm('¿Descartar lo que no has guardado? Lo ya guardado en el servidor se conserva.')) return
+    if (!window.confirm('¿Descartar lo que no has guardado? Lo que ya guardaste se conserva.')) return
     try {
       await borrarEnCurso(user.id)
     } catch (e) {

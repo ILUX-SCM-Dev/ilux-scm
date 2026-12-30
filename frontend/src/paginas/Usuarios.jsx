@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
+import ClaveTemporal from '../componentes/ClaveTemporal.jsx'
+import Confirmar from '../componentes/Confirmar.jsx'
 import { useApp } from '../contexto.jsx'
 import FormEdicion from '../componentes/FormEdicion.jsx'
 import Icono from '../componentes/Icono.jsx'
@@ -28,8 +30,7 @@ const PERFILES = [
 ]
 const RESERVADOS = ['LIDER', 'ADMIN']
 const VACIO = { username: '', first_name: '', last_name: '', perfil: 'OPERATIVO', cedula: '' }
-const AYUDA_CEDULA =
-  'Opcional. Solo números. Con ella la persona queda como receptor disponible. Solo la ve quien gestiona usuarios.'
+const AYUDA_CEDULA = 'Opcional. Solo la ve quien gestiona usuarios. Si no la necesitan, déjala vacía.'
 
 function SelectorPerfil({ valor, onCambio, opciones, ...resto }) {
   return (
@@ -49,7 +50,9 @@ export default function Usuarios() {
   const opciones = PERFILES.filter(([p]) => esAdmin || !RESERVADOS.includes(p))
   const [lista, setLista] = useState([])
   const [nuevo, setNuevo] = useState(VACIO)
-  const [clave, setClave] = useState(null) // { username, clave }: se muestra una sola vez
+  const [clave, setClave] = useState(null) // { id, nombre, username, clave }: se muestra una sola vez
+  const [preguntar, setPreguntar] = useState(null) // lo que se va a confirmar (AUD-132)
+  const [volverA, setVolverA] = useState(null) // { id }: la fila a la que vuelve el cursor
   const edicion = useEdicion() // AUD-123
   const [error, setError] = useState('')
 
@@ -64,6 +67,19 @@ export default function Usuarios() {
     setError('')
   }
 
+  // Después de anotar la clave, la persona queda en la fila de ese usuario (si es nuevo, ahí lo encuentra)
+  const anotada = () => {
+    setVolverA({ id: clave.id })
+    setClave(null)
+  }
+  const { raiz } = edicion
+  useEffect(() => {
+    if (!volverA) return
+    const editar = raiz.current?.querySelector(`[data-editar="usuario-${volverA.id}"]`)
+    editar?.focus({ preventScroll: true })
+    editar?.scrollIntoView?.({ block: 'center' })
+  }, [volverA, raiz])
+
   const puedeTocar = (u) => esAdmin || !RESERVADOS.includes(u.perfil)
 
   async function crear(e) {
@@ -71,9 +87,9 @@ export default function Usuarios() {
     setError('')
     try {
       const r = await api.post('/usuarios/', nuevo)
-      setClave({ username: r.username, clave: r.clave_temporal })
+      setClave({ id: r.id, nombre: nombreDe(nuevo), username: r.username, clave: r.clave_temporal })
       setNuevo(VACIO)
-      await cargar()
+      await cargar().catch((err) => avisar(err.message, 'error')) // ya se creó: esto es solo la lista
     } catch (err) {
       setError(err.message)
     }
@@ -82,7 +98,10 @@ export default function Usuarios() {
   async function accion(u, ruta, mensaje) {
     try {
       const r = await api.post(`/usuarios/${u.id}/${ruta}/`)
-      if (r.clave_temporal) setClave({ username: u.username, clave: r.clave_temporal })
+      if (r.clave_temporal) {
+        setPreguntar(null) // la clave reemplaza la pregunta: nunca dos ventanas a la vez
+        setClave({ id: u.id, nombre: nombreDe(u), username: u.username, clave: r.clave_temporal })
+      }
       await cargar()
       setError('')
       avisar(mensaje)
@@ -90,6 +109,24 @@ export default function Usuarios() {
       avisar(err.message, 'error')
     }
   }
+
+  const preguntarClave = (u) =>
+    setPreguntar({
+      titulo: `¿Darle una clave nueva a ${nombreDe(u)}?`,
+      texto:
+        'La clave que usa ahora deja de servir y su sesión se cierra en todos sus dispositivos. Te mostramos una clave temporal para que se la entregues.',
+      boton: 'Restablecer clave',
+      onConfirmar: () => accion(u, 'restablecer-clave', 'Clave restablecida.'),
+    })
+  const preguntarDesactivar = (u) =>
+    setPreguntar({
+      titulo: `¿Desactivar a ${nombreDe(u)}?`,
+      texto:
+        'Ya no podrá entrar y su sesión se cierra en todos sus dispositivos. Lo que hizo se conserva, y puedes activar su usuario otra vez cuando quieras.',
+      boton: 'Desactivar',
+      peligro: true,
+      onConfirmar: () => accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.'),
+    })
 
   async function eliminar(u) {
     if (
@@ -111,15 +148,6 @@ export default function Usuarios() {
     await cargar().catch((err) => avisar(err.message, 'error')) // ya se guardó: esto es solo la lista
     setError('')
     avisar('Usuario actualizado.')
-  }
-
-  async function copiar() {
-    try {
-      await navigator.clipboard.writeText(clave.clave)
-      avisar('Clave copiada.')
-    } catch {
-      /* sin portapapeles: se copia a mano */
-    }
   }
 
   const nombreDe = (u) => `${u.first_name} ${u.last_name}`.trim() || u.username
@@ -175,25 +203,12 @@ export default function Usuarios() {
 
   return (
     <div className="stack letra-16" ref={edicion.raiz}>
-      {clave && (
-        <div className="card stack aviso-clave" role="alert">
-          <p>
-            Clave temporal de <strong>{clave.username}</strong>:
-          </p>
-          <p className="clave-temporal">{clave.clave}</p>
-          <p className="ayuda">
-            Entrégasela a la persona. No se vuelve a mostrar: al entrar, la app le pide crear su propia contraseña.
-          </p>
-          <div className="fila-izq">
-            <button type="button" className="btn btn-sec" onClick={copiar}>
-              Copiar
-            </button>
-            <button type="button" className="btn btn-pri" onClick={() => setClave(null)}>
-              Listo
-            </button>
-          </div>
-        </div>
+      {preguntar && (
+        <Confirmar {...preguntar} onCerrar={() => setPreguntar(null)}>
+          <p>{preguntar.texto}</p>
+        </Confirmar>
       )}
+      {clave && <ClaveTemporal {...clave} onAnotada={anotada} />}
 
       <form className="card stack" onSubmit={crear}>
         <h2>Nuevo usuario</h2>
@@ -294,7 +309,7 @@ export default function Usuarios() {
                       <button
                         type="button"
                         className="btn btn-sec"
-                        onClick={() => accion(u, 'restablecer-clave', 'Clave restablecida.')}
+                        onClick={() => preguntarClave(u)}
                         disabled={edicion.es('usuario', u.id)}
                       >
                         Restablecer clave
@@ -302,11 +317,7 @@ export default function Usuarios() {
                       <button
                         type="button"
                         className={'btn btn-sec' + (u.activo ? ' txt-bad' : '')}
-                        onClick={() =>
-                          u.activo
-                            ? accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.')
-                            : accion(u, 'activar', 'Usuario activado.')
-                        }
+                        onClick={() => (u.activo ? preguntarDesactivar(u) : accion(u, 'activar', 'Usuario activado.'))}
                         disabled={edicion.es('usuario', u.id)}
                       >
                         {u.activo ? 'Desactivar' : 'Activar'}

@@ -10,6 +10,11 @@ Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una
 
 Al entrar ves las solicitudes autorizadas. **Primero salen las que se necesitan antes.** Las nuevas llegan solas.
 
+Arriba, **Lo que espera por ti** tiene dos cifras. Toca una para ver esas remisiones en el Historial:
+
+- **Remisiones por despachar:** ya las generaste, pero falta escribir quién las lleva y tocar **Despachar**.
+- **No llegaron a la obra:** salieron y no se pudieron entregar. Abre cada una para volver a despacharla o anularla.
+
 ![Bandeja de almacén con las solicitudes por despachar](img/alm_bandeja.png)
 
 ## Despachar un pedido

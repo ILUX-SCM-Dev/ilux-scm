@@ -9,6 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.utils import timezone
+from PIL import Image as Imagen
 from reportlab.graphics import renderPDF  # noqa: F401  (necesario para el widget QR)
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
@@ -20,6 +21,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, Paragraph
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 
@@ -112,14 +114,42 @@ def _formato(empresa, documento="remision"):
     return " · ".join(partes)
 
 
+def imagen_firma(guardada, ancho, alto):
+    """La firma para el documento, o un texto si no está o está dañada (AUD-130). ReportLab abre la imagen después, al
+    armar el PDF, cuando ya no hay quien ataje el error: por eso se abre completa aquí."""
+    try:
+        if guardada is not None:
+            png = bytes(guardada.png)
+            Imagen.open(BytesIO(png)).load()
+            return Image(BytesIO(png), width=ancho, height=alto, kind="proportional", hAlign="LEFT")
+    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+        pass
+    # También las firmas viejas cuyo archivo no estaba al pasarlas a la base (#156)
+    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+
+
 def _logo(empresa):
     """ImageReader del logo configurado, o None."""
     if not empresa.logo:
         return None
     try:
+        Imagen.open(BytesIO(bytes(empresa.logo))).load()
         return ImageReader(BytesIO(bytes(empresa.logo)))
     except Exception:  # noqa: BLE001  (un logo dañado no debe impedir el PDF)
         return None
+
+
+# Lo que mide el espacio entre el encabezado y el pie de cada hoja, en los tres documentos
+ALTO_HOJA = LETTER[1] - 54 * mm
+
+
+def que_quepa(tabla, ancho):
+    """AUD-130: una fila más alta que la hoja entera tumbaba el documento. Solo en ese caso se deja partir; las demás
+    filas pasan completas a la hoja siguiente."""
+    tabla.wrap(ancho, ALTO_HOJA)
+    if max(tabla._rowHeights) > ALTO_HOJA:
+        tabla.splitInRow = 1
+    return tabla
 
 
 # Marca de agua por estado de la remisión
