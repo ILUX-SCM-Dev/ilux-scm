@@ -131,7 +131,7 @@ def analizar(df, desactivar_faltantes=False):
         elif fila.codigo in duplicados:
             motivo = "Código repetido en el archivo."
         elif fila.unidad not in validas:
-            motivo = f"Unidad desconocida: {fila.unidad or '(vacía)'}. Créala en Gestión > Unidades."
+            motivo = f"Unidad desconocida: {fila.unidad or '(vacía)'}. Se crean en Gestión › Unidades. Si no ves esa pestaña, pídesela al administrador."
         elif getattr(fila, "tipo", "") and fila.tipo not in Material.Tipo.values:
             motivo = f"Tipo desconocido: {fila.tipo} (MATERIAL, HERRAMIENTA o EQUIPO)."
         else:

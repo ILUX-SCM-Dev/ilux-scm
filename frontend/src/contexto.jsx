@@ -122,7 +122,7 @@ export function AppProvider({ children }) {
     if (
       pendientes &&
       !window.confirm(
-        `Tienes ${plural(pendientes, 'acción', 'acciones')} sin enviar al servidor. Si sales ahora se pierde lo que falta. ¿Salir de todas formas?`,
+        `Tienes ${plural(pendientes, 'acción', 'acciones')} sin enviar. Si sales ahora se pierde lo que falta. ¿Salir de todas formas?`,
       )
     )
       return
@@ -298,7 +298,7 @@ export function AppProvider({ children }) {
       }
       if (total.enviadas) {
         setVersion((v) => v + 1)
-        avisar(`${plural(total.enviadas, 'acción enviada', 'acciones enviadas')} al servidor.`)
+        avisar(`${plural(total.enviadas, 'acción enviada', 'acciones enviadas')}.`)
       }
       if (total.rechazadas || total.bloqueadas)
         avisar(

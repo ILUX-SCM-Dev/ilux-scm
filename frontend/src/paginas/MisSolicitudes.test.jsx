@@ -73,6 +73,30 @@ describe('Mis solicitudes (#32)', () => {
     await waitFor(() => expect(api.get).toHaveBeenCalledWith('/solicitudes/?mias=1&numero=0001'))
   })
 
+  it('AUD-143: lo que no se pudo enviar va aparte de lo que espera señal, con su motivo', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    const accion = (id, estado, error = '') => ({
+      id,
+      tipo: 'solicitud.enviar',
+      resumen: `Solicitud ${id}`,
+      estado,
+      error,
+    })
+    app.cola = [accion('A', 'rechazada', 'Obra archivada'), accion('B', 'bloqueada', 'antes…')]
+    const { unmount } = montar()
+    const caja = await screen.findByRole('region', { name: 'En la cola' })
+    expect(caja).toHaveTextContent('No se pudo enviar')
+    expect(caja).toHaveTextContent('Solicitud A · No se pudo guardar: Obra archivada')
+    expect(caja).toHaveTextContent('Solicitud B · Detenida: antes…')
+    expect(caja).not.toHaveTextContent('Esperando señal')
+    unmount()
+    app.cola = [...app.cola, accion('C', 'pendiente')]
+    montar()
+    expect(await screen.findByRole('heading', { name: 'Esperando señal' })).toBeInTheDocument()
+    expect(screen.getByText('Solicitud C · Pendiente')).toBeInTheDocument()
+    app.cola = []
+  })
+
   it('sin señal: última lista descargada, búsqueda local y lo que espera en la cola', async () => {
     api.get.mockImplementation(responde([fila(1), fila(2)]))
     const { unmount } = montar()
@@ -185,7 +209,7 @@ describe('Mis solicitudes (#32)', () => {
     api.get.mockRejectedValue(new ApiError('Error del servidor (502).', 502))
     montar()
     expect(await screen.findByText('SOL-2030-0001')).toBeInTheDocument()
-    expect(screen.getByText(/Sin respuesta del servidor/)).toBeInTheDocument()
+    expect(screen.getByText(/El sistema no responde/)).toBeInTheDocument()
   })
 
   it('AUD-19: una descarga que empezó antes de cerrar sesión no vuelve a escribir después', async () => {

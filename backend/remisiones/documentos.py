@@ -432,7 +432,7 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
                 "peq",
             ),
         ]
-    qr = [_qr(url_qr(rem, request)), P("Escanee con su sesión iniciada en el SCM", "peq")]
+    qr = [_qr(url_qr(rem, request)), P("Escanea con tu sesión iniciada en el SCM", "peq")]
     firma = Table([[recepcion, qr]], colWidths=[ancho * 0.7, ancho * 0.3])
     firma.setStyle(
         TableStyle(

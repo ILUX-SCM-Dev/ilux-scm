@@ -7,7 +7,7 @@ import MotivoDevolucion from '../componentes/MotivoDevolucion.jsx'
 import DespachosDeSolicitud from '../despacho/DespachosDeSolicitud.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
-import { formatearDecimal, formatearEntero } from '../formato.js'
+import { conMiles, formatearDecimal, formatearEntero } from '../formato.js'
 import { guardarDetalle, obtenerDetalle } from '../solicitudes/detalle.js'
 import { marcaSesion } from '../sinconexion/almacen.js'
 import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
@@ -102,7 +102,7 @@ export default function DetalleSolicitud() {
     try {
       await descargar(`/solicitudes/${s.id}/${tipo}/`, `Solicitud_${s.numero}.${tipo === 'pdf' ? 'pdf' : 'xlsx'}`)
     } catch (e) {
-      avisar(e.sinConexion ? 'Sin conexión: el documento se genera en el servidor.' : e.message, 'error')
+      avisar(e.sinConexion ? 'Sin conexión: para el documento necesitas señal.' : e.message, 'error')
     }
   }
 
@@ -195,7 +195,7 @@ export default function DetalleSolicitud() {
               <Dato t="Número de servicio" destacado>
                 {s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}
               </Dato>
-              <Dato t="Cotización interna">{s.numero_cotizacion_interna || '—'}</Dato>
+              <Dato t="Cotización interna">{conMiles(s.numero_cotizacion_interna) || '—'}</Dato>
               <Dato t="Tipo">{tipos.join(', ') || '—'}</Dato>
             </dl>
           </section>
