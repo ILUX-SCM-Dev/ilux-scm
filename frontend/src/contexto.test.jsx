@@ -255,6 +255,49 @@ describe('avisos en vivo en la app (#66)', () => {
     await waitFor(() => expect(avisos).toContain('reconexion'))
   })
 
+  describe('AUD-133: la campana de quien recibe en la obra', () => {
+    let urls
+    const cuenta = (parte) => urls.filter((u) => u.includes(parte)).length
+    const aviso = (tipo) => act(async () => Ws.ultimo.onmessage({ data: JSON.stringify({ tipo, id: 'r1' }) }))
+    async function abrirApp() {
+      Ws.ultimo = null
+      urls = []
+      vi.stubGlobal('WebSocket', Ws)
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((url) => {
+          urls.push(String(url))
+          if (String(url).includes('/notificaciones/')) return json({ no_leidas: urls.length, results: [] })
+          if (String(url).includes('/paquete/')) return json({ catalogo: [], proyectos: [], unidades: [] })
+          return Promise.reject(new TypeError('x'))
+        }),
+      )
+      montar({ ...B, permisos: ['remision.recibir'] })
+      await waitFor(() => expect(Ws.ultimo).not.toBeNull())
+      await act(async () => Ws.ultimo.onopen())
+      await waitFor(() => expect([cuenta('/notificaciones/'), cuenta('/paquete/')]).toEqual([1, 1]))
+    }
+
+    it.each(['despachada', 'pendiente_entrega', 'modificada', 'anulada', 'recibida', 'recibida_novedades', 'generada'])(
+      'remision.%s cambia la campana y la copia del celular',
+      async (que) => {
+        await abrirApp()
+        await aviso(`remision.${que}`)
+        await waitFor(() => expect([cuenta('/notificaciones/'), cuenta('/paquete/')]).toEqual([2, 2]))
+      },
+    )
+
+    it('remision.cambio solo actualiza la copia, y varios avisos seguidos no repiten peticiones', async () => {
+      await abrirApp()
+      await aviso('remision.cambio')
+      await waitFor(() => expect(cuenta('/paquete/')).toBe(2))
+      expect(cuenta('/notificaciones/')).toBe(1)
+      for (let i = 0; i < 5; i++) await aviso('remision.despachada')
+      await waitFor(() => expect(cuenta('/notificaciones/')).toBe(2)) // los demás van juntos en una sola, después
+      expect(cuenta('/paquete/')).toBe(2)
+    })
+  })
+
   it('AUD-73: una remisión que cambia mientras baja el paquete también queda en el celular', async () => {
     vi.stubGlobal('WebSocket', Ws)
     const bajadas = []
