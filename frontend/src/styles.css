@@ -1105,10 +1105,11 @@ fieldset:disabled .sino-opcion {
 }
 .clave-temporal {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   user-select: all;
+  overflow-wrap: anywhere;
 }
 .fila-inactiva td {
   color: var(--tinta-3);
