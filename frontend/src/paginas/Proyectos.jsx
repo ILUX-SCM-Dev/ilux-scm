@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import { useAviso } from '../vivo/useAviso.js'
+import FormEdicion from '../componentes/FormEdicion.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { Campo, ListaBusqueda } from '../componentes/campos/index.js'
 import Tabla from '../componentes/Tabla.jsx'
+import { useEdicion } from '../componentes/useEdicion.js'
 
 const COLUMNAS_CLIENTES = [
   ['Cliente', 'nombre'],
@@ -20,6 +22,11 @@ const COLUMNAS_PROYECTOS = [['Proyecto', 'nombre'], ['Número', 'corto'], ['Clie
 const PROY_VACIO = { nombre: '', codigo: '', cliente: null }
 const CLI_VACIO = { nombre: '', nit: '' }
 
+const enPalabras = (tipo, x) =>
+  tipo === 'proyecto'
+    ? `nombre «${x.nombre}», número «${x.codigo || 'sin número'}» y cliente «${x.cliente_nombre}»`
+    : `nombre «${x.nombre}» y NIT «${x.nit || 'sin NIT'}»`
+
 export default function Proyectos() {
   const { avisar, cargarMaestros } = useApp()
   const [clientes, setClientes] = useState([])
@@ -28,7 +35,7 @@ export default function Proyectos() {
   const [verArchivados, setVerArchivados] = useState(false)
   const [nuevo, setNuevo] = useState(PROY_VACIO)
   const [nuevoCli, setNuevoCli] = useState(CLI_VACIO)
-  const [editando, setEditando] = useState(null) // { tipo: 'proyecto' | 'cliente', ...datos }
+  const edicion = useEdicion() // uno a la vez, sea proyecto o cliente (AUD-123)
   const [error, setError] = useState('')
 
   const cargarClientes = useCallback(
@@ -80,8 +87,7 @@ export default function Proyectos() {
     } catch (err) {
       avisar(err.message, 'error')
       if (err.codigo === 'version') {
-        setEditando(null) // alguien más lo cambió: se recarga lo último
-        await refrescar()
+        await refrescar() // alguien más lo cambió: se recarga lo último
       }
       return false
     }
@@ -105,15 +111,24 @@ export default function Proyectos() {
     if (await ejecutar(api.post('/clientes/', nuevoCli), 'Cliente creado.')) setNuevoCli(CLI_VACIO)
   }
 
-  async function guardarEdicion(e) {
-    e.preventDefault()
-    const { tipo, id, ...d } = editando
-    // Se manda la versión que se estaba viendo: si otra persona lo cambió, el servidor responde 409 (AUD-07)
-    const datos =
-      tipo === 'proyecto'
-        ? { nombre: d.nombre, codigo: d.codigo, cliente: d.cliente, version: d.version }
-        : { nombre: d.nombre, nit: d.nit, version: d.version }
-    if (await ejecutar(api.patch(`/${tipo}s/${id}/`, datos), 'Cambios guardados.')) setEditando(null)
+  // Se manda la versión que se estaba viendo: si otra persona lo cambió, el servidor responde 409 (AUD-07). Se recarga
+  // lo último, se dice qué quedó y no se pierde lo escrito: la persona decide si lo guarda encima.
+  async function guardarEdicion({ tipo, id, datos, version }) {
+    try {
+      await api.patch(`/${tipo}s/${id}/`, { ...datos, version })
+    } catch (err) {
+      if (err.codigo !== 'version') throw err
+      await refrescar()
+      const hoy = await api.get(`/${tipo}s/${id}/`)
+      edicion.ponerVersion(hoy.version)
+      throw new Error(
+        `Otra persona cambió este ${tipo} mientras lo editabas. Ahora dice: ${enPalabras(tipo, hoy)}. ` +
+          'Lo que escribiste sigue aquí: revísalo y toca «Guardar» para dejarlo así, o «Cancelar» para no cambiar nada.',
+        { cause: err },
+      )
+    }
+    await refrescar()
+    avisar('Cambios guardados.')
   }
 
   // Solo lo creado por error que nada usa (18 dic). Si ya se usó, el servidor responde y se sugiere archivar
@@ -127,68 +142,61 @@ export default function Proyectos() {
       x.archivado ? 'Reactivado.' : 'Archivado: ya no sale en las listas, pero su historial se conserva.',
     )
 
-  return (
-    <div className="stack">
-      {editando && (
-        <form className="card stack" onSubmit={guardarEdicion} aria-label={`Editar ${editando.nombre}`}>
-          <h2>Editar {editando.tipo === 'proyecto' ? 'proyecto' : 'cliente'}</h2>
-          <div className="grid2">
-            <Campo etiqueta="Nombre" requerido>
-              {(a) => (
-                <input
-                  {...a}
-                  value={editando.nombre}
-                  onChange={(e) => setEditando({ ...editando, nombre: e.target.value })}
-                />
-              )}
-            </Campo>
-            {editando.tipo === 'proyecto' ? (
-              <>
-                <Campo etiqueta="Número del proyecto" ayuda="Opcional. No se repite entre proyectos.">
-                  {(a) => (
-                    <input
-                      {...a}
-                      value={editando.codigo}
-                      onChange={(e) => setEditando({ ...editando, codigo: e.target.value })}
-                    />
-                  )}
-                </Campo>
-                <ListaBusqueda
-                  etiqueta="Cliente"
-                  requerido
-                  minLetras={1}
-                  opciones={opcionesCliente}
-                  valor={editando.cliente}
-                  etiquetaActual={editando.cliente_nombre}
-                  onCambio={(v) => setEditando({ ...editando, cliente: v })}
-                />
-              </>
-            ) : (
-              <Campo etiqueta="NIT">
-                {(a) => (
-                  <input
-                    {...a}
-                    value={editando.nit}
-                    onChange={(e) => setEditando({ ...editando, nit: e.target.value })}
-                  />
-                )}
-              </Campo>
-            )}
-          </div>
-          <div className="fila-izq">
-            <button
-              className="btn btn-pri"
-              disabled={!editando.nombre.trim() || (editando.tipo === 'proyecto' && !editando.cliente)}
-            >
-              Guardar
-            </button>
-            <button type="button" className="btn btn-sec" onClick={() => setEditando(null)}>
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
+  const { abierta, cambiar } = edicion
+  const editarProyecto = (fuera) => (
+    <tr key="editar" className="fila-edicion">
+      <td colSpan={COLUMNAS_PROYECTOS.length}>
+        <FormEdicion
+          edicion={edicion}
+          titulo={`Editar proyecto: ${abierta.nombre}`}
+          listo={Boolean(abierta.datos.nombre.trim() && abierta.datos.cliente)}
+          fuera={fuera}
+          onGuardar={guardarEdicion}
+        >
+          <Campo etiqueta="Nombre" requerido>
+            {(a) => <input {...a} value={abierta.datos.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />}
+          </Campo>
+          <Campo etiqueta="Número del proyecto" ayuda="Opcional. No se repite entre proyectos.">
+            {(a) => <input {...a} value={abierta.datos.codigo} onChange={(e) => cambiar({ codigo: e.target.value })} />}
+          </Campo>
+          <ListaBusqueda
+            etiqueta="Cliente"
+            requerido
+            minLetras={1}
+            opciones={opcionesCliente}
+            valor={abierta.datos.cliente}
+            etiquetaActual={abierta.fila.cliente_nombre}
+            onCambio={(v) => cambiar({ cliente: v })}
+          />
+        </FormEdicion>
+      </td>
+    </tr>
+  )
+  const editarCliente = (fuera) => (
+    <tr key="editar" className="fila-edicion">
+      <td colSpan={COLUMNAS_CLIENTES.length}>
+        <FormEdicion
+          edicion={edicion}
+          titulo={`Editar cliente: ${abierta.nombre}`}
+          listo={Boolean(abierta.datos.nombre.trim())}
+          fuera={fuera}
+          onGuardar={guardarEdicion}
+        >
+          <Campo etiqueta="Nombre" requerido>
+            {(a) => <input {...a} value={abierta.datos.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />}
+          </Campo>
+          <Campo etiqueta="NIT">
+            {(a) => <input {...a} value={abierta.datos.nit} onChange={(e) => cambiar({ nit: e.target.value })} />}
+          </Campo>
+        </FormEdicion>
+      </td>
+    </tr>
+  )
+  const claseFila = (tipo, x) =>
+    [x.archivado && 'fila-inactiva', edicion.es(tipo, x.id) && 'fila-activa'].filter(Boolean).join(' ') || undefined
 
+  return (
+    <div className="stack letra-16" ref={edicion.raiz}>
       <form className="card stack" onSubmit={crearProyecto}>
         <h2>Nuevo proyecto</h2>
         <div className="grid2">
@@ -240,31 +248,57 @@ export default function Proyectos() {
           </label>
         </div>
         <Tabla etiqueta="Proyectos" columnas={COLUMNAS_PROYECTOS}>
-          {proyectos.map((p) => (
-            <tr key={p.id} className={p.archivado ? 'fila-inactiva' : undefined}>
-              <td>
-                {p.nombre}
-                {p.archivado && <span className="pill pill-gray"> Archivado</span>}
-              </td>
-              <td>
-                <span className="sin-corte">{p.codigo || '—'}</span>
-              </td>
-              <td>{p.cliente_nombre}</td>
-              <td>
-                <div className="fila-izq">
-                  <button type="button" className="btn btn-sec" onClick={() => setEditando({ tipo: 'proyecto', ...p })}>
-                    Editar
-                  </button>
-                  <button type="button" className="btn btn-sec" onClick={() => archivar('proyecto', p)}>
-                    {p.archivado ? 'Reactivar' : 'Archivar'}
-                  </button>
-                  <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar('proyecto', p)}>
-                    Eliminar
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+          {edicion.conFormulario(
+            'proyecto',
+            proyectos,
+            (p) => (
+              <tr key={p.id} className={claseFila('proyecto', p)}>
+                <td>
+                  {p.nombre}
+                  {p.archivado && <span className="pill pill-gray"> Archivado</span>}
+                </td>
+                <td>
+                  <span className="sin-corte">{p.codigo || '—'}</span>
+                </td>
+                <td>{p.cliente_nombre}</td>
+                <td>
+                  <div className="fila-izq">
+                    <button
+                      type="button"
+                      className="btn btn-sec"
+                      {...edicion.boton('proyecto', p.id)}
+                      onClick={() =>
+                        edicion.abrir('proyecto', p, p.nombre, {
+                          nombre: p.nombre,
+                          codigo: p.codigo,
+                          cliente: p.cliente,
+                        })
+                      }
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sec"
+                      onClick={() => archivar('proyecto', p)}
+                      disabled={edicion.es('proyecto', p.id)}
+                    >
+                      {p.archivado ? 'Reactivar' : 'Archivar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sec txt-bad"
+                      onClick={() => eliminar('proyecto', p)}
+                      disabled={edicion.es('proyecto', p.id)}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ),
+            editarProyecto,
+          )}
           {!proyectos.length && (
             <tr>
               <td colSpan={4} className="muted">
@@ -275,69 +309,86 @@ export default function Proyectos() {
         </Tabla>
       </section>
 
-      <form className="card stack" onSubmit={crearCliente}>
+      {/* La tabla va fuera del formulario de crear: el de editar se abre dentro de ella (AUD-123) */}
+      <section className="card stack">
         <h2>Clientes</h2>
-        <div className="grid2">
-          <Campo etiqueta="Nombre del cliente" requerido>
-            {(a) => (
-              <input
-                {...a}
-                value={nuevoCli.nombre}
-                onChange={(e) => setNuevoCli({ ...nuevoCli, nombre: e.target.value })}
-              />
-            )}
-          </Campo>
-          <Campo etiqueta="NIT">
-            {(a) => (
-              <input {...a} value={nuevoCli.nit} onChange={(e) => setNuevoCli({ ...nuevoCli, nit: e.target.value })} />
-            )}
-          </Campo>
-        </div>
-        <div>
-          <button className="btn btn-pri" disabled={!nuevoCli.nombre.trim()}>
-            <Icono n="mas" size={18} /> Crear cliente
-          </button>
-        </div>
+        <form className="stack" onSubmit={crearCliente}>
+          <div className="grid2">
+            <Campo etiqueta="Nombre del cliente" requerido>
+              {(a) => (
+                <input
+                  {...a}
+                  value={nuevoCli.nombre}
+                  onChange={(e) => setNuevoCli({ ...nuevoCli, nombre: e.target.value })}
+                />
+              )}
+            </Campo>
+            <Campo etiqueta="NIT">
+              {(a) => (
+                <input
+                  {...a}
+                  value={nuevoCli.nit}
+                  onChange={(e) => setNuevoCli({ ...nuevoCli, nit: e.target.value })}
+                />
+              )}
+            </Campo>
+          </div>
+          <div>
+            <button className="btn btn-pri" disabled={!nuevoCli.nombre.trim()}>
+              <Icono n="mas" size={18} /> Crear cliente
+            </button>
+          </div>
+        </form>
         <Tabla etiqueta="Clientes" columnas={COLUMNAS_CLIENTES}>
-          {clientes.map((c) => (
-            <tr key={c.id} className={c.archivado ? 'fila-inactiva' : undefined}>
-              <td>
-                {c.nombre}
-                {c.archivado && <span className="pill pill-gray"> Archivado</span>}
-              </td>
-              <td>{c.nit || '—'}</td>
-              <td>{c.proyectos_activos}</td>
-              <td>
-                <div className="fila-izq">
-                  <button type="button" className="btn btn-sec" onClick={() => setEditando({ tipo: 'cliente', ...c })}>
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sec"
-                    onClick={() => archivar('cliente', c)}
-                    disabled={!c.archivado && c.proyectos_activos > 0}
-                    title={
-                      !c.archivado && c.proyectos_activos > 0 ? 'Archiva primero sus proyectos activos' : undefined
-                    }
-                  >
-                    {c.archivado ? 'Reactivar' : 'Archivar'}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sec txt-bad"
-                    onClick={() => eliminar('cliente', c)}
-                    disabled={c.proyectos_activos > 0}
-                    title={c.proyectos_activos > 0 ? 'Tiene proyectos: no se puede eliminar' : undefined}
-                  >
-                    Eliminar
-                  </button>
-                </div>
-              </td>
-            </tr>
-          ))}
+          {edicion.conFormulario(
+            'cliente',
+            clientes,
+            (c) => (
+              <tr key={c.id} className={claseFila('cliente', c)}>
+                <td>
+                  {c.nombre}
+                  {c.archivado && <span className="pill pill-gray"> Archivado</span>}
+                </td>
+                <td>{c.nit || '—'}</td>
+                <td>{c.proyectos_activos}</td>
+                <td>
+                  <div className="fila-izq">
+                    <button
+                      type="button"
+                      className="btn btn-sec"
+                      {...edicion.boton('cliente', c.id)}
+                      onClick={() => edicion.abrir('cliente', c, c.nombre, { nombre: c.nombre, nit: c.nit })}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sec"
+                      onClick={() => archivar('cliente', c)}
+                      disabled={edicion.es('cliente', c.id) || (!c.archivado && c.proyectos_activos > 0)}
+                      title={
+                        !c.archivado && c.proyectos_activos > 0 ? 'Archiva primero sus proyectos activos' : undefined
+                      }
+                    >
+                      {c.archivado ? 'Reactivar' : 'Archivar'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sec txt-bad"
+                      onClick={() => eliminar('cliente', c)}
+                      disabled={edicion.es('cliente', c.id) || c.proyectos_activos > 0}
+                      title={c.proyectos_activos > 0 ? 'Tiene proyectos: no se puede eliminar' : undefined}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ),
+            editarCliente,
+          )}
         </Tabla>
-      </form>
+      </section>
     </div>
   )
 }

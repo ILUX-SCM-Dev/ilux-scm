@@ -30,7 +30,7 @@ Todo lo de abajo está en **Gestión**. Si a la empresa le falta el nombre o el 
 |---|---|
 | **Restablecer clave** | La olvidó. Sale otra clave temporal |
 | **Desactivar** | Se retiró o perdió el celular. Su sesión se cierra en el acto. **Hazlo el mismo día** |
-| **Editar** | Cambiar el nombre o el perfil. Si cambias el perfil, tendrá que entrar de nuevo |
+| **Editar** | Cambiar el nombre, la cédula o el perfil, justo debajo de su fila. Si cambias el perfil, tendrá que entrar de nuevo |
 | **Eliminar** | Solo si se creó por error y nunca entró |
 
 Ten **dos administradores**. Si solo hay uno y pierde la clave, hay que pedir ayuda técnica.

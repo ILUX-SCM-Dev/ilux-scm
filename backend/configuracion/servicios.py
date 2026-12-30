@@ -174,6 +174,8 @@ def guardar_unidad(usuario, datos, unidad=None, request=None):
             setattr(u, campo, valor)
     u.codigo = (u.codigo or "").strip().upper()
     u.nombre = (u.nombre or "").strip()
+    if nueva and Unidad.objects.filter(codigo=u.codigo).exists():  # el de Django: «un/a unidad con este/a codigo»
+        raise ValidationError({"codigo": "Ya existe una unidad con ese código."})
     u.full_clean()
     if not nueva and not u.activa:
         from catalogo.models import Material

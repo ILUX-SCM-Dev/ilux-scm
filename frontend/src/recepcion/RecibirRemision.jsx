@@ -10,9 +10,13 @@ import { formatearDecimal, plural } from '../formato.js'
 import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.js'
 import { nuevaAccion } from '../sinconexion/cola.js'
 import { fmtFecha, uuid } from '../util.js'
+import { useAviso } from '../vivo/useAviso.js'
 import { idDeToken } from './qr.js'
 import ResultadoRecepcion from './ResultadoRecepcion.jsx'
 import { pasarALaNueva, VACIA } from './remisionCambiada.js'
+
+// Cuánto se espera, antes de enviar, a saber si almacén cambió la remisión. Con señal débil no se hace esperar más
+const ESPERA_REVISION_MS = 5000
 
 // Recibir en la obra (#48, #49, #50; D16, D11, P2, P7). Quien escanea con su sesión confirma cada elemento
 // (recibido o con novedad, con la cantidad que llegó) y firma. Con señal va directo; sin señal queda en Pendientes
@@ -24,13 +28,16 @@ export default function RecibirRemision({ token }) {
   const [error, setError] = useState('')
   const [hecho, setHecho] = useState(null) // { enviada, accion }: ver ResultadoRecepcion
 
+  const enviando = useRef(false) // lo pone el formulario mientras envía
+  const consultar = () => api.get(`/recepciones/remision/${encodeURIComponent(token)}/`)
+
   useEffect(() => {
     let vivo = true
     const local = () => (maestros.remisiones || []).find((r) => r.id === idDeToken(token))
     ;(async () => {
       if (online) {
         try {
-          const r = await api.get(`/recepciones/remision/${encodeURIComponent(token)}/`)
+          const r = await consultar()
           if (vivo) {
             setRem(r)
             setDesdeCelular(false)
@@ -58,6 +65,26 @@ export default function RecibirRemision({ token }) {
       vivo = false
     }
   }, [token, online]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // AUD-125: con señal, almacén también puede cambiarla mientras se recibe. Mientras se envía no se toca la pantalla:
+  // el aviso puede ser el de esta misma recepción
+  useAviso(['remision.cambio'], async ({ id }) => {
+    if (!rem || hecho || (id && id !== rem.id)) return
+    const r = await consultar().catch(() => null) // sin respuesta: se vuelve a revisar antes de enviar
+    if (!r || enviando.current) return
+    // Una respuesta que llega tarde no tapa la recepción que ya quedó hecha
+    setRem((a) => (r.id === a.id && r.version >= a.version && !a.recepcion ? r : a))
+    setDesdeCelular(false)
+  })
+
+  // Lo último que dice el servidor, si ya no se puede recibir lo que se firmó. null: se envía (sin señal o si no
+  // responde, también: el servidor acepta la firma de la versión anterior, D7)
+  async function loQueCambio(version) {
+    if (!online) return null
+    const espera = new Promise((ok) => setTimeout(ok, ESPERA_REVISION_MS, null))
+    const r = await Promise.race([consultar().catch(() => null), espera])
+    return r && (r.version !== version || r.recepcion || r.no_recibible) ? r : null
+  }
 
   if (error)
     return (
@@ -114,7 +141,10 @@ export default function RecibirRemision({ token }) {
       ) : (
         <Formulario
           recibida={rem}
+          ocupado={enviando}
           onListo={async (cuerpo) => {
+            const otra = await loQueCambio(cuerpo.version)
+            if (otra) return setRem(otra) // la pantalla dice qué cambió y pide firmar de nuevo
             const accion = nuevaAccion({
               tipo: 'recepcion.crear',
               entidad: `remision:${rem.id}`,
@@ -134,7 +164,7 @@ export default function RecibirRemision({ token }) {
   )
 }
 
-function Formulario({ recibida, onListo }) {
+function Formulario({ recibida, ocupado, onListo }) {
   // La remisión a la vista. Si llega otra versión cambia junto con las respuestas, que van por material (AUD-119)
   const [rem, setRem] = useState(recibida)
   const [filas, setFilas] = useState(() => Object.fromEntries(rem.elementos.map((e) => [e.material, VACIA])))
@@ -210,6 +240,7 @@ function Formulario({ recibida, onListo }) {
     }
     if (estaVacia()) return setError('Falta tu firma: dibújala con el dedo en el recuadro.')
     setEnviando(true)
+    ocupado.current = true
     try {
       await onListo({
         id: uuid(),
@@ -231,7 +262,9 @@ function Formulario({ recibida, onListo }) {
       })
     } catch (e) {
       setError(e.message)
+    } finally {
       setEnviando(false)
+      ocupado.current = false
     }
   }
 
