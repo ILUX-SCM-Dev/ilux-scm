@@ -21,6 +21,8 @@ describe('enteros', () => {
     expect(leerEntero('1234')).toBe(1234)
     expect(leerEntero('')).toBeNull()
     expect(leerEntero('12,5')).toBeNaN()
+    expect(leerEntero('1.5')).toBeNaN()
+    expect(leerEntero('12.3456')).toBeNaN()
     expect(leerEntero('abc')).toBeNaN()
   })
 })

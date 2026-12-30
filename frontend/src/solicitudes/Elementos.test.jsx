@@ -53,9 +53,17 @@ describe('Elementos de la solicitud (#29)', () => {
     await userEvent.click(await screen.findByRole('option', { name: /Tornillo/ }))
     expect(screen.getByText('Solo enteros.')).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Cantidad'), '1,5')
-    expect(screen.getByLabelText('Cantidad')).toHaveValue('15') // el campo entero no deja escribir la coma
+    // AUD-120: antes la coma se borraba y se agregaban 15
+    expect(screen.getByLabelText('Cantidad')).toHaveValue('1,5')
     await userEvent.click(screen.getByRole('button', { name: /Agregar/ }))
-    expect(ultimo.elementos[0].cantidad).toBe(15)
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Escribe un número entero, sin decimales: este elemento se cuenta',
+    )
+    expect(ultimo.elementos).toEqual([])
+    await userEvent.clear(screen.getByLabelText('Cantidad'))
+    await userEvent.type(screen.getByLabelText('Cantidad'), '2')
+    await userEvent.click(screen.getByRole('button', { name: /Agregar/ }))
+    expect(ultimo.elementos[0].cantidad).toBe(2)
   })
 
   it('no repite un elemento: pide editarlo', async () => {

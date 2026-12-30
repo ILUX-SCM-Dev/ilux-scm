@@ -12,12 +12,25 @@ export function formatearEntero(n) {
   return new Intl.NumberFormat(LOCAL, { maximumFractionDigits: 0, useGrouping: true }).format(n)
 }
 
-// Lo que escribió la persona -> entero o null. Acepta "1.234", "1234" y "1 234". Devuelve NaN si no es entero.
+// Lo que escribió la persona -> entero o null. Acepta "1.234", "1234" y "1 234". Devuelve NaN si no es entero: un
+// punto que no separa miles es un decimal, "1.5" no es 15 (AUD-120).
 export function leerEntero(texto) {
-  const t = String(texto ?? '').replace(/[\s.]/g, '')
+  const t = String(texto ?? '').replace(/\s/g, '')
   if (t === '') return null
-  if (!/^-?\d+$/.test(t)) return NaN
-  return Number(t)
+  if (!/^-?(\d+|[1-9]\d{0,2}(\.\d{3})+)$/.test(t)) return NaN
+  return Number(t.replace(/\./g, ''))
+}
+
+// ¿El cambio de `antes` a `ahora` solo borró, o solo agregó cifras? Entonces los puntos son los de miles que puso el
+// campo ("1.234" -> "1.23" es 123). Si la persona escribió un punto o reemplazó un pedazo, no se adivina.
+export function puntosDelCampo(antes, ahora) {
+  if (antes !== formatearEntero(leerEntero(antes))) return false
+  const [corto, largo] = antes.length < ahora.length ? [antes, ahora] : [ahora, antes]
+  let i = 0
+  while (i < corto.length && corto[i] === largo[i]) i++
+  const resto = corto.length - i
+  if (resto && corto.slice(i) !== largo.slice(-resto)) return false
+  return largo === antes || /^\d*$/.test(largo.slice(i, largo.length - resto))
 }
 
 // "1,5" (hasta `decimales`). No agrega ceros: 2 -> "2", 2.5 -> "2,5".

@@ -79,6 +79,19 @@ describe('Nueva solicitud: guardar y enviar (#31)', () => {
     expect(app.ejecutarAccion).not.toHaveBeenCalled()
   })
 
+  it.each(['Enviar a revisión', 'Guardar borrador'])('AUD-120: con «15943,5» no deja %s', async (boton) => {
+    await guardarEnCurso(5, completa())
+    montar()
+    const campo = await screen.findByLabelText('Número de servicio')
+    campo.scrollIntoView = vi.fn()
+    await userEvent.type(campo, '15943,5')
+    await userEvent.click(screen.getByRole('button', { name: boton }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Corrige el número que está en rojo: Número de servicio.')
+    expect(campo).toHaveFocus()
+    expect(campo.scrollIntoView).toHaveBeenCalledWith({ block: 'center' }) // que no lo tape la barra de botones
+    expect(app.ejecutarAccion).not.toHaveBeenCalled()
+  })
+
   it('enviar con señal: guarda, envía con la versión nueva, limpia el celular y vuelve a la lista', async () => {
     await guardarEnCurso(5, completa())
     app.ejecutarAccion

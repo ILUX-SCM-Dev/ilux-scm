@@ -36,11 +36,41 @@ describe('CampoEntero', () => {
     expect(campo).toHaveAttribute('inputmode', 'numeric')
   })
 
-  it('ignora letras y decimales', async () => {
+  it('ignora letras', async () => {
     render(<Con Comp={CampoEntero} etiqueta="Técnicos" />)
+    await userEvent.type(screen.getByLabelText('Técnicos'), '1a2')
+    expect(screen.getByLabelText('Técnicos')).toHaveValue('12')
+  })
+
+  it.each(['1,5', '1.5', '2,0'])('AUD-120: %s no se vuelve otro número; se muestra el error', async (t) => {
+    const onCambio = vi.fn()
+    const onValidez = vi.fn()
+    render(<Con Comp={CampoEntero} etiqueta="Técnicos" onCambio={onCambio} onValidez={onValidez} />)
     const campo = screen.getByLabelText('Técnicos')
-    await userEvent.type(campo, '1a2,5')
-    expect(campo).toHaveValue('125')
+    await userEvent.type(campo, t)
+    expect(campo).toHaveValue(t)
+    expect(campo).toHaveAccessibleDescription('Escribe un número entero, sin decimales.')
+    expect(onCambio).toHaveBeenLastCalledWith(null)
+    expect(onValidez).toHaveBeenLastCalledWith(false)
+  })
+
+  it('AUD-120: los puntos de miles sirven al escribirlos, al borrar y al corregir en la mitad', async () => {
+    const onCambio = vi.fn()
+    render(<Con Comp={CampoEntero} etiqueta="Servicio" onCambio={onCambio} />)
+    const campo = screen.getByLabelText('Servicio')
+    await userEvent.type(campo, '1.500')
+    expect(onCambio).toHaveBeenLastCalledWith(1500)
+    await userEvent.type(campo, '{backspace}')
+    expect(campo).toHaveValue('150')
+    await userEvent.type(campo, '00')
+    expect(campo).toHaveValue('15.000')
+    await userEvent.type(campo, '9', { initialSelectionStart: 1, initialSelectionEnd: 1 })
+    expect(onCambio).toHaveBeenLastCalledWith(195000)
+    await userEvent.clear(campo)
+    expect(onCambio).toHaveBeenLastCalledWith(null)
+    await userEvent.type(campo, '1,5{backspace}{backspace}')
+    expect(campo).toHaveValue('1')
+    expect(campo).not.toHaveAttribute('aria-invalid')
   })
 
   it('destacado: rojo y negrita (clase propia)', () => {

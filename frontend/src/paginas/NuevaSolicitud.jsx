@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { numeroPorCorregir } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { accionEnviar, accionGuardar } from '../solicitudes/acciones.js'
@@ -19,6 +20,7 @@ export default function NuevaSolicitud() {
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState('')
   const cargada = useRef(false)
+  const pantalla = useRef(null)
   const enCurso = useRef(false) // un guardado o envío en marcha (evita el doble clic)
 
   // Retoma lo que estaba llenando en este celular (si cerró la app o se fue la señal)
@@ -54,6 +56,8 @@ export default function NuevaSolicitud() {
 
   async function alGuardar() {
     if (enCurso.current) return
+    const malo = numeroPorCorregir(pantalla.current)
+    if (malo) return setError(malo)
     enCurso.current = true
     setOcupado(true)
     setError('')
@@ -77,6 +81,8 @@ export default function NuevaSolicitud() {
 
   async function alEnviar() {
     if (enCurso.current) return // doble clic o doble toque: una sola vez
+    const malo = numeroPorCorregir(pantalla.current)
+    if (malo) return setError(malo)
     const falta = faltantes(form)
     if (falta.length) return setError(`Para enviar falta ${falta.join(', ')}.`)
     enCurso.current = true
@@ -133,7 +139,7 @@ export default function NuevaSolicitud() {
   const devuelta = form.estado === 'DEVUELTA'
   const ultimaDevolucion = form.devoluciones.at(-1)
   return (
-    <div className="stack">
+    <div className="stack" ref={pantalla}>
       <div className="cab-pagina">
         <h1>{form.version == null ? 'Nueva solicitud' : `Solicitud ${form.numero || 'Provisional'}`}</h1>
         <p className="muted">

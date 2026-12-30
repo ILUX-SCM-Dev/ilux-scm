@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, blobUrl } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
+import { numeroPorCorregir } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
 import { usePadFirma } from '../componentes/usePadFirma.js'
 import { useApp } from '../contexto.jsx'
@@ -447,6 +448,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   const [choque, setChoque] = useState(null) // { actual, otros }
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
+  const pantalla = useRef(null)
   const vivo = useRef(true)
   useEffect(
     () => () => {
@@ -464,6 +466,8 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   const datosApi = (x) => datosDe(desdeApi(x, catalogo), (x.actividades || []).join('\n'))
 
   async function guardar() {
+    const malo = numeroPorCorregir(pantalla.current)
+    if (malo) return setError(malo)
     if (!form.elementos.length) return setError('Debe quedar al menos un elemento.')
     if (!form.fecha_requerida) return setError('Falta la fecha requerida.')
     setEnviando(true)
@@ -509,7 +513,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   }
 
   return (
-    <div className="stack">
+    <div className="stack" ref={pantalla}>
       {cambioEnVivo && (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />

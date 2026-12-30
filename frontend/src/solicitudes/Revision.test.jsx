@@ -113,6 +113,19 @@ describe('Revisión de la líder (#34)', () => {
     expect(await leerDato('solicitud_9_u1')).toMatchObject({ estado: 'DEVUELTA', version: 4 })
   })
 
+  it('AUD-120: con «1,5» técnicos no guarda; dice cuál corregir', async () => {
+    rutas(sol())
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    const tecnicos = screen.getByLabelText('Número de técnicos')
+    await userEvent.clear(tecnicos)
+    await userEvent.type(tecnicos, '1,5')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Corrige el número que está en rojo: Número de técnicos.')
+    expect(tecnicos).toHaveFocus()
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
   it('modifica solo los campos de la revisión, con la versión', async () => {
     rutas(sol())
     api.patch.mockResolvedValue(sol({ tecnicos: 2, version: 4 }))

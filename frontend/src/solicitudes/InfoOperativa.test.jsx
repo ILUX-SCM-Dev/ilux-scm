@@ -37,8 +37,9 @@ describe('Información operativa (#30)', () => {
     let ultimo
     render(<Formulario alCambiar={(f) => (ultimo = f)} />)
     await userEvent.type(screen.getByLabelText('Número de técnicos'), '2,5')
-    expect(screen.getByLabelText('Número de técnicos')).toHaveValue('25')
-    expect(ultimo.tecnicos).toBe(25)
+    expect(screen.getByLabelText('Número de técnicos')).toHaveValue('2,5')
+    expect(screen.getByLabelText('Número de técnicos')).toHaveAttribute('aria-invalid', 'true')
+    expect(ultimo.tecnicos).toBeNull() // AUD-120: antes quedaban 25
   })
 
   it('no hay campo de valor de viáticos', () => {

@@ -1,10 +1,23 @@
 import { useState } from 'react'
-import { formatearDecimal, formatearEntero, leerDecimal, leerEntero } from '../../formato.js'
+import { formatearDecimal, formatearEntero, leerDecimal, leerEntero, puntosDelCampo } from '../../formato.js'
 import Campo from './Campo.jsx'
 
 // Número entero con separador de miles, sin decimales (§6.1, §6.3). `destacado` lo muestra en rojo y negrita
 // (número de servicio). `valor` es número o null; `onCambio` recibe número o null.
-export function CampoEntero({ etiqueta, valor, onCambio, min, max, destacado, ayuda, error, requerido, ...resto }) {
+// AUD-120: «1,5» o «1.5» se deja como se escribió, con su error y sin valor; nunca se vuelve 15.
+export function CampoEntero({
+  etiqueta,
+  valor,
+  onCambio,
+  min,
+  max,
+  destacado,
+  ayuda,
+  error,
+  requerido,
+  onValidez, // (válido) => …: avisa si lo escrito no es un entero
+  ...resto
+}) {
   const [texto, setTexto] = useState(() => formatearEntero(valor))
   const [anterior, setAnterior] = useState(valor)
   // Si el valor cambia desde afuera (cargar la solicitud), se muestra el nuevo
@@ -15,7 +28,7 @@ export function CampoEntero({ etiqueta, valor, onCambio, min, max, destacado, ay
 
   const n = leerEntero(texto)
   const propio = Number.isNaN(n)
-    ? 'Escribe solo números enteros.'
+    ? 'Escribe un número entero, sin decimales.'
     : n !== null && min !== undefined && n < min
       ? `Debe ser ${formatearEntero(min)} o más.`
       : n !== null && max !== undefined && n > max
@@ -23,11 +36,15 @@ export function CampoEntero({ etiqueta, valor, onCambio, min, max, destacado, ay
         : ''
 
   function cambiar(e) {
-    // Solo dígitos; los puntos de miles se ponen solos mientras se escribe
-    const digitos = e.target.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '')
-    const nuevo = digitos === '' ? null : Number(digitos)
-    setTexto(formatearEntero(nuevo))
+    // Los puntos de miles se ponen solos mientras se escribe
+    let t = e.target.value.replace(/[^\d.,]/g, '')
+    if (puntosDelCampo(texto, t)) t = t.replace(/\./g, '')
+    const leido = leerEntero(t)
+    const valido = !Number.isNaN(leido)
+    const nuevo = valido ? leido : null
+    setTexto(valido ? formatearEntero(leido) : t)
     setAnterior(nuevo)
+    onValidez?.(valido)
     onCambio?.(nuevo)
   }
 
