@@ -88,6 +88,17 @@ describe('Bitácora con filtros (#166)', () => {
     expect(await screen.findByRole('option', { name: 'Ex Empleado (desactivado)' })).toBeInTheDocument()
   })
 
+  it('AUD-143: dice el equipo y el navegador en palabras; el dato completo queda plegado', async () => {
+    const ua =
+      'Mozilla/5.0 (Linux; Android 14; SM-A15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+    rutas(pagina([fila(1, { dispositivo: ua })]))
+    montar()
+    const resumen = await screen.findByText('Celular Android, Chrome')
+    expect(resumen.tagName).toBe('SUMMARY')
+    expect(resumen.parentElement).not.toHaveAttribute('open')
+    expect(resumen.parentElement).toHaveTextContent(`IP 10.0.0.9 · ${ua}`)
+  })
+
   it('los filtros arman la consulta; limpiar la vuelve a la general', async () => {
     rutas(pagina([fila(1)]))
     montar()

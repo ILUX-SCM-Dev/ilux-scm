@@ -45,12 +45,25 @@ describe('Pendientes: cadenas detenidas', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(screen.getByText('Rechazada por el servidor')).toBeInTheDocument()
-    expect(screen.getByText('Detenida: depende de una acción rechazada')).toBeInTheDocument()
+    expect(screen.getByText('No se pudo guardar')).toBeInTheDocument()
+    expect(screen.getByText('Detenida: depende de otra que no se pudo guardar')).toBeInTheDocument()
     const botones = screen.getAllByRole('button', { name: 'Recuperar en el formulario' })
     expect(botones).toHaveLength(1)
     await userEvent.click(botones[0])
     expect(app.recuperarCadena).toHaveBeenCalledWith('solicitud:S')
     expect(await screen.findByText('FORMULARIO')).toBeInTheDocument()
+  })
+
+  it('AUD-143: al quitar una recepción dice que hay que volver a recibirla, no que use un botón que ahí no existe', async () => {
+    const antes = app.cola
+    app.cola = [{ ...antes[0], id: 'r1', entidad: 'remision:R', tipo: 'recepcion.crear', resumen: 'Recibir 0004' }]
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    render(<Pendientes />, { wrapper: MemoryRouter })
+    expect(screen.queryByRole('button', { name: 'Recuperar en el formulario' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Quitar' }))
+    expect(confirmar).toHaveBeenCalledWith(expect.stringContaining('tienes que volver a recibirla'))
+    expect(confirmar).not.toHaveBeenCalledWith(expect.stringContaining('Recuperar en el formulario'))
+    app.cola = antes
+    confirmar.mockRestore()
   })
 })

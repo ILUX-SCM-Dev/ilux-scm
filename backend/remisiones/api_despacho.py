@@ -35,7 +35,10 @@ def _nombre(u):
 
 
 class ElementoEntrada(serializers.Serializer):
-    material = serializers.PrimaryKeyRelatedField(queryset=Material.objects.all())
+    material = serializers.PrimaryKeyRelatedField(
+        queryset=Material.objects.all(),
+        error_messages={"does_not_exist": "Un elemento de la lista ya no existe en el catálogo. Quítalo y elige otro."},
+    )
     cantidad = serializers.DecimalField(
         max_digits=12, decimal_places=2, min_value=Decimal("0.01"), max_value=Decimal("9999999999.99")
     )

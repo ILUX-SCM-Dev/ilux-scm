@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import casosBusqueda from './pruebas/busqueda.json'
-import { coincide, formatearDecimal, formatearEntero, leerDecimal, leerEntero, normalizar, plural } from './formato.js'
+import {
+  coincide,
+  conMiles,
+  formatearDecimal,
+  formatearEntero,
+  leerDecimal,
+  leerEntero,
+  normalizar,
+  plural,
+} from './formato.js'
 
 it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
   expect([0, 1, 2, 1500].map((n) => plural(n, 'elemento', 'elementos'))).toEqual([
@@ -10,6 +19,15 @@ it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
     '1.500 elementos',
   ])
 })
+
+it.each([
+  ['1200', '1.200'],
+  ['45', '45'],
+  ['COT-045', 'COT-045'],
+  ['0045', '0045'],
+  ['', ''],
+  [null, null],
+])('AUD-143: la cotización interna «%s» se ve «%s»', (texto, visto) => expect(conMiles(texto)).toBe(visto))
 
 describe('enteros', () => {
   it('pone puntos de miles', () => {

@@ -12,6 +12,9 @@ export function formatearEntero(n) {
   return new Intl.NumberFormat(LOCAL, { maximumFractionDigits: 0, useGrouping: true }).format(n)
 }
 
+// La cotización interna es texto porque hay unas con letras: «1200» se ve «1.200»; «COT-045» y «0045» quedan igual
+export const conMiles = (texto) => (/^[1-9]\d*$/.test(texto ?? '') ? formatearEntero(Number(texto)) : texto)
+
 // Lo que escribió la persona -> entero o null. Acepta "1.234", "1234" y "1 234". Devuelve NaN si no es entero: un
 // punto que no separa miles es un decimal, "1.5" no es 15 (AUD-120).
 export function leerEntero(texto) {
