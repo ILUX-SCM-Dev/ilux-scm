@@ -8,13 +8,13 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 - Nombres en español y en plural: `/api/solicitudes/`, `/api/remisiones/`.
 - Las transiciones de estado son acciones `POST` aparte, nunca un `PATCH` al campo `estado`: `POST /api/solicitudes/{id}/enviar/`.
 - Las remisiones viven en `/api/despachos/`. Al retirar el prototipo (#46) se dejó ese nombre: `/api/remisiones/` queda libre y no se reutiliza, para que una acción vieja de la cola de un celular no caiga en otra ruta.
-- Listas paginadas de 50 (ya configurado) con `?page=`; filtros por parámetros (`?estado=`, `?numero=`, `?proyecto=`, `?q=`).
+- Listas paginadas de 50 (ya configurado) con `?page=`; filtros por parámetros (`?estado=`, `?numero=`, `?proyecto=`, `?q=`). `q` encuentra varias palabras aunque estén en campos distintos: «norte pérez» sirve si una está en el proyecto y la otra en el nombre de quien pidió (AUD-136).
 - **Errores** (formato que ya usa el prototipo):
   ```json
   {"detail": "Texto legible para mostrar", "errores": {"campo": ["mensaje"]}, "codigo": "ya_recibida"}
   ```
   `codigo` es un texto fijo para que la pantalla reaccione sin leer el mensaje. Todo error lo trae (AUD-01): `validacion` (400), `not_authenticated` (401), `permission_denied` (403), `not_found` (404), `version`, `estado`, `en_proceso`, `clave_ajena` (409), `clave_reutilizada` (422), `throttled` (429) y los propios de cada regla (`ya_recibida`, `cambiar_clave`…).
-- **Códigos:** 400 datos inválidos o regla de negocio · 401 sin sesión · 403 sin permiso · 404 no existe o no la puede ver (no se distingue, para no revelar números ajenos) · 409 conflicto (versión vieja, ya recibida, estado cambió) · 429 límite de peticiones.
+- **Códigos:** 400 datos inválidos o regla de negocio · 401 sin sesión · 403 sin permiso · 404 no existe o no la puede ver (no se distingue, para no revelar números ajenos) · 409 conflicto (versión vieja, ya recibida, estado cambió) · 429 límite de peticiones; el `detail` dice cuántos segundos esperar y el `codigo` sigue siendo `throttled` (AUD-143).
 - **Concurrencia:** los recursos editables devuelven `version`. Todo `PATCH` y toda acción mandan la `version` que la pantalla tenía; si falta, 400 `validacion`; si no coincide, 409 `codigo: "version"` y la pantalla recarga el detalle y avisa "alguien más cambió esto". Cada edición o acción aceptada sube la versión exactamente en 1, aunque no cambie nada: así la cola sin conexión sabe qué versión mandar en la siguiente. Hoy lo cumplen solicitudes, proyectos, clientes y la empresa (AUD-07); catálogo y usuarios quedan pendientes (ver riesgos de la auditoría).
 - **Sin duplicados:** lo que se crea en el celular lleva su UUID en el cuerpo (`id`) y la cabecera `Idempotency-Key` con el UUID de la acción de la cola. Reenviar la misma acción devuelve la misma respuesta (ver [05](05-sin-conexion.md)). La clave queda atada al usuario y a una huella SHA-256 de método, ruta y contenido: con otra operación responde 422 `clave_reutilizada` sin ejecutar nada (AUD-06). Si dos copias llegan a la vez, una gana y la otra recibe 409 `en_proceso`, que la cola reintenta.
 
@@ -28,7 +28,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/configuracion/` · `logo/` | GET PATCH · PUT | Configuración de la empresa | #63 |
 | `/api/unidades/` | GET POST PATCH | Unidades | #63 |
 | `/api/materiales/?search=&tipo=&grupo=&activo=&todos=` · `catalogo/` · `por-codigo/{codigo}/` | GET POST PATCH | Buscador y panel; `catalogo/` es la copia completa para el celular | #29 #67 |
-| `/api/catalogo/importar/` | POST con `vista_previa=1` · POST sin ella para aplicar (`archivo`, `desactivar_faltantes`, `confirmar_archivar`) | Importador | #67 |
+| `/api/catalogo/importar/` | POST con `vista_previa=1` · POST sin ella para aplicar (`archivo`, `desactivar_faltantes`, `confirmar_archivar`) | Importador. La vista previa trae `grupos_nuevos`; el nombre, el grupo y la unidad quedan en mayúsculas, igual que al crear a mano (AUD-137) | #67 |
 | `/api/clientes/` · `/api/proyectos/?q=&archivado=` | GET POST PATCH | Listas con búsqueda | #65 |
 | `/api/solicitudes/?mias=1&estado=&numero=&q=&proyecto=&cliente=&cotizacion=&desde=&hasta=&orden=requerida&vence=1&enviada_desde=&enviada_hasta=&remisionada_desde=&remisionada_hasta=&cancelada_desde=&cancelada_hasta=` | GET POST | Mis solicitudes, panel de la líder, bandeja de almacén (`estado=AUTORIZADA,EN_PROCESO_DESPACHO&orden=requerida`: la fecha requerida más cercana primero). Cada fila trae `total_elementos` y `firmas` (quién firmó y cuándo, nunca la imagen). Filtros (#170): `estado`, uno o varios separados por comas; `q`, texto en el número, el proyecto, el cliente (también el de la copia al enviar) o el solicitante; `cliente`, el de la copia o, en borrador, el del proyecto; `cotizacion` `0` o `1`; `desde` y `hasta`, días de Colombia sobre la fecha de creación. Todos solo acotan lo que el perfil ya ve (D12). Un filtro inválido responde 400 `validacion` con `errores` por campo; el detalle no los revisa | #27 #32 #33 #39 #170 |
 | `/api/solicitudes/{id}/` | GET PATCH | Detalle y edición | #27 #34 |
@@ -52,7 +52,7 @@ La API REST es la fuente de verdad; el WebSocket solo avisa (D22, ADR 0003).
 | `/api/sincronizacion/paquete/?catalogo=` | GET | Lo que el celular guarda para trabajar sin señal. En `catalogo` va la `catalogo_huella` del que ya tiene: si es la misma, el catálogo llega en `null` y el celular conserva el suyo (AUD-81) | #25 |
 | `/api/reportes/consolidado/` | GET | Excel consolidado: `desde`, `hasta`, `proyecto`, `cliente`, `solicitante`, `receptor`, `conductor` (contiene), `servicio`, `estado` y `materiales` (listas separadas por comas). Se arma al pedirlo; 400 si un filtro no vale; queda en la bitácora. Perfil con `reportes.ver` | #53 |
 | `/api/reportes/personas/` | GET | Quiénes han pedido y quiénes han recibido (id y nombre), para los filtros del reporte. `reportes.ver` | #53 |
-| `/api/exportar/` | GET | Exportación completa (administrador) | #67 |
+| `/api/exportar/` | GET | Exportación completa (administrador), con las hojas «Solicitudes» e «Ítems de solicitud» y la columna «Qué cambió» en la bitácora. Los borradores no salen: son privados de quien los escribe (AUD-138) | #67 |
 
 Retiradas en #46: la remisión del prototipo (`/api/remisiones/…`), sus receptores (`/api/empleados/`) y la verificación pública del QR (`/api/verificar/`, §14: el QR no da acceso libre). `/api/herramientas/…`, `/api/items/…/devolver/` y `/api/resumen/` siguen en el código para la fase 2, pero la app no los muestra. El listado `/api/despachos/` acepta los filtros del historial (ver su fila, #171).
 

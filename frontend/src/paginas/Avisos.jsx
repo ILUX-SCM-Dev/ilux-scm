@@ -6,6 +6,7 @@ import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
 import { useAviso } from '../vivo/useAviso.js'
 import Pestanas from '../componentes/Pestanas.jsx'
 
@@ -25,37 +26,39 @@ export default function Avisos() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
   const consulta = useConsultaVigente()
+  const vista = useALaVista(datos.results)
 
-  const cargar = useCallback(async () => {
-    const turno = consulta.nueva()
-    setCargando(true)
-    setError('')
-    try {
-      const r = await api.get('/notificaciones/bandeja/' + (estado ? `?estado=${estado}` : ''))
-      if (consulta.vigente(turno)) setDatos(r)
-    } catch (e) {
-      if (consulta.vigente(turno)) setError(e.message)
-    } finally {
-      if (consulta.vigente(turno)) setCargando(false)
-    }
-  }, [estado, consulta])
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      const turno = consulta.nueva()
+      setCargando(true)
+      setError('')
+      try {
+        const ruta = '/notificaciones/bandeja/' + (estado ? `?estado=${estado}` : '')
+        const r = await (enVivo ? vista.refrescar(ruta) : api.get(ruta)) // AUD-139: sin encoger la lista
+        if (consulta.vigente(turno)) setDatos(r)
+      } catch (e) {
+        if (consulta.vigente(turno)) setError(e.message)
+      } finally {
+        if (consulta.vigente(turno)) setCargando(false)
+      }
+    },
+    [estado, consulta, vista],
+  )
 
   useEffect(() => {
     cargar()
   }, [cargar])
   // Cualquier aviso dirigido (no los de refresco) puede ser uno nuevo de esta persona
-  useAviso(['solicitud.', 'remision.'], (m) => m.tipo.endsWith('.cambio') || cargar())
+  useAviso(['solicitud.', 'remision.'], (m) => m.tipo.endsWith('.cambio') || cargar(true))
 
   async function mas() {
     if (!datos.next) return
-    const turno = consulta.nueva()
+    const turno = consulta.actual()
+    vista.pideMas()
     try {
-      const r = await api.get('/notificaciones/bandeja/' + new URL(datos.next).search)
-      if (!consulta.vigente(turno)) return
-      setDatos((d) => {
-        const ya = new Set(d.results.map((x) => x.id))
-        return { ...r, results: [...d.results, ...r.results.filter((x) => !ya.has(x.id))] }
-      })
+      const r = await paginaSiguiente(datos.next)
+      if (consulta.vigente(turno)) setDatos((d) => vista.sumar(d, r))
     } catch (e) {
       if (consulta.vigente(turno)) setError(e.message)
     }
