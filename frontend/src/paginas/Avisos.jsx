@@ -7,6 +7,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
+import Pestanas from '../componentes/Pestanas.jsx'
 
 // Centro de avisos (#55, §13, D22): todos mis avisos guardados, sin leer o todos, de a 50. La campana muestra los
 // últimos; aquí está el resto. Requiere conexión (la ruta va dentro de RequiereConexion): la API es la fuente de
@@ -88,20 +89,7 @@ export default function Avisos() {
         </p>
       </div>
       <div className="fila-entre">
-        <div className="tabs" role="tablist" aria-label="Qué avisos ver">
-          {PESTANAS.map(([k, t]) => (
-            <button
-              key={k || 'todos'}
-              type="button"
-              role="tab"
-              aria-selected={estado === k}
-              className={estado === k ? 'activa' : ''}
-              onClick={() => setEstado(k)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        <Pestanas lista={PESTANAS} activa={estado} onCambio={setEstado} etiqueta="Qué avisos ver" />
         {datos.no_leidas > 0 && (
           <button type="button" className="btn btn-sec" onClick={todas}>
             Marcar todos como leídos ({datos.no_leidas})
@@ -128,7 +116,12 @@ export default function Avisos() {
               <button type="button" className={x.leida_en ? 'leida' : 'nueva'} onClick={() => abrir(x)}>
                 <span>
                   {x.texto}
-                  {x.numero ? ` · ${x.numero}` : ''}
+                  {x.numero && (
+                    <>
+                      {' · '}
+                      <span className="sin-corte">{x.numero}</span>
+                    </>
+                  )}
                 </span>
                 <small>{fmtFecha(x.creada)}</small>
               </button>

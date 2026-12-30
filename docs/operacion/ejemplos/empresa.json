@@ -1,0 +1,15 @@
+{
+  "nombre": "Empresa de Ejemplo S.A.S.",
+  "nit": "900.000.000-0",
+  "direccion": "Calle 1 # 2-3, Ciudad de Ejemplo",
+  "telefono": "604 000 0000",
+  "correo": "contacto@ejemplo.local",
+  "color_principal": "#F3B600",
+  "formato_solicitud_codigo": "EJ-F-02",
+  "formato_solicitud_version": "01",
+  "formato_remision_codigo": "EJ-F-01",
+  "formato_remision_version": "01",
+  "formato_remision_vigencia": "2026-01-01",
+  "formato_recepcion_codigo": "EJ-F-03",
+  "formato_recepcion_version": "01"
+}

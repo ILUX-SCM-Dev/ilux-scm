@@ -1,12 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAviso } from '../vivo/useAviso.js'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
+import { plural } from '../formato.js'
 import { TIPOS } from '../util.js'
 import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Usuarios from './Usuarios.jsx'
 import Proyectos from './Proyectos.jsx'
 import Icono from '../componentes/Icono.jsx'
+import Pestanas from '../componentes/Pestanas.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS_CATALOGO = [
+  ['Código', 'corto'],
+  ['Nombre', 'nombre'],
+  ['Grupo', 'corto'],
+  ['Unidad', 'corto'],
+  ['Tipo'],
+  ['Activo'],
+]
+
+const COLUMNAS_PROBLEMAS = [['Fila', 'corto'], ['Código', 'corto'], ['Problema']]
 
 export default function Gestion() {
   const { puede } = useApp()
@@ -17,7 +32,11 @@ export default function Gestion() {
     ['empresa', 'Empresa', 'configuracion.gestionar'],
     ['unidades', 'Unidades', 'configuracion.gestionar'],
   ].filter(([, , accion]) => puede(accion))
-  const [tab, setTab] = useState(pestanas[0]?.[0])
+  // La pestaña va en la dirección: se puede enlazar (aviso de Inicio) y sobrevive a recargar
+  const [params, setParams] = useSearchParams()
+  const pedida = params.get('ver')
+  const tab = pestanas.some(([k]) => k === pedida) ? pedida : pestanas[0]?.[0]
+  const setTab = (k) => setParams({ ver: k }, { replace: true })
   if (!pestanas.length)
     return (
       <p className="msg-error">
@@ -31,19 +50,7 @@ export default function Gestion() {
         <h1>Gestión</h1>
         <p className="muted">Catálogo, proyectos, personas y configuración de la empresa.</p>
       </div>
-      <div className="tabs" role="tablist">
-        {pestanas.map(([k, t]) => (
-          <button
-            key={k}
-            role="tab"
-            aria-selected={tab === k}
-            className={tab === k ? 'activa' : ''}
-            onClick={() => setTab(k)}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      <Pestanas lista={pestanas} activa={tab} onCambio={setTab} etiqueta="Qué gestionar" />
       {tab === 'catalogo' && <Catalogo />}
       {tab === 'usuarios' && <Usuarios />}
       {tab === 'empresa' && <ConfigEmpresa />}
@@ -82,26 +89,15 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
           <p className="msg-error">
             Corrige estas filas en el archivo y revísalo de nuevo: no se aplica nada a medias.
           </p>
-          <div className="tabla-scroll" role="region" aria-label="Filas con problemas" tabIndex={0}>
-            <table className="tabla">
-              <thead>
-                <tr>
-                  <th>Fila</th>
-                  <th>Código</th>
-                  <th>Problema</th>
-                </tr>
-              </thead>
-              <tbody>
-                {previa.errores.map((e) => (
-                  <tr key={e.fila}>
-                    <td>{e.fila}</td>
-                    <td>{e.codigo || '—'}</td>
-                    <td>{e.motivo}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <Tabla etiqueta="Filas con problemas" columnas={COLUMNAS_PROBLEMAS}>
+            {previa.errores.map((e) => (
+              <tr key={e.fila}>
+                <td>{e.fila}</td>
+                <td>{e.codigo || '—'}</td>
+                <td>{e.motivo}</td>
+              </tr>
+            ))}
+          </Tabla>
         </>
       )}
       {!conErrores && previa.muestra.length > 0 && (
@@ -124,7 +120,7 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
       {!conErrores && r.a_archivar > 0 && (
         <label className="check">
           <input type="checkbox" checked={confirma} onChange={(e) => setConfirma(e.target.checked)} />
-          Confirmo archivar {r.a_archivar} elemento(s) que no están en el archivo
+          Confirmo archivar {plural(r.a_archivar, 'elemento que no está', 'elementos que no están')} en el archivo
         </label>
       )}
       {!conErrores && (
@@ -253,16 +249,21 @@ function Catalogo() {
           revisa sin cambiar nada; actualiza por código y nunca borra.
         </p>
         <form onSubmit={revisar} className="fila-form">
-          <input
-            type="file"
-            aria-label="Archivo del catálogo (Excel o CSV)"
-            accept=".xls,.xlsx,.xlsm,.csv"
-            onChange={(e) => {
-              setArchivo(e.target.files[0])
-              setPrevia(null)
-            }}
-            data-testid="archivo"
-          />
+          <label className="btn btn-sec">
+            <Icono n="excel" size={18} /> {archivo ? 'Cambiar archivo' : 'Elegir archivo'}
+            <input
+              type="file"
+              className="oculto-visual"
+              aria-label="Archivo del catálogo (Excel o CSV)"
+              accept=".xls,.xlsx,.xlsm,.csv"
+              onChange={(e) => {
+                setArchivo(e.target.files[0] || null)
+                setPrevia(null)
+              }}
+              data-testid="archivo"
+            />
+          </label>
+          <span className="nombre-archivo">{archivo ? archivo.name : 'Ningún archivo elegido'}</span>
           <label className="check">
             <input
               type="checkbox"
@@ -348,54 +349,42 @@ function Catalogo() {
           </label>
         </div>
         <p className="ayuda">
-          {datos.count} ítem(s). Cambia el tipo para que herramientas y equipos se rastreen hasta su devolución.
+          {plural(datos.count, 'ítem', 'ítems')}. El tipo dice si es material, herramienta o equipo.
         </p>
-        <div className="tabla-scroll card" role="region" aria-label="Catálogo de ítems" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Nombre</th>
-                <th>Grupo</th>
-                <th>Unidad</th>
-                <th>Tipo</th>
-                <th>Activo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((m) => (
-                <tr key={m.id} className={m.activo ? '' : 'inactivo'}>
-                  <td>{m.codigo}</td>
-                  <td>{m.nombre}</td>
-                  <td>{m.grupo}</td>
-                  <td>{m.unidad}</td>
-                  <td>
-                    <select
-                      value={m.tipo}
-                      onChange={(e) => cambiar(m, 'tipo', e.target.value)}
-                      aria-label={`Tipo de ${m.nombre}`}
-                    >
-                      {Object.entries(TIPOS).map(([k, v]) => (
-                        <option key={k} value={k}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={m.activo}
-                      // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
-                      onChange={(e) => cambiar(m, 'activo', e.target.checked)}
-                      aria-label={`Activo ${m.nombre}`}
-                    />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Catálogo de ítems" columnas={COLUMNAS_CATALOGO} tarjeta>
+          {datos.results.map((m) => (
+            <tr key={m.id} className={m.activo ? '' : 'inactivo'}>
+              <td>{m.codigo}</td>
+              <td>{m.nombre}</td>
+              <td>{m.grupo}</td>
+              <td>{m.unidad}</td>
+              <td>
+                <select
+                  value={m.tipo}
+                  onChange={(e) => cambiar(m, 'tipo', e.target.value)}
+                  aria-label={`Tipo de ${m.nombre}`}
+                >
+                  {Object.entries(TIPOS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </td>
+              <td>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={m.activo}
+                    // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
+                    onChange={(e) => cambiar(m, 'activo', e.target.checked)}
+                    aria-label={`Activo ${m.nombre}`}
+                  />
+                </label>
+              </td>
+            </tr>
+          ))}
+        </Tabla>
         {datos.next && (
           <button
             className="btn btn-sec"

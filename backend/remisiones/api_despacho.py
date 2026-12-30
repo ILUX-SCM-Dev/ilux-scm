@@ -8,7 +8,6 @@ from decimal import Decimal
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import Count, Q
-from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse
 from django.utils.functional import cached_property
 from rest_framework import mixins, serializers, status, viewsets
@@ -25,7 +24,7 @@ from cuentas.permisos import puede
 from reportes.api import ListaDeTexto
 from solicitudes.views import visibles
 
-from . import despacho, documentos
+from . import despacho, documentos, filtros
 from .models import Remision
 
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -326,6 +325,8 @@ class FiltrosDespachos(serializers.Serializer):
     hasta = serializers.DateField(required=False)
     recibida_desde = serializers.DateField(required=False)
     recibida_hasta = serializers.DateField(required=False)
+    anulada_desde = serializers.DateField(required=False)  # D32: la abre el tablero
+    anulada_hasta = serializers.DateField(required=False)
 
     def validate_estado(self, v):
         v = [e.upper() for e in v]
@@ -335,7 +336,7 @@ class FiltrosDespachos(serializers.Serializer):
         return v
 
     def validate(self, d):
-        for ini, fin in (("desde", "hasta"), ("recibida_desde", "recibida_hasta")):
+        for ini, fin in (("desde", "hasta"), ("recibida_desde", "recibida_hasta"), ("anulada_desde", "anulada_hasta")):
             if d.get(ini) and d.get(fin) and d[ini] > d[fin]:
                 raise serializers.ValidationError({fin: ["La fecha final es anterior a la inicial."]})
         return d
@@ -346,65 +347,28 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         return RemisionLista if self.action == "list" else RemisionDetalle
 
     def get_queryset(self):
-        if not puede(self.request.user, "remision.ver_todas"):
-            raise PermissionDenied("Tu perfil no ve los despachos.")
-        qs = Remision.objects.select_related(
-            "solicitud__proyecto",
-            "solicitud__cliente",
-            "proyecto",
-            "solicitud__solicitante",
-            "creada_por",
-            "generada_por",
-            "despachada_por",
-            "anulada_por",
-            "no_entregada_por",
-            "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
-        ).defer("recepcion__pdf_oficial")  # el PDF guardado no viaja en cada fila (AUD-65)
+        qs = (
+            despacho.visibles(self.request.user)
+            .select_related(
+                "solicitud__proyecto",
+                "solicitud__cliente",
+                "proyecto",
+                "solicitud__solicitante",
+                "creada_por",
+                "generada_por",
+                "despachada_por",
+                "anulada_por",
+                "no_entregada_por",
+                "recepcion__receptor",  # #171: quién la recibió, sin una consulta por fila
+            )
+            .defer("recepcion__pdf_oficial")
+        )  # el PDF guardado no viaja en cada fila (AUD-65)
         if self.action != "list":
             return qs
         f = FiltrosDespachos(data=self.request.query_params)
         f.is_valid(raise_exception=True)
         p = f.validated_data
-        if p.get("solicitud"):
-            qs = qs.filter(solicitud_id=p["solicitud"])
-        if p.get("estado"):
-            qs = qs.filter(estado__in=p["estado"])
-        # Historial de remisiones (#46): solo las generadas, con búsqueda, proyecto y fechas de generación
-        if p.get("generadas"):
-            qs = qs.exclude(estado=Remision.Estado.EN_PREPARACION)
-        q = (p.get("q") or "").strip()
-        if q:
-            filtro = (
-                Q(solicitud__numero__icontains=q)
-                | Q(proyecto__nombre__icontains=q)
-                | Q(conductor__icontains=q)
-                | Q(cliente__nombre__icontains=q)  # #171: también por cliente y por quién recibió
-                | Q(recepcion__receptor__first_name__icontains=q)
-                | Q(recepcion__receptor__last_name__icontains=q)
-            )
-            if q.isdecimal():  # isdigit() acepta «²», que int() no puede leer (AUD-69)
-                filtro |= Q(numero=int(q))
-            qs = qs.filter(filtro)
-        if p.get("proyecto"):
-            qs = qs.filter(proyecto_id=p["proyecto"])
-        if p.get("cliente"):  # el que quedó copiado en la remisión (D21)
-            qs = qs.filter(cliente_id=p["cliente"])
-        if p.get("receptor"):
-            qs = qs.filter(recepcion__receptor_id=p["receptor"])
-        if p.get("desde"):
-            qs = qs.filter(generada_en__date__gte=p["desde"])
-        if p.get("hasta"):
-            qs = qs.filter(generada_en__date__lte=p["hasta"])
-        if p.get("recibida_desde") or p.get("recibida_hasta"):
-            # La fecha de la firma en el celular o, si no la trae, la de llegada (la regla del PDF y del Excel).
-            # TruncDate usa el día de Colombia (TIME_ZONE)
-            qs = qs.annotate(
-                dia_recibida=TruncDate(Coalesce("recepcion__firmada_en_dispositivo", "recepcion__recibida_en"))
-            )
-            if p.get("recibida_desde"):
-                qs = qs.filter(dia_recibida__gte=p["recibida_desde"])
-            if p.get("recibida_hasta"):
-                qs = qs.filter(dia_recibida__lte=p["recibida_hasta"])
+        qs = qs.filter(filtros.condicion(p))
         # Orden explícito: con Count() no se aplica el de Meta y la paginación podría repetir filas
         return qs.annotate(
             total_elementos=Count("versiones__elementos", filter=Q(versiones__vigente=True))  # AUD-41
@@ -608,5 +572,5 @@ class DespachoViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         rid = documentos.remision_de_token(token)
         rem = self.get_queryset().filter(pk=rid).first() if rid else None
         if rem is None:
-            raise NotFound("Ese código no corresponde a una remisión.")
+            raise NotFound(documentos.QR_NO_ES_REMISION)
         return Response({"id": str(rem.pk), "numero_texto": rem.numero_texto, "estado": rem.estado})

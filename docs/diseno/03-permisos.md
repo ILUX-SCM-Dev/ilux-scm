@@ -18,7 +18,7 @@ Dónde se revisa (las tres capas, como pide la definición de terminado):
 | Acción | OPE | ALM | LID | DIR | ADM |
 |---|---|---|---|---|---|
 | Crear, editar borrador, enviar | ✓ | — | — | — | — |
-| Ver | ◐ las suyas | ✓ desde Autorizada | ✓ | ✓ | ✓ |
+| Ver | ◐ las suyas | ✓ desde Autorizada, y las canceladas que alcanzaron a estarlo | ✓ | ✓ | ✓ |
 | Modificar en revisión, devolver, aprobar revisión | — | — | ✓ | — | — |
 | Marcar aprobación del cliente | — | — | ✓ | — | — |
 | Firmar autorización (D2) | — | — | ✓ | ✓ | — (Q6) |
@@ -51,10 +51,13 @@ Dónde se revisa (las tres capas, como pide la definición de terminado):
 | Exportación completa | — | — | — | — | ✓ |
 | Historial de una solicitud o remisión (leído de la bitácora, #165) | — | — | ✓ | ✓ | ✓ |
 | Bitácora con filtros | — | — | ✓ | ✓ | ✓ |
+| Tablero de gestión (D32, `tablero.ver`) | — | — | — | ✓ | — |
 | Excel consolidado (§11.2) | — | ✓ | ✓ | ✓ | ✓ |
 
 Notas:
 - Nadie puede desactivarse a sí mismo ni quitar el último administrador activo.
 - La líder no puede crear ni editar usuarios Líder o Administrador, para que no se suba de perfil ella misma ni a otro; eso lo hace el administrador.
 - Los históricos se ven según el perfil (D12): un operativo nunca lista solicitudes ajenas; para encontrar una se busca por número (D1) y la API solo la devuelve si tiene permiso.
+- El operativo abre las remisiones de sus solicitudes, y las que recibió, en solo lectura (conductor, estado, PDF y Excel) desde el detalle de la solicitud. No ve preparaciones sin generar ni las ajenas: para él no existen (404). Regla: `remisiones.despacho.visibles` (AUD-106).
+- Almacén ve en solo lectura una solicitud cancelada si alcanzó a estar autorizada, porque le llega el aviso; las que nunca le llegaron siguen ocultas (AUD-107).
 - Un QR escaneado da acceso de lectura a esa remisión a cualquier OPE con sesión (D16), porque cualquiera puede recibirla (P2).

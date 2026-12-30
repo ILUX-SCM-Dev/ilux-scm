@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 from configuracion.consecutivos import formato_remision
 from configuracion.models import Empresa
 from cuentas.permisos import puede
-from remisiones.documentos import remision_de_token
+from remisiones.documentos import QR_NO_ES_REMISION, remision_de_token
 from remisiones.models import ElementoRemision, Remision, VersionRemision
 from remisiones.serializers import FirmaEntradaSerializer
 from sincronizacion.idempotencia import idempotente
@@ -86,8 +86,10 @@ class RemisionDelQrView(APIView):
             Remision.objects.select_related("solicitud", "proyecto", "cliente").filter(pk=rid).first() if rid else None
         )
         if rem is None or rem.estado == Remision.Estado.EN_PREPARACION:
-            raise NotFound("Ese código no corresponde a una remisión.")
-        return Response(para_recibir(rem))
+            raise NotFound(QR_NO_ES_REMISION)
+        servicios.avisar_sin_despachar(request.user, rem)
+        motivo = servicios.motivo_no_recibible(rem)
+        return Response({**para_recibir(rem), "no_recibible": motivo[1] if motivo else ""})
 
 
 class ResultadoEntrada(serializers.Serializer):
@@ -157,11 +159,12 @@ class SoporteExcelView(APIView):
 
 
 def paquete(usuario):
-    """Sin señal (D11, 05-sin-conexion): para el perfil que recibe, las remisiones en camino de proyectos activos."""
+    """Sin señal (D11, 05-sin-conexion): para el perfil que recibe, todas las remisiones que aún se pueden recibir.
+    También las de un proyecto archivado: el material ya salió para la obra (AUD-108)."""
     if not puede(usuario, "remision.recibir"):
         return []
     qs = (
-        Remision.objects.filter(estado__in=servicios.RECIBIBLES, proyecto__archivado=False, recepcion__isnull=True)
+        Remision.objects.filter(estado__in=servicios.RECIBIBLES, recepcion__isnull=True)
         .select_related("solicitud", "proyecto", "cliente", "recepcion")  # así `hasattr` no consulta por cada una
         .prefetch_related(VIGENTES)
         .order_by("-despachada_en")[:200]

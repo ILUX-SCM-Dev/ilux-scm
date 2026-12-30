@@ -104,7 +104,8 @@ class FiltrosDespachosTests(Recibida, APITestCase):
 
     def test_el_permiso_y_lo_que_ya_se_pedia_no_cambian(self):
         s, d = self.despachada()
-        self.assertEqual(self.como(self.op).get("/api/despachos/?generadas=1").status_code, 403)
+        propias = self.como(self.op).get("/api/despachos/?generadas=1").json()["results"]
+        self.assertEqual([x["id"] for x in propias], [d["id"]])  # las de sus solicitudes (AUD-106)
         r = self.como(self.alm).get(f"/api/despachos/?solicitud={s['id']}")  # el detalle de la solicitud
         self.assertEqual([x["id"] for x in r.json()["results"]], [d["id"]])
         self.assertEqual(self.como(self.alm).get(f"/api/despachos/{d['id']}/?estado=X").status_code, 200)

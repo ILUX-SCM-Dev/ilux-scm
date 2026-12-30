@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api.js'
+import { api, descargar } from '../api.js'
 import Dialogo from '../componentes/Dialogo.jsx'
+import Estado from '../componentes/Estado.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
-import { formatearDecimal } from '../formato.js'
+import { formatearDecimal, plural } from '../formato.js'
+import { cantidadConUnidad, nombrador } from '../nombres.js'
+import { seRecibe } from '../queSigue.js'
 import { etiquetaUnidad, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'corto'],
+  ['Pedido', 'cantidad'],
+  ['Enviado', 'cantidad'],
+  ['Falta', 'cantidad'],
+]
 
 const CON_DESPACHO = ['AUTORIZADA', 'EN_PROCESO_DESPACHO', 'REMISIONADA']
 const CON_SALDO = ['EN_PROCESO_DESPACHO', 'REMISIONADA']
@@ -16,7 +29,7 @@ const PREPARABLE = ['AUTORIZADA', 'EN_PROCESO_DESPACHO']
 const num = (v) => formatearDecimal(Number(v))
 
 // En el detalle de la solicitud: sus remisiones, el saldo entre todas ellas (#42) y, para almacén, preparar el
-// despacho (#40) o cerrarlo sin otra remisión (#42). Requiere conexión. El operativo ve el saldo de la suya.
+// despacho (#40) o cerrarlo sin otra remisión (#42). Requiere conexión. El operativo ve las de la suya, sin acciones.
 export default function DespachosDeSolicitud({ s, onCambio }) {
   const { puede, online, avisar } = useApp()
   const nav = useNavigate()
@@ -24,7 +37,8 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
   const [saldo, setSaldo] = useState(null)
   const [abriendo, setAbriendo] = useState(false)
   const [cerrando, setCerrando] = useState(false)
-  const veLista = puede('remision.ver_todas') && CON_DESPACHO.includes(s.estado)
+  const propias = puede('remision.ver_propias') // AUD-106: el operativo ve las suyas, ya generadas
+  const veLista = (puede('remision.ver_todas') || propias) && CON_DESPACHO.includes(s.estado)
   const veSaldo = CON_SALDO.includes(s.estado)
 
   const consulta = useConsultaVigente()
@@ -71,23 +85,47 @@ export default function DespachosDeSolicitud({ s, onCambio }) {
 
   return (
     <section className="card stack-sm" aria-labelledby="despachos-titulo">
-      <h2 id="despachos-titulo">Despacho</h2>
+      <h2 id="despachos-titulo">{lista?.length ? 'Remisiones de esta solicitud' : 'Despacho'}</h2>
       {!online && <p className="ayuda">Sin conexión: el despacho necesita señal.</p>}
       {veLista &&
         (lista?.length > 0 ? (
-          <ul className="historial">
+          <ul className="lista-remisiones">
             {lista.map((r) => (
               <li key={r.id}>
-                <Link to={`/despachos/${r.id}`}>{r.numero_texto ? `Remisión ${r.numero_texto}` : 'Preparación'}</Link> ·{' '}
-                {r.estado_nombre}
-                {r.conductor && ` · lleva ${r.conductor}`}
-                {r.es_ultima ? ' · última' : ''} · {r.total_elementos} elementos · {r.creada_por_nombre},{' '}
-                {fmtFecha(r.generada_en || r.creada_en)}
+                <p>
+                  <Link to={`/despachos/${r.id}`} className="nombre-remision">
+                    {r.numero_texto ? `Remisión ${r.numero_texto}` : 'Remisión en preparación'}
+                  </Link>{' '}
+                  <Estado estado={r.estado} nombre={r.estado_nombre} />
+                </p>
+                <p>
+                  <strong>{seRecibe(r.estado)}</strong>
+                </p>
+                <p className="muted">
+                  {plural(r.total_elementos, 'elemento', 'elementos')}
+                  {r.conductor && ` · la lleva ${r.conductor}`}
+                  {r.es_ultima ? ' · es la última' : ''} · {r.creada_por_nombre},{' '}
+                  {fmtFecha(r.generada_en || r.creada_en)}
+                </p>
+                {r.estado !== 'EN_PREPARACION' && (
+                  <button
+                    type="button"
+                    className="btn btn-sec"
+                    disabled={!online}
+                    onClick={() => descargar(`/despachos/${r.id}/pdf/`).catch((e) => avisar(e.message, 'error'))}
+                  >
+                    <Icono n="pdf" size={18} /> PDF de la remisión {r.numero_texto}
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         ) : (
-          lista && <p className="muted">Todavía no hay despachos.</p>
+          lista && (
+            <p className="muted">
+              {propias ? 'Almacén todavía no ha generado ninguna remisión.' : 'Todavía no hay despachos.'}
+            </p>
+          )
         ))}
       {saldo && <Saldo saldo={saldo} />}
       {(prepara || saldo?.puede_cerrar) && (
@@ -132,38 +170,43 @@ function Saldo({ saldo }) {
       <h3>
         Enviado y pendiente ({saldo.remisiones} {saldo.remisiones === 1 ? 'remisión' : 'remisiones'})
       </h3>
-      <div className="tabla-scroll" role="region" aria-label="Saldo de la solicitud" tabIndex={0}>
-        <table className="tabla">
-          <thead>
-            <tr>
-              <th>Código</th>
-              <th>Elemento</th>
-              <th>Unidad</th>
-              <th className="num">Pedido</th>
-              <th className="num">Enviado</th>
-              <th className="num">Falta</th>
-            </tr>
-          </thead>
-          <tbody>
-            {saldo.elementos.map((f) => (
-              <tr key={f.material}>
-                <td>{f.codigo}</td>
-                <td>
-                  {f.nombre}
-                  {Number(f.pedido) === 0 && <span className="pill pill-gray"> Agregado por almacén</span>}
-                </td>
-                <td>{etiquetaUnidad(f.unidad)}</td>
-                <td className="num">{num(f.pedido)}</td>
-                <td className="num">{num(f.enviado)}</td>
-                <td className="num">
-                  {Number(f.pendiente) > 0 ? <strong>{num(f.pendiente)}</strong> : num(f.pendiente)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Tabla etiqueta="Saldo de la solicitud" columnas={COLUMNAS}>
+        {saldo.elementos.map((f) => (
+          <tr key={f.material}>
+            <td>{f.codigo}</td>
+            <td>
+              {f.nombre}
+              {Number(f.pedido) === 0 && <span className="pill pill-gray"> Agregado por almacén</span>}
+            </td>
+            <td>{etiquetaUnidad(f.unidad)}</td>
+            <td>{num(f.pedido)}</td>
+            <td>{num(f.enviado)}</td>
+            <td>{Number(f.pendiente) > 0 ? <strong>{num(f.pendiente)}</strong> : num(f.pendiente)}</td>
+          </tr>
+        ))}
+      </Tabla>
     </>
+  )
+}
+
+// Lo que no se va a despachar, por su nombre (AUD-112): «Cable de prueba: 4 metros». Uno por línea: son nombres largos
+export function SinEnviar({ filas, children }) {
+  const nombre = nombrador(filas)
+  return (
+    <div className="msg-error">
+      <Icono n="alerta" size={18} />
+      <div>
+        <p>Queda sin enviar:</p>
+        <ul className="lista-simple">
+          {filas.map((f) => (
+            <li key={f.material}>
+              {nombre(f)}: <strong>{cantidadConUnidad(f.queda, f.unidad)}</strong>
+            </li>
+          ))}
+        </ul>
+        {children}
+      </div>
+    </div>
   )
 }
 
@@ -211,10 +254,7 @@ function DialogoCerrar({ s, saldo, onCerrar, onHecho, onVerActual }) {
         </p>
         {falta.length > 0 ? (
           <>
-            <p className="msg-error">
-              <Icono n="alerta" size={18} />
-              Queda sin enviar: {falta.map((f) => `${f.codigo} × ${num(f.pendiente)}`).join(', ')}.
-            </p>
+            <SinEnviar filas={falta.map((f) => ({ ...f, queda: f.pendiente }))} />
             <label>
               Motivo
               <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={1000} />

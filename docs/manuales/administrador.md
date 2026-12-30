@@ -6,9 +6,9 @@ Para dejar el sistema listo por primera vez, sigue la [guía de carga inicial](.
 
 ## Entrar
 
-Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una clave temporal y la app te pide crear la tuya: 10 caracteres o más, que no sean solo números ni se parezcan a tu usuario. Con 5 intentos fallidos el usuario se bloquea 15 minutos.
+Escribe tu usuario y tu contraseña y toca **Ingresar**. La primera vez usas una clave temporal y la app te pide crear la tuya: 10 caracteres o más, que no sean solo números. Puede llevar tu nombre, pero no ser solo tu nombre o tu usuario. Con 5 intentos fallidos el usuario se bloquea 15 minutos.
 
-Todo lo de abajo está en **Gestión**.
+Todo lo de abajo está en **Gestión**. Si a la empresa le falta el nombre o el logo, al entrar sale un aviso con el enlace para ponerlos.
 
 ## Usuarios
 
@@ -23,7 +23,7 @@ Todo lo de abajo está en **Gestión**.
 | Operativo / Ingeniería | Pedir y recibir |
 | Almacén | Preparar, generar y despachar |
 | Líder de servicios | Revisar, aprobar, firmar, y gestionar catálogo, proyectos y usuarios |
-| Director operativo | Firmar y consultar |
+| Director operativo | Firmar, consultar y ver el tablero |
 | Administrador | Configurar todo. No firma autorizaciones |
 
 | Botón | Para qué |

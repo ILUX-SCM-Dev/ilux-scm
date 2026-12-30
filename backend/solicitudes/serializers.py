@@ -168,6 +168,7 @@ class SolicitudSerializer(SolicitudListaSerializer):
     aprobacion_cliente = serializers.SerializerMethodField()
     autorizaciones = serializers.SerializerMethodField()
     acciones = serializers.SerializerMethodField()
+    espera_aprobacion_cliente = serializers.SerializerMethodField()
 
     class Meta(SolicitudListaSerializer.Meta):
         fields = [
@@ -193,6 +194,7 @@ class SolicitudSerializer(SolicitudListaSerializer):
             "aprobacion_cliente",
             "autorizaciones",
             "acciones",
+            "espera_aprobacion_cliente",
         ]
 
     def _usuario(self):
@@ -241,3 +243,6 @@ class SolicitudSerializer(SolicitudListaSerializer):
 
     def get_acciones(self, o):
         return servicios.acciones(self._usuario(), o)
+
+    def get_espera_aprobacion_cliente(self, o):
+        return servicios.espera_cliente(o)  # la pantalla explica qué pasa al aprobar (AUD-114)

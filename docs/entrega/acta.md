@@ -27,7 +27,7 @@ El **Sistema de Control de Materiales y Remisiones Digitales (SCM), versión 1**
 
 | | |
 |---|---|
-| Casos realizados por ILUX | ____ de 57 |
+| Casos realizados por ILUX | ____ de 67 |
 | Cumplen | ____ |
 | Pendientes acordados (número, qué falta y fecha) | |
 

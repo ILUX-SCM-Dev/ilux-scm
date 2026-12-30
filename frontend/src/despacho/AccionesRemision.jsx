@@ -5,8 +5,9 @@ import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal } from '../formato.js'
+import { cantidadConUnidad, nombrador } from '../nombres.js'
 import Elementos from '../solicitudes/Elementos.jsx'
-import { etiquetaUnidad, fmtFecha } from '../util.js'
+import { fmtFecha } from '../util.js'
 import { useBase } from '../vivo/useBase.js'
 import { aEnvio, aFilas, iguales } from './filas.js'
 
@@ -30,10 +31,10 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
       {/* #45: PDF de consulta (con lo que pasó después) y Excel; el oficial de cada versión va en Versiones */}
       <div className="fila-izq">
         <button type="button" className="btn btn-sec" onClick={() => bajar('pdf/')} disabled={!online}>
-          <Icono n="pdf" size={18} /> PDF
+          <Icono n="pdf" size={18} /> PDF de la remisión {d.numero_texto}
         </button>
         <button type="button" className="btn btn-sec" onClick={() => bajar('excel/')} disabled={!online}>
-          <Icono n="excel" size={18} /> Excel
+          <Icono n="excel" size={18} /> Excel de la remisión {d.numero_texto}
         </button>
       </div>
       {(a.includes('modificar') || a.includes('anular') || a.includes('no_entregada')) && abierto !== 'modificar' && (
@@ -114,6 +115,7 @@ function EstadoEspecial({ d, online, onError }) {
     const firmada = otraVersion ? (d.versiones || []).find((v) => v.numero === rec.version) : null
     const porElemento = new Map(((otraVersion ? firmada?.elementos : d.elementos) || []).map((e) => [e.material, e]))
     const novedades = rec.elementos.filter((x) => x.resultado === 'NOVEDAD')
+    const nombre = nombrador([...porElemento.values()]) // AUD-112: por su nombre, no por su código
     return (
       <section className="card stack-sm" aria-labelledby="recepcion-titulo">
         <h2 id="recepcion-titulo">Recepción</h2>
@@ -136,9 +138,9 @@ function EstadoEspecial({ d, online, onError }) {
               const e = porElemento.get(x.material)
               return (
                 <li key={x.elemento}>
-                  {e ? `${e.codigo} ${e.nombre}` : `Elemento ${x.elemento}`}: llegó{' '}
+                  <strong>{e ? nombre(e) : 'Elemento que ya no está en la remisión'}</strong>: llegó{' '}
                   {formatearDecimal(Number(x.recibido))}
-                  {e ? ` de ${formatearDecimal(Number(e.cantidad))}` : ''} · {x.novedad}
+                  {e ? ` de ${cantidadConUnidad(e.cantidad, e.unidad)}` : ''}. {x.novedad}
                 </li>
               )
             })}
@@ -152,7 +154,7 @@ function EstadoEspecial({ d, online, onError }) {
     return (
       <p className="msg-error" role="status">
         <Icono n="alerta" size={18} />
-        Anulada por {d.anulada_por_nombre} el {fmtFecha(d.anulada_en)}. Motivo: {d.motivo_anulacion}
+        Anulada por {d.anulada_por_nombre} el {fmtFecha(d.anulada_en)} · Motivo: {d.motivo_anulacion}
       </p>
     )
   if (d.estado === 'PENDIENTE_ENTREGA')
@@ -338,7 +340,7 @@ function Historial({ d, online, onError }) {
         {d.versiones[0].motivo && ` · motivo: ${d.versiones[0].motivo}`} · {d.versiones[0].creada_por_nombre},{' '}
         {fmtFecha(d.versiones[0].creada_en)} ·{' '}
         <button type="button" className="btn-link" onClick={() => oficial(d.version_vigente)} disabled={!online}>
-          PDF oficial
+          PDF oficial de la versión {d.version_vigente}
         </button>
       </p>
       {anteriores.map((v) => (
@@ -353,7 +355,7 @@ function Historial({ d, online, onError }) {
             <ul>
               {v.elementos.map((e) => (
                 <li key={e.material}>
-                  {e.codigo} {e.nombre}: {formatearDecimal(Number(e.cantidad))} {etiquetaUnidad(e.unidad)}
+                  {nombrador(v.elementos)(e)}: {cantidadConUnidad(e.cantidad, e.unidad)}
                 </li>
               ))}
             </ul>

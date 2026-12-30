@@ -166,7 +166,8 @@ class PrepararTests(Base, APITestCase):
             self.assertEqual((r.status_code, r.json()["acciones"]), (200, []), u.username)
             r = self.como(u).patch(f"/api/despachos/{d['id']}/", {"version": 1, "elementos": []}, format="json")
             self.assertEqual(r.status_code, 403)
-        self.assertEqual(self.como(self.op).get(f"/api/despachos/{d['id']}/").status_code, 403)
+        # Una preparación no es de quien pidió: para el operativo no existe (AUD-106)
+        self.assertEqual(self.como(self.op).get(f"/api/despachos/{d['id']}/").status_code, 404)
 
     def test_solo_desde_autorizada_o_en_despacho(self):
         c = self.como(self.op)

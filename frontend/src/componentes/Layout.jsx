@@ -1,27 +1,18 @@
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
 import Campana from './Campana.jsx'
 import Icono from './Icono.jsx'
 import Marca from './Marca.jsx'
+import { menuDe, seccionActiva } from './menu.js'
+import { plural } from '../formato.js'
 
 export default function Layout() {
   const { user, salir, online, cola, pendientes, puede, toast, empresa, enVivo } = useApp()
   // AUD-44: las detenidas por depender de una rechazada no las rechazó el servidor; se cuentan aparte
   const rechazadas = cola.filter((c) => c.estado === 'rechazada').length
   const detenidas = cola.length - pendientes - rechazadas
-  const gestiona = ['catalogo.gestionar', 'proyectos.gestionar', 'usuarios.gestionar', 'configuracion.gestionar'].some(
-    puede,
-  )
-  const hayMenu =
-    gestiona ||
-    [
-      'solicitud.crear',
-      'solicitud.ver_todas',
-      'remision.preparar',
-      'remision.ver_todas',
-      'reportes.ver',
-      'bitacora.ver',
-    ].some(puede)
+  const menu = menuDe(puede)
+  const activa = seccionActiva(menu, useLocation().pathname)
   return (
     <div className="app">
       <a className="saltar" href="#contenido">
@@ -44,68 +35,27 @@ export default function Layout() {
               {user.perfil_nombre || 'Sin perfil'}
             </span>
             <Campana />
-            <Link to="/mi-clave" className="btn-salir" aria-label="Cambiar mi contraseña" title="Cambiar mi contraseña">
-              <Icono n="llave" size={18} />
+            {/* AUD-117: con texto también en el celular, donde no cabe además el dibujo */}
+            <Link to="/mi-clave" className="btn-salir con-texto" aria-label="Cambiar mi clave o contraseña">
+              <Icono n="llave" size={18} /> <span className="solo-celular">Clave</span>
+              <span className="solo-escritorio">Contraseña</span>
             </Link>
-            <button className="btn-salir" onClick={salir} aria-label="Salir">
-              <Icono n="salir" size={18} /> <span className="solo-escritorio">Salir</span>
+            <button className="btn-salir con-texto" onClick={salir}>
+              <Icono n="salir" size={18} /> Salir
             </button>
           </div>
         </div>
       </header>
-      {hayMenu && (
+      {menu.length > 0 && (
         <nav className="nav" aria-label="Principal">
           <div className="nav-interno">
-            {puede('solicitud.crear') && (
-              <NavLink to="/solicitudes">
-                <Icono n="lista" />
-                <span>
-                  <span className="solo-escritorio">Mis </span>solicitudes
-                </span>
-              </NavLink>
-            )}
-            {puede('remision.recibir') && (
-              <NavLink to="/recibir">
-                <Icono n="scan" />
-                <span>Recibir</span>
-              </NavLink>
-            )}
-            {puede('solicitud.ver_todas') && (
-              <NavLink to="/panel-solicitudes">
-                <Icono n="lista" />
-                <span>Solicitudes</span>
-              </NavLink>
-            )}
-            {puede('solicitud.ver_autorizadas') && (
-              <NavLink to="/bandeja">
-                <Icono n="caja" />
-                <span>Bandeja</span>
-              </NavLink>
-            )}
-            {puede('remision.ver_todas') && (
-              <NavLink to="/remisiones">
-                <Icono n="lista" />
-                <span>Historial</span>
-              </NavLink>
-            )}
-            {puede('reportes.ver') && (
-              <NavLink to="/reportes">
-                <Icono n="excel" />
-                <span>Reportes</span>
-              </NavLink>
-            )}
-            {puede('bitacora.ver') && (
-              <NavLink to="/bitacora">
-                <Icono n="reloj" />
-                <span>Bitácora</span>
-              </NavLink>
-            )}
-            {gestiona && (
-              <NavLink to="/gestion">
-                <Icono n="ajustes" />
-                <span>Gestión</span>
-              </NavLink>
-            )}
+            {menu.map((m) => (
+              <Link key={m.ruta} to={m.ruta} aria-current={m.ruta === activa ? 'page' : undefined}>
+                <Icono n={m.icono} />
+                {m.corto && <span className="solo-celular">{m.corto}</span>}
+                <span className={m.corto && 'solo-escritorio'}>{m.texto}</span>
+              </Link>
+            ))}
           </div>
         </nav>
       )}
@@ -122,9 +72,9 @@ export default function Layout() {
           <div className="banner banner-info">
             <Icono n="info" size={20} />
             <span>
-              {pendientes > 0 && `${pendientes} pendiente(s) de enviar. `}
-              {rechazadas > 0 && `${rechazadas} rechazada(s) por el servidor. `}
-              {detenidas > 0 && `${detenidas} detenida(s) por depender de una rechazada. `}
+              {pendientes > 0 && `${plural(pendientes, 'pendiente', 'pendientes')} de enviar. `}
+              {rechazadas > 0 && `${plural(rechazadas, 'rechazada', 'rechazadas')} por el servidor. `}
+              {detenidas > 0 && `${plural(detenidas, 'detenida', 'detenidas')} por depender de una rechazada. `}
               <Link to="/pendientes">Ver</Link>
             </span>
           </div>

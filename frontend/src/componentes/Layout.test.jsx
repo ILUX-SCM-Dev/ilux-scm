@@ -19,16 +19,42 @@ vi.mock('../contexto.jsx', () => ({
 
 const { default: Layout } = await import('./Layout.jsx')
 
-function menu(lista) {
+function menu(lista, direccion = '/') {
   permisos = lista
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[direccion]}>
       <Layout />
     </MemoryRouter>,
   )
   const nav = screen.queryByRole('navigation', { name: 'Principal' })
-  return nav ? Array.from(nav.querySelectorAll('a'), (a) => a.textContent) : []
+  // En el celular el nombre puede ser más corto; aquí se compara el completo
+  return nav ? Array.from(nav.querySelectorAll('a'), (a) => a.querySelector('span:not(.solo-celular)').textContent) : []
 }
+
+describe('sección resaltada (AUD-97)', () => {
+  const activa = (lista, direccion) => {
+    menu(lista, direccion)
+    return screen
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('aria-current') === 'page')
+      .map((a) => a.getAttribute('href'))
+  }
+  const ALMACEN = ['solicitud.ver_autorizadas', 'remision.ver_todas', 'reportes.ver']
+  const LIDER = ['solicitud.ver_todas', 'remision.ver_todas', 'bitacora.ver']
+
+  it.each([
+    ['almacén en una solicitud', ALMACEN, '/solicitudes/abc', '/bandeja'],
+    ['almacén en una remisión', ALMACEN, '/despachos/abc', '/remisiones'],
+    ['líder y director en una solicitud', LIDER, '/solicitudes/abc', '/panel-solicitudes'],
+    ['líder y director en una remisión', LIDER, '/despachos/abc', '/remisiones'],
+    ['operativo en su solicitud', ['solicitud.crear', 'remision.recibir'], '/solicitudes/abc', '/solicitudes'],
+    ['operativo con un QR', ['solicitud.crear', 'remision.recibir'], '/r/token', '/recibir'],
+  ])('%s', (_, lista, direccion, esperada) => expect(activa(lista, direccion)).toEqual([esperada]))
+
+  it('en Inicio o en Avisos no se resalta ninguna', () => {
+    expect(activa(LIDER, '/avisos')).toEqual([])
+  })
+})
 
 describe('menú por perfil', () => {
   it('almacén: bandeja, historial y reportes (#53); sin la remisión vieja, herramientas ni panel (#46, fase 2)', () => {
@@ -69,6 +95,7 @@ describe('menú por perfil', () => {
 
   it('operativo: sus solicitudes (#31) y recibir (#48), nada del prototipo', () => {
     expect(menu(['solicitud.crear', 'remision.recibir'])).toEqual(['Mis solicitudes', 'Recibir'])
+    expect(document.querySelector('.nav .solo-celular')).toHaveTextContent(/^Solicitudes$/) // AUD-96
   })
 
   it('muestra el nombre del perfil', () => {

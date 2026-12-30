@@ -37,11 +37,16 @@
   --aviso-fondo: #fff1c2;
   --neutro-fondo: #e6e5e0;
   --neutro-texto: #45443f;
+  --marcha-fondo: #e0edf6;
+  --marcha-texto: #1c5276;
 
   /* Datos (gráficas): validados con validate_palette (CVD ΔE ≥ 11, contraste ≥ 3:1) */
   --dato-firmada: #1f7a4d;
   --dato-borrador: #c98500;
   --dato-anulada: #b42318;
+  /* Tablero (D32): azul de «en marcha» y verde de «terminado», validados como pareja */
+  --dato-enviada: #2b6f9e;
+  --dato-recibida: #4aa074;
   --pista-ok: #cfe5d8;
   --pista-aviso: #ebddba;
 
@@ -67,6 +72,18 @@
   --mov: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
   --alto-nav: 64px;
+  /* Se toca con el dedo, de pie y en la obra: botones y campos de 48 px (AUD-112) */
+  --alto-control: max(48px, 1.5rem + 24px);
+
+  /* Capas, de abajo hacia arriba (AUD-113). Ningún z-index va suelto: lo revisa estilos.test.js */
+  --capa-dentro: 1; /* algo encima de su propia tarjeta: pestañas, firma, marca */
+  --capa-barra: 10; /* barras pegadas al borde mientras se llena un formulario */
+  --capa-lista: 20; /* listas que se abren al escribir */
+  --capa-menu: 30; /* el menú principal: arriba en computador, abajo en el celular */
+  --capa-avisos: 40; /* el panel de la campana tapa el menú, no al revés */
+  --capa-dialogo: 50;
+  --capa-mensaje: 60; /* «Guardado»: se ve también con un diálogo abierto */
+  --capa-saltar: 100; /* «Saltar al contenido», con el teclado */
 }
 
 * {
@@ -93,6 +110,13 @@ body {
 }
 img {
   max-width: 100%;
+}
+/* El navegador les pone Arial de 13 px si nadie dice otra cosa (AUD-95) */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
 }
 
 h1,
@@ -124,7 +148,7 @@ a {
   text-underline-offset: 3px;
 }
 small {
-  font-size: 0.8125rem;
+  font-size: 1rem;
   line-height: 1.4;
 }
 code {
@@ -162,6 +186,22 @@ code {
   white-space: nowrap;
 }
 
+/* Dentro de una página la franja va al ancho del contenido, no centrada (AUD-111) */
+.main .banner {
+  width: 100%;
+  max-width: none;
+}
+/* Un número con guiones (SOL-2026-0001) no se parte en dos renglones (AUD-111) */
+.sin-corte {
+  white-space: nowrap;
+}
+/* En la tarjeta del celular sí se puede partir: hay números de proyecto de hasta 40 letras */
+@media (max-width: 719px) {
+  td .sin-corte {
+    white-space: normal;
+  }
+}
+
 /* ---------- Foco visible (teclado) ---------- */
 :focus {
   outline: none;
@@ -181,8 +221,8 @@ code {
 .saltar {
   position: absolute;
   left: var(--s4);
-  top: -64px;
-  z-index: 100;
+  top: -8rem;
+  z-index: var(--capa-saltar);
   background: var(--negro);
   color: #fff;
   padding: var(--s3) var(--s4);
@@ -226,6 +266,28 @@ code {
 }
 .cab-pagina p {
   max-width: 70ch;
+}
+/* Título a la izquierda y botones a la derecha; en el celular, uno debajo del otro, a la izquierda (AUD-93) */
+.cab-pagina.fila-entre {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--s3);
+}
+.cab-pagina.fila-entre > :first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.cab-pagina.fila-entre h1 + p {
+  margin-top: var(--s2);
+}
+/* AUD-115: con el nombre completo ya no caben los dos en una línea del celular: uno debajo del otro, igual de anchos */
+@media (max-width: 599px) {
+  .cab-pagina.fila-entre > .fila-botones {
+    flex: 1 1 100%;
+  }
+  .cab-pagina.fila-entre > .fila-botones .btn {
+    flex: 1 1 100%;
+  }
 }
 .fila-titulo .cab-pagina {
   flex: 1 1 360px;
@@ -282,7 +344,7 @@ code {
   gap: var(--s1);
   text-decoration: none;
   color: var(--tinta-2);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 500;
   align-self: flex-start;
   padding: var(--s1) 0;
@@ -310,19 +372,30 @@ code {
 .marca {
   display: inline-flex;
   align-items: center;
-  line-height: 0;
+  flex: 0 1 auto;
+  min-width: 0; /* el logo o el nombre se encogen; los botones, nunca (AUD-86) */
   border-radius: var(--r-control);
 }
 .marca img {
-  height: 34px;
+  height: 44px;
   width: auto;
+  min-width: 0;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left center;
   display: block;
+}
+.marca .marca-texto {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .usuario {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--s3);
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 .usuario-nombre {
   display: none;
@@ -345,8 +418,12 @@ code {
 .estado-red.sin::before {
   background: var(--dato-borrador);
 }
+.pill,
+.estado {
+  vertical-align: middle;
+}
 .pill {
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 2px 10px;
   border-radius: 999px;
@@ -370,9 +447,9 @@ code {
   color: var(--tinta);
   border-radius: var(--r-control);
   padding: 0 var(--s3);
-  min-height: 40px;
+  min-height: var(--alto-control);
   font: inherit;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 500;
   cursor: pointer;
   transition: background var(--mov);
@@ -380,13 +457,41 @@ code {
 .btn-salir:hover {
   background: var(--fondo-2);
 }
+a.btn-salir {
+  text-decoration: none;
+}
+/* Donde no cabe todo gana el texto de los botones y el logo; sin señal, el aviso se queda (AUD-117) */
+@media (max-width: 999px) {
+  .usuario {
+    gap: var(--s2);
+  }
+  .btn-salir.con-texto svg {
+    display: none;
+  }
+}
+/* Con la letra muy grande, los datos pasan a otra línea en vez de aplastar el logo */
+@media (min-width: 720px) {
+  .cabecera .marca {
+    min-width: 120px;
+  }
+  .cabecera .usuario {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+@media (min-width: 720px) and (max-width: 999px) {
+  .cabecera .estado-red:not(.sin) {
+    display: none;
+  }
+}
 
 .nav {
   position: fixed;
   bottom: 0;
   left: 0;
   right: 0;
-  z-index: 30;
+  z-index: var(--capa-menu);
   display: flex;
   background: var(--superficie);
   border-top: 1px solid var(--linea);
@@ -405,7 +510,7 @@ code {
   justify-content: center;
   gap: 2px;
   padding: var(--s2) 2px;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: var(--tinta-3);
   text-decoration: none;
@@ -443,7 +548,7 @@ code {
   max-width: 1120px;
   margin: var(--s3) auto 0;
   padding: var(--s3) var(--s4);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   border-radius: var(--r-control);
 }
 .banner svg {
@@ -471,7 +576,7 @@ label {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--tinta);
 }
@@ -481,7 +586,7 @@ label.check {
   align-items: center;
   gap: var(--s2);
   font-weight: 500;
-  font-size: 0.9375rem;
+  font-size: 1rem;
 }
 input,
 select,
@@ -491,7 +596,7 @@ textarea {
   font-weight: 400;
   color: var(--tinta);
   width: 100%;
-  min-height: 44px;
+  min-height: var(--alto-control);
   padding: 9px 12px;
   background: var(--superficie);
   border: 1px solid var(--borde);
@@ -502,7 +607,7 @@ textarea {
 }
 input:not([type='checkbox']),
 select {
-  height: 44px;
+  height: var(--alto-control);
 }
 input[type='file'] {
   height: auto;
@@ -580,7 +685,7 @@ textarea:disabled {
   align-items: flex-start;
   gap: var(--s2);
   color: var(--mal-texto);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 500;
 }
 .msg-error svg {
@@ -593,7 +698,7 @@ textarea:disabled {
   align-items: flex-start;
   gap: var(--s2);
   color: var(--aviso);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 500;
 }
 .msg-aviso svg {
@@ -602,12 +707,12 @@ textarea:disabled {
 }
 .msg-ok {
   color: var(--ok-texto);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-weight: 500;
 }
 .ayuda {
   color: var(--tinta-3);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 /* ---------- Campos reutilizables (#24, src/componentes/campos) ---------- */
@@ -619,7 +724,7 @@ textarea:disabled {
 }
 .campo-etiqueta {
   display: block; /* el asterisco de obligatorio queda en la misma línea */
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--tinta);
 }
@@ -658,7 +763,7 @@ fieldset.campo legend {
   flex-direction: row;
   align-items: center;
   gap: var(--s2);
-  min-height: 44px;
+  min-height: var(--alto-control);
   min-width: 88px;
   padding: 0 var(--s4);
   font-size: 1rem;
@@ -701,8 +806,8 @@ fieldset:disabled .sino-opcion {
   position: absolute;
   right: 2px;
   top: 2px;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: none;
@@ -738,16 +843,247 @@ fieldset:disabled .sino-opcion {
   margin-top: 4px;
 }
 
-.lista-accesos {
+.filtros-puestos {
+  flex-basis: 100%;
+  list-style: none;
   margin: 0;
-  padding-left: var(--s5);
-  display: grid;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--s2);
-  line-height: 1.6;
+}
+.filtros-puestos li {
+  display: flex;
+  align-items: center;
+  padding-left: var(--s3);
+  background: var(--marcha-fondo);
+  color: var(--marcha-texto);
+  border-radius: var(--r-panel);
+}
+.filtros-puestos button {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: var(--alto-control);
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.cifras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--s3);
+}
+.cifra {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 64px;
+  height: 100%;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-left: 4px solid var(--linea);
+  border-radius: var(--r-panel);
+  color: var(--tinta);
+  text-decoration: none;
+}
+.cifra-hay {
+  border-left-color: var(--ambar);
+}
+.cifra strong {
+  font-family: var(--f-titulo);
+  font-size: 1.875rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.cifras-estado {
+  grid-template-columns: repeat(auto-fit, minmax(calc((100% - 5 * var(--s3)) / 6), 1fr));
+}
+.cifras-estado .cifra {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  border-left-width: 1px;
+}
+.cifras-estado .estado {
+  white-space: normal;
+}
+@media (max-width: 999px) {
+  .cifras-estado {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  .cifras-estado {
+    grid-template-columns: 1fr;
+  }
+  .cifras-estado .cifra {
+    flex-direction: row;
+    align-items: center;
+    min-height: 52px;
+  }
+  .cifras-estado .cifra strong {
+    min-width: 2ch;
+  }
+}
+.cifras-chicas {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+.cifras-chicas .cifra {
+  min-height: 52px;
+  border-left-width: 1px;
+}
+.cifras-chicas .cifra strong {
+  font-size: 1.5rem;
+}
+.opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.novedades {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.novedades li {
+  overflow-wrap: anywhere;
+}
+.novedades li + li {
+  margin-top: var(--s3);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--linea);
+}
+.tiempos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--s3);
+  margin: 0;
+}
+.tiempos dt {
+  color: var(--tinta-2);
+}
+.tiempos dd {
+  margin: 0;
+}
+.tiempos strong {
+  font-family: var(--f-titulo);
+  font-size: 1.5rem;
+}
+.semanas {
+  position: relative; /* encierra el texto para lector de pantalla */
+  margin: 0;
+  min-width: 0;
+}
+.semanas figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  align-items: center;
+  font-family: var(--f-titulo);
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  font-family: var(--f-ui);
+  font-weight: 400;
+  font-size: 0.875rem;
+}
+.leyenda span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.leyenda i {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+.muestra-enviadas {
+  background: var(--dato-enviada);
+}
+.muestra-recibidas {
+  background: var(--dato-recibida);
+}
+/* Muchas semanas: se desplaza la gráfica, no la pantalla */
+.semanas-barras {
+  display: flex;
+  gap: var(--s2);
+  overflow-x: auto;
+  padding-top: var(--s3);
+}
+.semana {
+  flex: 1 0 50px;
+  max-width: 120px;
+  text-align: center;
+}
+.semana-par {
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 2px;
+  height: 126px;
+  border-bottom: 1px solid var(--borde);
+}
+.semana-barra {
+  width: 24px;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.semana-barra i {
+  display: block;
+  border-radius: 4px 4px 0 0;
+}
+.semana small {
+  display: block;
+  padding-top: var(--s1);
+  color: var(--tinta-2);
+  line-height: 1.3;
+}
+.accesos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: var(--s3);
+}
+.acceso-dir {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 72px;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-panel);
+  color: var(--tinta);
+  text-decoration: none;
+}
+.acceso-dir svg {
+  flex: none;
+}
+.acceso-dir strong,
+.acceso-dir small {
+  display: block;
+}
+.acceso-dir small {
+  color: var(--tinta-3);
+}
+.cifra:hover,
+.acceso-dir:hover {
+  border-color: var(--tinta);
 }
 
 /* Nombre de la empresa cuando no hay logo (#63) */
 .marca-texto {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--f-titulo);
   font-weight: 700;
   font-size: 1.375rem;
@@ -758,6 +1094,11 @@ fieldset:disabled .sino-opcion {
 .marca-texto.acceso-logo-movil {
   height: auto;
   font-size: 1.75rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 .aviso-clave {
   border: 2px solid var(--tinta);
@@ -778,16 +1119,37 @@ fieldset:disabled .sino-opcion {
   flex-wrap: wrap;
   gap: var(--s3);
 }
-.fila-izq input:not([type='color']) {
+/* Solo los hijos directos: dentro de .campo, que es una columna, los 140 px serían el alto (AUD-94) */
+.fila-izq > input:not([type='color']) {
   flex: 1 1 140px;
   width: auto;
+  min-width: 0;
+}
+.fila-izq > .campo {
+  flex: 0 1 360px;
   min-width: 0;
 }
 label.btn {
   flex-direction: row;
 }
+label.btn:focus-within {
+  outline: 3px solid var(--negro);
+  outline-offset: 2px;
+}
+/* El botón queda a la altura del campo, no de la ayuda que va debajo */
+.fila-campo-boton {
+  align-items: flex-start;
+}
+.fila-campo-boton > .btn {
+  margin-top: 1.625rem;
+}
+.nombre-archivo {
+  min-width: 0;
+  color: var(--tinta-3);
+  overflow-wrap: anywhere;
+}
 .logo-vista {
-  max-height: 64px;
+  max-height: 80px;
   max-width: 240px;
   padding: var(--s2);
   background: var(--superficie);
@@ -799,10 +1161,10 @@ label.btn {
 .btn {
   font: inherit;
   font-weight: 600;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   line-height: 1.2;
   padding: 0 var(--s4);
-  min-height: 44px;
+  min-height: var(--alto-control);
   border-radius: var(--r-control);
   border: 1px solid transparent;
   cursor: pointer;
@@ -867,15 +1229,15 @@ label.btn {
   font: inherit;
   font-weight: 500;
   padding: var(--s2);
-  min-height: 40px;
+  min-height: var(--alto-control);
 }
 .btn-link:hover {
   color: var(--negro);
   text-decoration-thickness: 2px;
 }
 .btn-icono {
-  width: 44px;
-  height: 44px;
+  width: var(--alto-control);
+  height: var(--alto-control);
   border-radius: var(--r-control);
   border: 1px solid var(--borde);
   background: var(--superficie);
@@ -911,22 +1273,35 @@ label.btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 2px 10px 2px 8px;
   border-radius: 999px;
   white-space: nowrap;
   line-height: 1.6;
 }
-.estado-borrador {
+.estado svg {
+  flex: none;
+}
+/* Un tono por grupo (AUD-100, componentes/estados.js) */
+.estado-borrador,
+.estado-anulado {
   background: var(--neutro-fondo);
   color: var(--neutro-texto);
 }
-.estado-firmada {
+.estado-espera {
+  background: var(--aviso-fondo);
+  color: var(--aviso);
+}
+.estado-marcha {
+  background: var(--marcha-fondo);
+  color: var(--marcha-texto);
+}
+.estado-listo {
   background: var(--ok-fondo);
   color: var(--ok-texto);
 }
-.estado-anulada {
+.estado-problema {
   background: var(--mal-fondo);
   color: var(--mal-texto);
 }
@@ -934,7 +1309,7 @@ label.btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   padding: 1px 8px;
   border-radius: var(--r-chip);
@@ -974,7 +1349,7 @@ label.btn {
   margin: 4px 0 0;
   padding: 0;
   position: absolute;
-  z-index: 15;
+  z-index: var(--capa-lista);
   left: 0;
   right: 0;
   background: var(--superficie);
@@ -1074,11 +1449,11 @@ label.btn {
   font-weight: 700;
   font-size: 1.125rem;
   font-variant-numeric: tabular-nums;
-  min-height: 44px;
+  min-height: var(--alto-control);
 }
 .unidad {
   color: var(--tinta-2);
-  font-size: 0.9375rem;
+  font-size: 1rem;
   min-width: 40px;
 }
 .cantidad .btn-quitar {
@@ -1087,7 +1462,7 @@ label.btn {
 .barra-accion {
   position: sticky;
   bottom: calc(var(--alto-nav) + env(safe-area-inset-bottom));
-  z-index: 10;
+  z-index: var(--capa-barra);
   margin: 0 calc(var(--s4) * -1);
   padding: var(--s3) var(--s4);
   background: var(--superficie);
@@ -1098,7 +1473,7 @@ label.btn {
   gap: var(--s2);
 }
 .barra-accion p {
-  font-size: 0.875rem;
+  font-size: 1rem;
   color: var(--tinta-2);
 }
 .barra-accion .fila-botones .btn {
@@ -1112,7 +1487,7 @@ label.btn {
   gap: var(--s3);
   align-items: end;
 }
-.filtros > label:first-child,
+.filtros > label,
 .filtros-toggle,
 .filtros .check {
   grid-column: 1 / -1;
@@ -1171,7 +1546,7 @@ label.btn {
 .fila-rem-meta {
   grid-area: meta;
   color: var(--tinta-3);
-  font-size: 0.875rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 .fila-rem > .estado {
@@ -1202,7 +1577,7 @@ label.btn {
 }
 .datos dt {
   color: var(--tinta-3);
-  font-size: 0.8125rem;
+  font-size: 1rem;
   font-weight: 500;
 }
 .datos dd {
@@ -1234,7 +1609,7 @@ label.btn {
   width: 100%;
   min-width: 480px;
   border-collapse: collapse;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
 .tabla th {
@@ -1242,7 +1617,7 @@ label.btn {
   background: var(--fondo-2);
   color: var(--tinta-2);
   padding: 10px 12px;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 600;
   white-space: nowrap;
   border-bottom: 2px solid var(--tinta);
@@ -1258,7 +1633,7 @@ label.btn {
 .tabla tbody tr:hover {
   background: #fafaf7;
 }
-.tabla td:first-child {
+.tabla td[data-lugar='numero'] {
   white-space: nowrap;
 }
 .tabla .num,
@@ -1275,6 +1650,166 @@ label.btn {
 }
 .card.tabla-scroll {
   padding: 0;
+}
+/* En la tablet caben todas las columnas sin deslizar: menos aire y los textos pequeños se parten */
+@media (min-width: 720px) and (max-width: 1023px) {
+  .tabla th,
+  .tabla td {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+  .tabla td small,
+  .tabla .estado {
+    white-space: normal;
+  }
+  .tabla .estado {
+    border-radius: 12px;
+  }
+  .tabla td[data-lugar='estado'] {
+    min-width: 8.5rem;
+  }
+}
+/* En el celular cada fila es una tarjeta (AUD-104, componentes/Tabla.jsx) */
+@media (max-width: 719px) {
+  .tabla-scroll {
+    overflow: visible;
+  }
+  .card.tabla-scroll {
+    background: none;
+    border: 0;
+  }
+  .tabla,
+  .tabla tbody {
+    display: block;
+    min-width: 0;
+  }
+  .tabla thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tabla tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s1) var(--s2);
+    padding: var(--s3);
+    background: var(--superficie);
+    border: 1px solid var(--linea);
+    border-radius: var(--r-panel);
+  }
+  .tabla tr + tr {
+    margin-top: var(--s2);
+  }
+  .tabla tbody tr:hover {
+    background: var(--superficie);
+  }
+  .tabla tr.fila-nueva,
+  .tabla tr.fila-activa {
+    background: var(--ambar-tinte);
+  }
+  .tabla td {
+    flex: 1 1 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabla td.num {
+    text-align: left;
+  }
+  .tabla td::before {
+    content: attr(data-titulo) ': ' / '';
+    color: var(--tinta-3);
+    font-size: 0.9375rem;
+    font-weight: 400;
+  }
+  .tabla td[data-lugar='estado'] {
+    flex: 0 1 auto;
+    margin-left: auto;
+  }
+  .tabla td[data-lugar='nombre'] {
+    order: -1;
+  }
+  .tabla td[data-lugar='numero'],
+  .tabla td[data-lugar='nombre'],
+  .tabla td[data-lugar='cantidad'] {
+    font-weight: 600;
+  }
+  .tabla td[data-lugar='corto'],
+  .tabla td[data-lugar='cantidad'],
+  .tabla td[data-lugar='unidad'] {
+    flex: 0 1 auto;
+    margin-right: var(--s2);
+  }
+  .tabla td[data-lugar='unidad'] {
+    order: 1;
+  }
+  .tabla td[data-lugar='acciones'] {
+    order: 2;
+    margin-top: var(--s1);
+  }
+  .tabla td[data-lugar='acciones']:empty,
+  .tabla td[data-lugar='oculto'] {
+    display: none;
+  }
+  .tabla td:is([data-lugar='numero'], [data-lugar='estado'], [data-lugar='nombre'], [data-lugar='unidad'])::before,
+  .tabla td[data-lugar='acciones']::before {
+    content: none;
+  }
+  /* El número comparte renglón con el estado, y la fecha que lleva debajo baja al suyo */
+  .tabla td[data-lugar='numero'] {
+    display: contents;
+  }
+  .tabla td[data-lugar='numero'] > * {
+    order: -2;
+  }
+  .tabla td[data-lugar='numero'] > br {
+    display: none;
+  }
+  .tabla .estado {
+    padding: 1px 8px 1px 6px;
+    font-size: 0.75rem;
+  }
+  .tabla td[data-lugar='numero'] > small {
+    order: -1;
+    flex: 1 1 100%;
+    font-weight: 400;
+  }
+  .tabla td[data-lugar='estado'] {
+    order: -2;
+  }
+  .tabla .btn {
+    padding: 0 var(--s3);
+  }
+  .tabla .fila-izq {
+    gap: var(--s2);
+  }
+  .tabla .check {
+    display: inline-flex;
+    min-width: 44px;
+    vertical-align: middle;
+  }
+  .tabla select {
+    min-height: var(--alto-control);
+    width: auto;
+  }
+  /* Lo que se toca con el dedo mide al menos 44 px. El margen negativo agranda la zona sin separar los renglones */
+  .main a:not(.btn, .volver, .cifra, .acceso-dir) {
+    display: inline-block;
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+  .volver,
+  .btn-link,
+  label.check {
+    min-height: var(--alto-control);
+  }
+  summary {
+    padding-block: 10px;
+  }
 }
 .firma-img {
   display: block;
@@ -1325,17 +1860,52 @@ label.btn {
 }
 
 /* ---------- Pestañas ---------- */
+.tabs-caja {
+  position: relative;
+  min-width: 0;
+}
+.tabs-caja::before,
+.tabs-caja::after {
+  position: absolute;
+  z-index: var(--capa-dentro);
+  top: 0;
+  bottom: 1px;
+  width: 48px;
+  display: none;
+  align-items: center;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--tinta);
+  pointer-events: none;
+}
+.tabs-caja::before {
+  content: '‹' / '';
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--fondo) 60%);
+}
+.tabs-caja::after {
+  content: '›' / '';
+  right: 0;
+  justify-content: flex-end;
+  background: linear-gradient(to right, transparent, var(--fondo) 60%);
+}
+.tabs-caja.hay-antes::before,
+.tabs-caja.hay-despues::after {
+  display: flex;
+}
 .tabs {
   display: flex;
   gap: var(--s1);
   border-bottom: 1px solid var(--linea);
   overflow-x: auto;
+  position: relative;
+  scrollbar-width: none;
 }
 .tabs button {
   background: none;
   border: none;
   padding: 0 var(--s4);
-  min-height: 44px;
+  min-height: var(--alto-control);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -1441,7 +2011,7 @@ label.btn {
   position: fixed;
   inset: 0;
   background: rgba(28, 27, 27, 0.6);
-  z-index: 50;
+  z-index: var(--capa-dialogo);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -1534,7 +2104,7 @@ label.btn {
   padding: 0;
   background: transparent;
   position: relative;
-  z-index: 1;
+  z-index: var(--capa-dentro);
 }
 .firma-hint {
   position: absolute;
@@ -1545,7 +2115,7 @@ label.btn {
   color: var(--tinta-3);
   pointer-events: none;
   font-size: 1.0625rem;
-  z-index: 2;
+  z-index: var(--capa-dentro);
 }
 
 .toast {
@@ -1562,9 +2132,9 @@ label.btn {
   color: #fff;
   padding: var(--s3) var(--s4);
   border-radius: var(--r-control);
-  z-index: 60;
+  z-index: var(--capa-mensaje);
   max-width: 92vw;
-  font-size: 0.9375rem;
+  font-size: 1rem;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
   animation: baja 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1736,7 +2306,7 @@ label.btn {
   font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
-  z-index: 5;
+  z-index: var(--capa-lista);
 }
 .seg:last-child::after {
   left: auto;
@@ -1805,7 +2375,7 @@ label.btn {
 }
 .acceso-panel {
   position: relative;
-  z-index: 1;
+  z-index: var(--capa-dentro);
   flex: 1;
   display: flex;
   align-items: center;
@@ -1836,8 +2406,10 @@ label.btn {
   background: var(--ambar);
 }
 .acceso-logo-movil {
-  height: 59px;
+  height: 88px;
   width: auto;
+  max-width: 100%;
+  object-fit: contain;
   align-self: center;
   margin-bottom: var(--s2);
 }
@@ -1850,9 +2422,69 @@ label.btn {
 .acceso-caja .btn {
   min-height: 48px;
 }
+.acceso-caja .campo {
+  text-align: left;
+}
+/* Contraseña con «Mostrar» al lado y requisitos que se marcan solos (AUD-117) */
+.campo-clave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.campo-clave input {
+  flex: 1 1 10rem;
+  width: auto;
+  min-width: 0;
+}
+.campo-clave .btn {
+  flex: none;
+  min-width: 6.5rem;
+}
+.requisitos {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  background: var(--fondo);
+  border-radius: var(--r-control);
+}
+.requisitos ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+.requisitos li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+}
+.requisito-marca {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--borde);
+  border-radius: 50%;
+}
+.requisitos .cumple .requisito-marca {
+  background: var(--ok-texto);
+  border-color: var(--ok-texto);
+  color: #fff;
+}
+.requisitos .cumple strong {
+  color: var(--ok-texto);
+}
+.mi-clave {
+  max-width: 560px;
+}
+.mi-clave > .btn {
+  align-self: flex-start;
+}
 .acceso-nota {
   text-align: center;
-  font-size: 0.875rem;
+  font-size: 1rem;
   color: var(--tinta-3);
 }
 @media (min-width: 720px) {
@@ -1906,7 +2538,7 @@ label.btn {
   .filtros-toggle {
     display: none;
   }
-  .filtros > label:first-child,
+  .filtros > label,
   .filtros .check {
     grid-column: auto;
   }
@@ -1919,12 +2551,16 @@ label.btn {
   .solo-escritorio {
     display: inline;
   }
+  .solo-celular {
+    display: none;
+  }
   .cabecera-fila {
-    min-height: 72px;
-    padding: var(--s3) var(--s5);
+    min-height: 76px;
+    padding: var(--s2) var(--s5);
   }
   .marca img {
-    height: 46px;
+    height: 60px;
+    max-width: 280px;
   }
   .usuario-nombre {
     display: inline;
@@ -2160,7 +2796,7 @@ fieldset.grupo-solicitud {
   bottom: 0;
   padding: 0.75rem 0;
   background: var(--fondo);
-  z-index: 2;
+  z-index: var(--capa-barra);
 }
 
 /* Campana de notificaciones (#66) */
@@ -2188,7 +2824,7 @@ fieldset.grupo-solicitud {
   position: absolute;
   right: 0;
   top: calc(100% + 0.4rem);
-  z-index: 20;
+  z-index: var(--capa-avisos);
   width: min(22rem, 90vw);
   max-height: 70vh;
   overflow: auto;
@@ -2247,6 +2883,7 @@ fieldset.grupo-solicitud {
   border-radius: 0.35rem;
   background: transparent;
   color: inherit;
+  font: inherit;
   cursor: pointer;
 }
 .campana-lista button.nueva {
@@ -2273,6 +2910,11 @@ fieldset.grupo-solicitud {
   padding-left: 1.2rem;
   display: grid;
   gap: 0.35rem;
+}
+.historial li > .btn {
+  display: flex;
+  width: max-content;
+  margin-top: var(--s2);
 }
 .historial .cambios {
   margin: 0.25rem 0 0.4rem;
@@ -2318,33 +2960,131 @@ fieldset.grupo-solicitud {
   cursor: pointer;
 }
 
-/* Recepción (#48–#50): un elemento por bloque, con sus opciones a mano en el celular */
-.lista-recepcion {
+/* Qué falta y quién lo hace (AUD-114): bajo el estado, en el detalle de la solicitud y de la remisión */
+.que-sigue {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  max-width: 46rem;
+  padding: var(--s3) var(--s4);
+  background: var(--superficie);
+  border: 1px solid var(--linea);
+  border-radius: var(--r-panel);
+}
+.que-sigue svg {
+  flex: none;
+  margin-top: 2px;
+}
+.que-sigue-toca {
+  background: var(--ambar-tinte);
+  border-color: var(--ambar-borde);
+}
+
+/* Remisiones de una solicitud (AUD-115): una por bloque, con el nombre completo de su PDF */
+.lista-remisiones {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: var(--s3);
+}
+.lista-remisiones li {
+  display: grid;
+  justify-items: start;
+  gap: var(--s1);
+  padding: var(--s3) 0;
+  border-top: 1px solid var(--linea);
+}
+.lista-remisiones li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.lista-remisiones .btn {
+  margin-top: var(--s1);
+}
+.nombre-remision {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  margin-right: var(--s2);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* Recepción (#48–#50, AUD-112): cada elemento en su tarjeta, con el nombre grande y dos botones anchos */
+.lista-recepcion,
+.lista-simple {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s4);
+}
+.lista-simple {
+  gap: var(--s1);
+}
+.lista-simple li {
+  overflow-wrap: anywhere;
+}
+.lista-recepcion h3 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere; /* los nombres del catálogo son largos: se leen completos */
+  text-wrap: wrap;
+  margin-bottom: var(--s1);
 }
 .lista-recepcion > li {
-  padding-bottom: var(--s3);
-  border-bottom: 1px solid var(--linea);
+  scroll-margin-top: var(--s4);
+}
+.lista-recepcion > .con-falta {
+  border: 2px solid var(--mal);
 }
 .lista-recepcion fieldset {
   border: 0;
   margin: 0;
   padding: 0;
-  gap: var(--s4);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr));
+  gap: var(--s2);
+  max-width: 32rem;
 }
-.lista-recepcion label.check {
-  min-height: 44px; /* se toca con el dedo, en la obra */
+.opcion-recepcion {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 56px;
+  padding: var(--s2);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-control);
+  background: var(--superficie);
+  cursor: pointer;
 }
-.lista-recepcion input[type='radio'] {
-  flex: none; /* sin esto, .fila-izq le daría 140 px (AUD-66) */
+.opcion-recepcion:has(input:checked) {
+  background: var(--ambar);
+  border-color: var(--tinta);
+  box-shadow: inset 0 0 0 1px var(--tinta);
+}
+.opcion-recepcion:has(input:focus-visible) {
+  outline: 2px solid var(--negro);
+  outline-offset: 2px;
+}
+.opcion-recepcion input[type='radio'] {
+  flex: none;
   width: 1.25rem;
   height: 1.25rem;
   min-height: 0;
+  margin: 0;
   padding: 0;
+  accent-color: var(--tinta);
+}
+/* Cantidad con su unidad al lado: «[ 4 ] metros de 6 enviados» */
+.con-unidad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.con-unidad input {
+  width: 7rem;
 }
 
 /* Fichas de los materiales elegidos en Reportes (#53) */
@@ -2385,7 +3125,55 @@ fieldset.grupo-solicitud {
 
 /* #170: en pantallas anchas «Buscar» ocupa dos columnas para que se lea lo que busca */
 @media (min-width: 720px) {
-  .filtros > .filtro-buscar {
+  .filtros > label.filtro-buscar {
     grid-column: span 2;
   }
+  .tabla td[data-titulo='Código'] {
+    white-space: nowrap;
+  }
+}
+
+/* AUD-118: letra del navegador al doble en el celular. En `em`, esta medida crece con la letra que eligió la persona:
+   con la letra normal no aplica en ningún celular. Lo que iba en una sola línea se parte en vez de salirse. */
+@media (max-width: 18em) {
+  .estado,
+  .pill,
+  .chip,
+  .sin-corte,
+  .tabla td[data-lugar='numero'] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .estado,
+  .pill {
+    max-width: 100%;
+  }
+  .tabla td[data-lugar='numero'] > *,
+  .tabla td[data-lugar='estado'] {
+    min-width: 0;
+    max-width: 100%;
+    margin-left: 0;
+  }
+  .grupo-solicitud,
+  .grupo-solicitud .fila-izq {
+    min-width: 0;
+  }
+  .sino-opciones {
+    flex-wrap: wrap;
+  }
+  /* Tres botones fijos y grandes taparían el formulario: van al final */
+  .barra-accion,
+  .barra-acciones {
+    position: static;
+  }
+  /* El menú de abajo tiene hasta cinco secciones: su letra crece solo hasta donde caben todas */
+  .nav a {
+    font-size: min(0.875rem, 4.2vw);
+  }
+}
+/* El número no crece hasta tapar la campana */
+.campana-n {
+  min-width: min(1.15rem, 20px);
+  font-size: min(0.7rem, 13px);
+  line-height: min(1.15rem, 20px);
 }

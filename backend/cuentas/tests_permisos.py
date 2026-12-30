@@ -78,8 +78,11 @@ class ApiPorPerfilTests(TestCase):
         for perfil in PERFILES:
             esperado = 403 if perfil == OPERATIVO else 200
             c = self.cliente(perfil)
-            # #46: las remisiones son las del despacho nuevo; resumen y herramientas se conservan (fase 2)
-            for ruta in ("/api/despachos/", "/api/resumen/", "/api/herramientas/pendientes/"):
+            self.assertEqual(
+                c.get("/api/despachos/").json()["results"], [], perfil
+            )  # el operativo, las suyas (AUD-106)
+            # #46: resumen y herramientas son del prototipo y se conservan (fase 2)
+            for ruta in ("/api/resumen/", "/api/herramientas/pendientes/"):
                 with self.subTest(perfil=perfil, ruta=ruta):
                     self.assertEqual(c.get(ruta).status_code, esperado)
 

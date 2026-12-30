@@ -1,8 +1,17 @@
 export const ZONA = 'America/Bogota'
-export const fmtFecha = (iso) =>
-  iso ? new Date(iso).toLocaleString('es-CO', { timeZone: ZONA, dateStyle: 'short', timeStyle: 'short' }) : '—'
-export const fmtDia = (iso) =>
-  iso ? new Date(iso + (iso.length === 10 ? 'T12:00:00' : '')).toLocaleDateString('es-CO', { timeZone: ZONA }) : '—'
+// Un solo formato en pantalla (AUD-99): 02/01/2027 y 02/01/2027, 4:36 p. m. La hora nunca se parte en dos líneas
+const DIA = new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, day: '2-digit', month: '2-digit', year: 'numeric' })
+const HORA = new Intl.DateTimeFormat('es-CO', { timeZone: ZONA, hour: 'numeric', minute: '2-digit', hour12: true })
+// Un día suelto (2027-01-02) no tiene hora: ya es el día de Colombia y no se convierte
+export const fmtDia = (iso) => {
+  if (!iso) return '—'
+  return iso.length === 10 ? iso.split('-').reverse().join('/') : DIA.format(new Date(iso))
+}
+export const fmtFecha = (iso) => {
+  if (!iso) return '—'
+  const f = new Date(iso)
+  return `${DIA.format(f)}, ${HORA.format(f).replace(/\s/g, '\u00a0')}`
+}
 
 // "12,5" o "12.5" -> número. Devuelve NaN si no es válido.
 export function aNumero(texto) {

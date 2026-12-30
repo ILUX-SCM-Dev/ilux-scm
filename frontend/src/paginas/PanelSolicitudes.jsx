@@ -8,6 +8,19 @@ import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+import { useFiltrosUrl } from '../useFiltrosUrl.js'
+import FiltrosPuestos from '../componentes/FiltrosPuestos.jsx'
+import { FECHAS_SOLICITUD, puestos, vaciosDe } from '../componentes/filtrosPuestos.js'
+
+const COLUMNAS = [
+  ['Número y fecha', 'numero'],
+  ['Proyecto y cliente'],
+  ['Solicitante'],
+  ['N.º de servicio'],
+  ['Estado', 'estado'],
+]
 
 // Grupos de estados del filtro. "Por atender" es lo que espera a la líder o al director; el resto se elige uno a uno.
 // No hay "todas": la lista no lo muestra todo; una solicitud vieja se encuentra buscándola (#33, #170)
@@ -23,14 +36,19 @@ const FILTROS = [
   ['CANCELADA', 'Canceladas', 'CANCELADA'],
 ]
 
+// #170; viven en la dirección (AUD-105). Los de fecha y `vence` llegan con las cifras del tablero (D32)
+const VACIO = { ...FILTROS_VACIOS, cotizacion: '', estado: 'atender', vence: '', ...vaciosDe(FECHAS_SOLICITUD) }
+// Con uno de esos filtros la lista ya está acotada y puede mostrar todos los estados; sin ellos, no (#33)
+const TODAS = ['todas', 'Todos los estados', '']
+const opciones = (f) => (puestos(f, FECHAS_SOLICITUD).length ? [TODAS, ...FILTROS] : FILTROS)
+const grupo = (f) => opciones(f).find(([k]) => k === f.estado) || FILTROS[0]
+
 // Panel de solicitudes (§6.6, #33) para la líder, el director y el administrador. Requiere conexión (D11).
 // Las nuevas y los cambios de estado llegan en vivo (D22) y se marcan hasta que se recarga la pantalla.
 export default function PanelSolicitudes() {
   const { avisar } = useApp()
   const nav = useNavigate()
-  const [filtro, setFiltro] = useState('atender')
-  const [cotizacion, setCotizacion] = useState('')
-  const [f, setF] = useState(FILTROS_VACIOS) // #170: buscar, proyecto, cliente y fechas
+  const [f, setF] = useFiltrosUrl(VACIO)
   const [verFiltros, setVerFiltros] = useState(false)
   const [datos, setDatos] = useState(null)
   const [nuevas, setNuevas] = useState(() => new Set())
@@ -39,9 +57,11 @@ export default function PanelSolicitudes() {
 
   const cargar = useCallback(async () => {
     // Buscando (número, proyecto, cliente o solicitante) se busca en todas, sin importar el estado elegido
-    const p = ponerFiltros(new URLSearchParams(), f)
-    if (!f.q.trim()) p.set('estado', FILTROS.find(([k]) => k === filtro)[2])
-    if (cotizacion) p.set('cotizacion', cotizacion)
+    const { estado: _, ...resto } = f
+    const p = ponerFiltros(new URLSearchParams(), resto)
+    const estados = grupo(f)[2]
+    if (!f.q.trim() && estados) p.set('estado', estados)
+    if (f.vence) p.set('orden', 'requerida')
     const turno = consulta.nueva()
     try {
       const r = await api.get('/solicitudes/?' + p)
@@ -52,7 +72,7 @@ export default function PanelSolicitudes() {
     } catch (e) {
       if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
-  }, [filtro, cotizacion, f, avisar, consulta])
+  }, [f, avisar, consulta])
 
   useEffect(() => {
     const t = setTimeout(cargar, f.q ? 300 : 0)
@@ -96,8 +116,8 @@ export default function PanelSolicitudes() {
         </label>
         <label>
           Estado
-          <select value={filtro} onChange={(e) => setFiltro(e.target.value)} disabled={buscando}>
-            {FILTROS.map(([k, texto]) => (
+          <select value={grupo(f)[0]} onChange={(e) => setF({ ...f, estado: e.target.value })} disabled={buscando}>
+            {opciones(f).map(([k, texto]) => (
               <option key={k} value={k}>
                 {texto}
               </option>
@@ -115,67 +135,60 @@ export default function PanelSolicitudes() {
         <div className={'filtros-extra' + (verFiltros ? ' abierto' : '')}>
           <label>
             Cotización
-            <select value={cotizacion} onChange={(e) => setCotizacion(e.target.value)}>
-              <option value="">Con y sin cotización</option>
+            <select value={f.cotizacion} onChange={(e) => setF({ ...f, cotizacion: e.target.value })}>
+              <option value="">Con o sin</option>
               <option value="1">Con cotización (aprobación del cliente)</option>
               <option value="0">Sin cotización</option>
             </select>
           </label>
           <CamposFiltro f={f} cambiar={setF} />
         </div>
+        <FiltrosPuestos lista={puestos(f, FECHAS_SOLICITUD)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>
 
+      {datos?.count > 0 && (
+        <p className="muted">
+          {formatearEntero(datos.count)} {datos.count === 1 ? 'solicitud' : 'solicitudes'}
+        </p>
+      )}
       {datos === null ? (
         <p className="muted">Cargando…</p>
       ) : datos.results.length === 0 ? (
         <p className="muted">
-          {hayFiltros(f) ? 'No hay solicitudes con esos filtros.' : 'No hay solicitudes en este estado.'}
+          {hayFiltros({ ...f, estado: '' })
+            ? 'No hay solicitudes con esos filtros.'
+            : 'No hay solicitudes en este estado.'}
         </p>
       ) : (
-        <div className="tabla-scroll" role="region" aria-label="Solicitudes" tabIndex={0}>
-          <table className="tabla tabla-clic">
-            <thead>
-              <tr>
-                <th>Número y fecha</th>
-                <th>Proyecto y cliente</th>
-                <th>Solicitante</th>
-                <th>N.º de servicio</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((s) => (
-                <tr
-                  key={s.id}
-                  className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
-                  onClick={() => nav(`/solicitudes/${s.id}`)}
-                >
-                  <td>
-                    <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
-                      {s.numero_mostrado}
-                    </Link>
-                    {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
-                    <br />
-                    <small className="muted">{fmtFecha(s.creada_en)}</small>
-                  </td>
-                  <td>
-                    {s.proyecto_nombre || '—'}
-                    <br />
-                    <small className="muted">{s.cliente_nombre}</small>
-                  </td>
-                  <td>{s.solicitante_nombre}</td>
-                  <td className="campo-destacado">{s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}</td>
-                  <td>
-                    <span className={`pill ${s.estado === 'DEVUELTA' ? 'pill-bad' : 'pill-gray'}`}>
-                      {s.estado_nombre}
-                    </span>
-                    {s.tipo_cotizacion && <span className="pill pill-amber"> Cotización</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Solicitudes" columnas={COLUMNAS} className="tabla-clic">
+          {datos.results.map((s) => (
+            <tr
+              key={s.id}
+              className={nuevas.has(s.id) ? 'fila-nueva' : undefined}
+              onClick={() => nav(`/solicitudes/${s.id}`)}
+            >
+              <td>
+                <Link to={`/solicitudes/${s.id}`} onClick={(e) => e.stopPropagation()}>
+                  {s.numero_mostrado}
+                </Link>
+                {nuevas.has(s.id) && <span className="pill pill-amber"> Nueva</span>}
+                <br />
+                <small className="muted">{fmtFecha(s.creada_en)}</small>
+              </td>
+              <td>
+                {s.proyecto_nombre || '—'}
+                <br />
+                <small className="muted">{s.cliente_nombre}</small>
+              </td>
+              <td>{s.solicitante_nombre}</td>
+              <td className="campo-destacado">{s.numero_servicio ? formatearEntero(s.numero_servicio) : '—'}</td>
+              <td>
+                <Estado estado={s.estado} nombre={s.estado_nombre} />
+                {s.tipo_cotizacion && <span className="pill pill-amber"> Cotización</span>}
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       )}
       {datos?.next && (
         <button type="button" className="btn btn-sec" onClick={masResultados}>

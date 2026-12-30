@@ -17,7 +17,7 @@
 |---|---|---|
 | `catalogo` | Elementos activos: id, código, nombre, unidad, tipo | Con el paquete (al iniciar sesión, al volver la señal y con los avisos), pero solo baja si cambió: el celular manda la huella del que tiene (AUD-81) |
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
-| `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
+| `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega, aunque su proyecto ya esté archivado (AUD-108), con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
 | `mis_solicitudes_<usuario>` | Todo lo descargado de "Mis solicitudes": la primera página, las siguientes ("Ver más") y lo que trajo una búsqueda. Una entrada por solicitud (la versión más nueva gana), ordenadas por fecha, con un tope de 300 (AUD-17) | Cada vez que llega algo con señal; una búsqueda suma, no reemplaza |
 | `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32). Solo se descarga si la lista trae una versión más nueva que la copia | Al abrir el detalle o la lista con señal y después de cada acción de revisión |
@@ -25,6 +25,8 @@
 | `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
+
+El **logo de la empresa** lo guarda el service worker, aparte de esas tablas (AUD-92). La dirección lleva la huella de la imagen y solo queda el vigente. Es público (sale en el inicio de sesión): no se borra al salir. Si no se alcanzó a guardar, sale el nombre.
 
 Tamaño: con 200+ solicitudes al mes (P8) las remisiones en camino son pocas decenas; el catálogo, unos miles de filas. Cabe de sobra.
 
@@ -73,6 +75,8 @@ Reglas:
 | Dos personas reciben la misma remisión (P2) | Gana la primera firma que llega al servidor (`UNIQUE` en la base). La segunda recibe 409 `ya_recibida` con el nombre y la hora; su celular muestra "Ya la recibió …" y descarta su recepción local. |
 | La remisión se anuló mientras estaba sin señal | 409 `anulada`; la pantalla lo explica y avisa a almacén. |
 | La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
+| La remisión se modificó y la señal vuelve **antes de firmar** | La pantalla pasa a la versión nueva sin perder lo escrito (se compara por material). Dice qué cambió, vuelve a preguntar lo agregado y lo «Recibido» que cambió de cantidad, y pide firmar de nuevo (AUD-119, #317). |
+| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). |
 | La unidad de un material cambió, o dejó de admitir decimales, mientras estaba sin señal | Se valida con la unidad de la versión que se firmó, no con el catálogo de hoy (AUD-50, #184). |
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |

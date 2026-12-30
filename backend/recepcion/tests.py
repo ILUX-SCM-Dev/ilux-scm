@@ -118,9 +118,9 @@ class RecibirTests(Base, APITestCase):
                 {"elemento": tubo["id"], "resultado": "NOVEDAD", "novedad": "x", "recibido": "1.5"},
             ],
         )
-        self.assertIn("no admite decimales", str(decimal_mal.json()))
+        self.assertIn("sin decimales", str(decimal_mal.json()))
         falta, _ = self.recibir(q, [{"elemento": cable["id"], "resultado": "RECIBIDO"}])
-        self.assertIn("Falta confirmar", str(falta.json()))
+        self.assertIn("Falta decir cómo llegó: ", str(falta.json()))
         ok, _ = self.recibir(
             q,
             [
@@ -228,6 +228,17 @@ class RecibirTests(Base, APITestCase):
         self.assertEqual(self.como(self.alm).get("/api/sincronizacion/paquete/").json()["remisiones"], [])
         self.recibir(paq[0])
         self.assertEqual(self.como(self.op2).get("/api/sincronizacion/paquete/").json()["remisiones"], [])
+
+    def test_archivar_el_proyecto_no_quita_del_celular_lo_que_va_en_camino(self):
+        # AUD-108: la remisión se podía recibir con señal, pero el celular dejaba de descargarla
+        _, d = self.despachada()
+        rem = Remision.objects.select_related("proyecto").get(pk=d["id"])
+        rem.proyecto.archivado = True
+        rem.proyecto.save()
+        paq = self.como(self.op2).get("/api/sincronizacion/paquete/").json()
+        self.assertEqual([(r["id"], r["proyecto_nombre"]) for r in paq["remisiones"]], [(d["id"], rem.proyecto.nombre)])
+        self.assertNotIn(rem.proyecto_id, [p["id"] for p in paq["proyectos"]])  # para pedir, sigue sin salir
+        self.assertEqual(self.recibir(paq["remisiones"][0])[0].status_code, 201)
 
     def test_el_paquete_no_consulta_mas_con_mas_remisiones(self):
         # AUD-73: hacía seis consultas por cada remisión en camino, y lo bajan todos los operativos en cada cambio
