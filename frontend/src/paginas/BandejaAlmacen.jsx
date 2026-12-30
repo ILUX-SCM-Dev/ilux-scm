@@ -8,6 +8,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { hoy } from '../formato.js'
 import { fmtDia, fmtFecha } from '../util.js'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
@@ -55,38 +56,42 @@ export default function BandejaAlmacen() {
   const [nuevas, setNuevas] = useState(() => new Set())
   const vistas = useRef(null) // ids que ya estaban al abrir: lo demás llegó en vivo
   const consulta = useConsultaVigente()
+  const vista = useALaVista(datos?.results)
 
-  const cargar = useCallback(async () => {
-    const { estado, ...resto } = f
-    const p = ponerFiltros(new URLSearchParams({ estado: grupo(estado)[2], orden: 'requerida' }), resto)
-    const turno = consulta.nueva()
-    try {
-      const r = await api.get('/solicitudes/?' + p)
-      if (!consulta.vigente(turno)) return // llegó tarde: ya se pidió otra cosa (AUD-18)
-      setDatos(r)
-      if (vistas.current === null) vistas.current = new Set(r.results.map((s) => s.id))
-      else setNuevas(new Set(r.results.filter((s) => !vistas.current.has(s.id)).map((s) => s.id)))
-    } catch (e) {
-      if (consulta.vigente(turno)) avisar(e.message, 'error')
-    }
-  }, [f, avisar, consulta])
+  // `enVivo`: llegó un aviso; se vuelve a pedir todo lo que ya estaba a la vista (AUD-139)
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      const { estado, ...resto } = f
+      const p = ponerFiltros(new URLSearchParams({ estado: grupo(estado)[2], orden: 'requerida' }), resto)
+      const turno = consulta.nueva()
+      try {
+        const r = await (enVivo ? vista.refrescar('/solicitudes/?' + p) : api.get('/solicitudes/?' + p))
+        if (!consulta.vigente(turno)) return // llegó tarde: ya se pidió otra cosa (AUD-18)
+        setDatos(r)
+        if (vistas.current === null) vistas.current = new Set(r.results.map((s) => s.id))
+        else setNuevas(new Set(r.results.filter((s) => !vistas.current.has(s.id)).map((s) => s.id)))
+      } catch (e) {
+        if (consulta.vigente(turno)) avisar(e.message, 'error')
+      }
+    },
+    [f, avisar, consulta, vista],
+  )
 
   useEffect(() => {
-    const t = setTimeout(cargar, f.q ? 300 : 0)
+    const t = setTimeout(() => cargar(), f.q ? 300 : 0)
     return () => clearTimeout(t)
   }, [cargar, f.q])
   // solicitud.autorizada trae las nuevas; solicitud.cambio, las canceladas o las que pasan a despacho
-  useAviso(['solicitud.', 'remision.'], () => cargar(), CADA_LISTA)
+  useAviso(['solicitud.', 'remision.'], () => cargar(true), CADA_LISTA)
 
   async function masResultados() {
+    vista.pideMas()
     const turno = consulta.actual()
     try {
-      const r = await api.get(datos.next.replace(/^.*\/api/, ''))
+      const r = await paginaSiguiente(datos.next)
       if (!consulta.vigente(turno)) return
-      setDatos((d) => {
-        const ya = new Set(d.results.map((s) => s.id))
-        return { ...r, results: [...d.results, ...r.results.filter((s) => !ya.has(s.id))] }
-      })
+      r.results.forEach((s) => vistas.current.add(s.id)) // ya estaban: solo es «Nueva» la que llega en vivo
+      setDatos((d) => vista.sumar(d, r))
     } catch (e) {
       if (consulta.vigente(turno)) avisar(e.message, 'error')
     }

@@ -4,6 +4,7 @@ import { api, usarCopiaLocal } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import { guardarParaSinSenal } from '../solicitudes/detalle.js'
 import { leerEnCurso } from '../solicitudes/formulario.js'
@@ -45,6 +46,7 @@ export default function MisSolicitudes() {
   const [{ numero, estado }, setF] = useFiltrosUrl(VACIO)
   const [error, setError] = useState('')
   const consulta = useConsultaVigente()
+  const vista = useALaVista(lista)
 
   // Guarda lo descargado (lista + detalle de las corregibles) con la marca de la sesión tomada antes de pedirlo
   const guardar = useCallback(
@@ -59,61 +61,66 @@ export default function MisSolicitudes() {
     [user.id],
   )
 
-  const cargar = useCallback(async () => {
-    const turno = consulta.nueva()
-    const local = await leerEnCurso(user.id)
-    if (!consulta.vigente(turno)) return
-    setEnCurso(local && !local.enviada ? local : null) // una copia ya enviada no cuenta (AUD-11)
-    const buscado = numero.trim()
-    const p = new URLSearchParams({ mias: '1' })
-    if (buscado) p.set('numero', buscado)
-    if (estado) p.set('estado', estado)
-    const marca = await marcaSesion()
-    try {
-      const r = await api.get('/solicitudes/?' + p)
-      if (!consulta.vigente(turno)) return // llegó tarde: ya se buscó otra cosa
-      setLista(r.results)
-      setSiguiente(r.next)
-      setDeCopia(false)
-      setError('')
-      guardar(r.results, marca) // una búsqueda suma a la copia, no la reemplaza
-    } catch (e) {
+  // `enVivo`: llegó un aviso; se vuelve a pedir todo lo que ya estaba a la vista (AUD-139)
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      const turno = consulta.nueva()
+      const local = await leerEnCurso(user.id)
       if (!consulta.vigente(turno)) return
-      if (!usarCopiaLocal(e)) {
-        // El servidor respondió que no (permiso, sesión…): no se muestra una copia que lo contradiga
-        setLista([])
-        setSiguiente(null)
+      setEnCurso(local && !local.enviada ? local : null) // una copia ya enviada no cuenta (AUD-11)
+      const buscado = numero.trim()
+      const p = new URLSearchParams({ mias: '1' })
+      if (buscado) p.set('numero', buscado)
+      if (estado) p.set('estado', estado)
+      const marca = await marcaSesion()
+      try {
+        const r = await (enVivo ? vista.refrescar('/solicitudes/?' + p) : api.get('/solicitudes/?' + p))
+        if (!consulta.vigente(turno)) return // llegó tarde: ya se buscó otra cosa
+        setLista(r.results)
+        setSiguiente(r.next)
         setDeCopia(false)
-        setError(e.message)
-        return
+        setError('')
+        guardar(r.results, marca) // una búsqueda suma a la copia, no la reemplaza
+      } catch (e) {
+        if (!consulta.vigente(turno)) return
+        if (!usarCopiaLocal(e)) {
+          // El servidor respondió que no (permiso, sesión…): no se muestra una copia que lo contradiga
+          setLista([])
+          setSiguiente(null)
+          setDeCopia(false)
+          setError(e.message)
+          return
+        }
+        const copia = await leerLista(user.id)
+        if (!consulta.vigente(turno)) return
+        const estados = estado ? estado.split(',') : null
+        setLista(
+          copia.filter(
+            (s) => (!buscado || coincide(s.numero_mostrado, buscado)) && (!estados || estados.includes(s.estado)),
+          ),
+        )
+        setSiguiente(null)
+        setDeCopia(true)
+        setError('')
       }
-      const copia = await leerLista(user.id)
-      if (!consulta.vigente(turno)) return
-      const estados = estado ? estado.split(',') : null
-      setLista(
-        copia.filter(
-          (s) => (!buscado || coincide(s.numero_mostrado, buscado)) && (!estados || estados.includes(s.estado)),
-        ),
-      )
-      setSiguiente(null)
-      setDeCopia(true)
-      setError('')
-    }
-  }, [user.id, numero, estado, consulta, guardar])
+    },
+    [user.id, numero, estado, consulta, guardar, vista],
+  )
 
   useEffect(() => {
-    const t = setTimeout(cargar, numero ? 300 : 0)
+    const t = setTimeout(() => cargar(), numero ? 300 : 0)
     return () => clearTimeout(t)
   }, [cargar, online, version, numero])
 
   // Al llegar un aviso de alguna solicitud suya (#66), se vuelve a pedir la lista
-  useAviso(['solicitud.'], () => cargar(), CADA_LISTA)
+  useAviso(['solicitud.'], () => cargar(true), CADA_LISTA)
 
   async function masResultados() {
+    vista.pideMas()
     const turno = consulta.actual()
     const marca = await marcaSesion()
     try {
-      const r = await api.get(siguiente.replace(/^.*\/api/, ''))
+      const r = await paginaSiguiente(siguiente)
       if (!consulta.vigente(turno)) return // cambió la búsqueda mientras tanto
       setLista((l) => {
         const ya = new Set(l.map((s) => s.id))

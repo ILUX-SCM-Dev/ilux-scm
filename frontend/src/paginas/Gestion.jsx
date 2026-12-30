@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useAviso } from '../vivo/useAviso.js'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
+import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import { useConsultaVigente } from '../consultaVigente.js'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
 import { plural } from '../formato.js'
@@ -176,18 +178,37 @@ function Catalogo() {
   const [previa, setPrevia] = useState(null) // análisis del archivo antes de aplicar (#67)
   const [ocupado, setOcupado] = useState(false)
 
-  const cargar = useCallback(() => {
-    const p = new URLSearchParams({ todos: '1' })
-    if (q) p.set('search', q)
-    if (tipo) p.set('tipo', tipo)
-    api
-      .get('/materiales/?' + p)
-      .then(setDatos)
-      .catch((e) => avisar(e.message, 'error'))
-  }, [q, tipo, avisar])
-  useAviso(['catalogo.cambio'], () => cargar()) // otra persona cambió el catálogo (#66)
+  const consulta = useConsultaVigente()
+  const vista = useALaVista(datos.results)
+  // `enVivo`: algo cambió; se vuelve a pedir todo lo que ya estaba a la vista (AUD-139)
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      const p = new URLSearchParams({ todos: '1' })
+      if (q) p.set('search', q)
+      if (tipo) p.set('tipo', tipo)
+      const turno = consulta.nueva()
+      try {
+        const r = await (enVivo ? vista.refrescar('/materiales/?' + p) : api.get('/materiales/?' + p))
+        if (consulta.vigente(turno)) setDatos(r)
+      } catch (e) {
+        if (consulta.vigente(turno)) avisar(e.message, 'error')
+      }
+    },
+    [q, tipo, avisar, consulta, vista],
+  )
+  async function mas() {
+    const turno = consulta.actual()
+    vista.pideMas()
+    try {
+      const r = await paginaSiguiente(datos.next)
+      if (consulta.vigente(turno)) setDatos((d) => vista.sumar(d, r))
+    } catch (e) {
+      if (consulta.vigente(turno)) avisar(`No se pudieron traer más. ${e.message}`, 'error')
+    }
+  }
+  useAviso(['catalogo.cambio'], () => cargar(true), CADA_LISTA) // otra persona cambió el catálogo (#66)
   useEffect(() => {
-    const t = setTimeout(cargar, 250)
+    const t = setTimeout(() => cargar(), 250)
     return () => clearTimeout(t)
   }, [cargar])
 
@@ -220,7 +241,7 @@ function Catalogo() {
       const r = await api.post('/materiales/', grupo_nombre.trim() ? nuevo : resto)
       avisar(`«${r.nombre}» quedó creado como ${TIPOS[r.tipo]}, en el grupo ${r.grupo}.`)
       setNuevo({ ...nuevo, codigo: '', nombre: '', tipo: '' })
-      cargar()
+      cargar(true)
       cargarMaestros()
     } catch (err) {
       avisar(err.message, 'error')
@@ -506,13 +527,7 @@ function Catalogo() {
           )}
         </Tabla>
         {datos.next && (
-          <button
-            className="btn btn-sec"
-            onClick={async () => {
-              const r = await api.get('/materiales/' + new URL(datos.next).search)
-              setDatos((d) => ({ ...r, results: [...d.results, ...r.results] }))
-            }}
-          >
+          <button type="button" className="btn btn-sec" onClick={mas}>
             Cargar más
           </button>
         )}
