@@ -1,14 +1,30 @@
-[
-  ["Estación de servicio de La Estrella", "estacion de servicio de la estrella"],
-  ["ESTACIÓN", "estacion"],
-  ["estacion", "estacion"],
-  ["  Iluminación VÍA ", "iluminacion via"],
-  ["Ñandú Válvula", "nandu valvula"],
-  ["CAÑERÍA de 2\"", "caneria de 2\""],
-  ["Pingüino ÜÏ", "pinguino ui"],
-  ["Estacio\u0301n (tilde aparte)", "estacion (tilde aparte)"],
-  ["ÁÉÍÓÚÀÈÌÒÙÂÊÎÔÛÃÕÇ", "aeiouaeiouaeiouaoc"],
-  ["100% cobre_12 \\ ½ 20°", "100% cobre_12 \\ ½ 20°"],
-  ["Søren Æ Łódź ß", "søren æ łodz ß"],
-  ["", ""]
-]
+{
+  "normalizar": [
+    ["Estación de servicio de La Estrella", "estacion de servicio de la estrella"],
+    ["ESTACIÓN", "estacion"],
+    ["estacion", "estacion"],
+    ["  Iluminación VÍA ", "iluminacion via"],
+    ["Ñandú Válvula", "nandu valvula"],
+    ["CAÑERÍA de 2\"", "caneria de 2\""],
+    ["Pingüino ÜÏ", "pinguino ui"],
+    ["Estacio\u0301n (tilde aparte)", "estacion (tilde aparte)"],
+    ["ÁÉÍÓÚÀÈÌÒÙÂÊÎÔÛÃÕÇ", "aeiouaeiouaeiouaoc"],
+    ["100% cobre_12 \\ ½ 20°", "100% cobre_12 \\ ½ 20°"],
+    ["Søren Æ Łódź ß", "søren æ łodz ß"],
+    ["", ""]
+  ],
+  "coincide": [
+    ["Tubo EMT 1/2 pulgada", "tub 1/2", true],
+    ["Tubo EMT 1/2 pulgada", "pulg emt", true],
+    ["Tubo EMT 1/2 pulgada", "tubo 3/4", false],
+    ["Estación de La Estrella", "estrella estacion", true],
+    ["Estación de La Estrella", "  ESTRELLA   estación ", true],
+    ["Estación de La Estrella", "estrella sur", false],
+    ["Operativo Demo", "Operativo Demo", true],
+    ["Operativo Demo", "demo oper", true],
+    ["Operativo Demo", "operativo demos", false],
+    ["Cobre 100% rojo", "rojo 100%", true],
+    ["Cobre 1000 rojo", "rojo 100%", false],
+    ["Bodega norte", "", true]
+  ]
+}
