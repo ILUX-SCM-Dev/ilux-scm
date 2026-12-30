@@ -122,6 +122,19 @@ def _logo(empresa):
         return None
 
 
+# Lo que mide el espacio entre el encabezado y el pie de cada hoja, en los tres documentos
+ALTO_HOJA = LETTER[1] - 54 * mm
+
+
+def que_quepa(tabla, ancho):
+    """AUD-130: una fila más alta que la hoja entera tumbaba el documento. Solo en ese caso se deja partir; las demás
+    filas pasan completas a la hoja siguiente."""
+    tabla.wrap(ancho, ALTO_HOJA)
+    if max(tabla._rowHeights) > ALTO_HOJA:
+        tabla.splitInRow = 1
+    return tabla
+
+
 # Marca de agua por estado de la remisión
 MARCAS = {"ANULADA": "ANULADA", "BORRADOR": "BORRADOR"}
 
