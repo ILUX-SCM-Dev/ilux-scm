@@ -6,6 +6,15 @@ import Icono from '../componentes/Icono.jsx'
 import { plural } from '../formato.js'
 
 // Lo hecho sin señal que todavía no llega al servidor (#25). Se envía solo, en orden, al volver la conexión.
+// Qué se pierde al quitarla y qué queda por hacer (AUD-143). Solo las solicitudes se recuperan en el formulario.
+function preguntaQuitar(c) {
+  if (c.tipo === 'recepcion.crear')
+    return '¿Quitar esta recepción de la lista? No se enviará y la remisión sigue sin recibir: tienes que volver a recibirla.'
+  if (CAIDAS.includes(c.estado))
+    return '¿Quitar esta acción de la lista? No se enviará. Para conservar lo escrito, usa «Recuperar en el formulario».'
+  return '¿Descartar esta acción? No se enviará y no se podrá recuperar.'
+}
+
 export default function Pendientes() {
   const { cola, colaAjena, enviarCola, descartarCola, recuperarCadena, online, avisar } = useApp()
   const nav = useNavigate()
@@ -40,7 +49,7 @@ export default function Pendientes() {
         <div className="vacio">
           <Icono n="check" size={28} />
           <strong>No hay nada pendiente</strong>
-          <span>Todo lo que hiciste ya está en el servidor.</span>
+          <span>Todo lo que hiciste ya está guardado en el sistema.</span>
         </div>
       )}
       {colaAjena > 0 && (
@@ -59,9 +68,9 @@ export default function Pendientes() {
                 </strong>
                 <small>
                   {c.estado === 'rechazada'
-                    ? 'Rechazada por el servidor'
+                    ? 'No se pudo guardar'
                     : c.estado === 'bloqueada'
-                      ? 'Detenida: depende de una acción rechazada'
+                      ? 'Detenida: depende de otra que no se pudo guardar'
                       : c.intentos
                         ? `Pendiente · ${plural(c.intentos, 'intento', 'intentos')}`
                         : 'Pendiente'}
@@ -80,13 +89,7 @@ export default function Pendientes() {
               )}
               <button
                 className="btn btn-sec txt-bad"
-                onClick={() =>
-                  window.confirm(
-                    CAIDAS.includes(c.estado)
-                      ? '¿Quitar esta acción de la lista? No se enviará. Para conservar lo escrito, usa «Recuperar en el formulario».'
-                      : '¿Descartar esta acción? No se enviará y no se podrá recuperar.',
-                  ) && descartarCola(c.id)
-                }
+                onClick={() => window.confirm(preguntaQuitar(c)) && descartarCola(c.id)}
               >
                 {CAIDAS.includes(c.estado) ? 'Quitar' : 'Descartar'}
               </button>

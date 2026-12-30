@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import casosBusqueda from './pruebas/busqueda.json'
-import { coincide, formatearDecimal, formatearEntero, leerDecimal, leerEntero, normalizar, plural } from './formato.js'
+import {
+  coincide,
+  conMiles,
+  formatearDecimal,
+  formatearEntero,
+  leerDecimal,
+  leerEntero,
+  normalizar,
+  plural,
+} from './formato.js'
 
 it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
   expect([0, 1, 2, 1500].map((n) => plural(n, 'elemento', 'elementos'))).toEqual([
@@ -10,6 +19,15 @@ it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
     '1.500 elementos',
   ])
 })
+
+it.each([
+  ['1200', '1.200'],
+  ['45', '45'],
+  ['COT-045', 'COT-045'],
+  ['0045', '0045'],
+  ['', ''],
+  [null, null],
+])('AUD-143: la cotización interna «%s» se ve «%s»', (texto, visto) => expect(conMiles(texto)).toBe(visto))
 
 describe('enteros', () => {
   it('pone puntos de miles', () => {
@@ -53,9 +71,15 @@ describe('búsqueda', () => {
     expect(normalizar('  Iluminación VÍA ')).toBe('iluminacion via')
   })
   // El servidor revisa estos mismos casos (backend/configuracion/tests_busqueda.py)
-  it.each(casosBusqueda)('AUD-121: «%s» se busca igual que en el servidor', (texto, esperado) => {
+  it.each(casosBusqueda.normalizar)('AUD-121: «%s» se busca igual que en el servidor', (texto, esperado) => {
     expect(normalizar(texto)).toBe(esperado)
   })
+  it.each(casosBusqueda.coincide)(
+    'AUD-136: en «%s», buscar «%s» → %s, igual que en el servidor',
+    (texto, q, esperado) => {
+      expect(coincide(texto, q)).toBe(esperado)
+    },
+  )
   it('encuentra por partes del nombre en cualquier orden', () => {
     expect(coincide('Tubo EMT 1/2 pulgada', 'tub 1/2')).toBe(true)
     expect(coincide('Tubo EMT 1/2 pulgada', 'pulg emt')).toBe(true)

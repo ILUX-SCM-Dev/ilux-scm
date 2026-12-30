@@ -7,6 +7,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearEntero } from '../formato.js'
 import { fmtFecha } from '../util.js'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
@@ -54,41 +55,45 @@ export default function PanelSolicitudes() {
   const [nuevas, setNuevas] = useState(() => new Set())
   const vistas = useRef(null) // ids que ya estaban al abrir: lo demás llegó en vivo
   const consulta = useConsultaVigente()
+  const vista = useALaVista(datos?.results)
 
-  const cargar = useCallback(async () => {
-    // Buscando (número, proyecto, cliente o solicitante) se busca en todas, sin importar el estado elegido
-    const { estado: _, ...resto } = f
-    const p = ponerFiltros(new URLSearchParams(), resto)
-    const estados = grupo(f)[2]
-    if (!f.q.trim() && estados) p.set('estado', estados)
-    if (f.vence) p.set('orden', 'requerida')
-    const turno = consulta.nueva()
-    try {
-      const r = await api.get('/solicitudes/?' + p)
-      if (!consulta.vigente(turno)) return // llegó tarde: ya se pidió otra cosa (AUD-18)
-      setDatos(r)
-      if (vistas.current === null) vistas.current = new Set(r.results.map((s) => s.id))
-      else setNuevas(new Set(r.results.filter((s) => !vistas.current.has(s.id)).map((s) => s.id)))
-    } catch (e) {
-      if (consulta.vigente(turno)) avisar(e.message, 'error')
-    }
-  }, [f, avisar, consulta])
+  // `enVivo`: llegó un aviso; se vuelve a pedir todo lo que ya estaba a la vista (AUD-139)
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      // Buscando (número, proyecto, cliente o solicitante) se busca en todas, sin importar el estado elegido
+      const { estado: _, ...resto } = f
+      const p = ponerFiltros(new URLSearchParams(), resto)
+      const estados = grupo(f)[2]
+      if (!f.q.trim() && estados) p.set('estado', estados)
+      if (f.vence) p.set('orden', 'requerida')
+      const turno = consulta.nueva()
+      try {
+        const r = await (enVivo ? vista.refrescar('/solicitudes/?' + p) : api.get('/solicitudes/?' + p))
+        if (!consulta.vigente(turno)) return // llegó tarde: ya se pidió otra cosa (AUD-18)
+        setDatos(r)
+        if (vistas.current === null) vistas.current = new Set(r.results.map((s) => s.id))
+        else setNuevas(new Set(r.results.filter((s) => !vistas.current.has(s.id)).map((s) => s.id)))
+      } catch (e) {
+        if (consulta.vigente(turno)) avisar(e.message, 'error')
+      }
+    },
+    [f, avisar, consulta, vista],
+  )
 
   useEffect(() => {
-    const t = setTimeout(cargar, f.q ? 300 : 0)
+    const t = setTimeout(() => cargar(), f.q ? 300 : 0)
     return () => clearTimeout(t)
   }, [cargar, f.q])
-  useAviso(['solicitud.'], () => cargar(), CADA_LISTA)
+  useAviso(['solicitud.'], () => cargar(true), CADA_LISTA)
 
   async function masResultados() {
+    vista.pideMas()
     const turno = consulta.actual() // la página siguiente es de la consulta que se está viendo
     try {
-      const r = await api.get(datos.next.replace(/^.*\/api/, ''))
+      const r = await paginaSiguiente(datos.next)
       if (!consulta.vigente(turno)) return
-      setDatos((d) => {
-        const ya = new Set(d.results.map((s) => s.id)) // sin repetidas si algo cambió de página entre tanto
-        return { ...r, results: [...d.results, ...r.results.filter((s) => !ya.has(s.id))] }
-      })
+      r.results.forEach((s) => vistas.current.add(s.id)) // ya estaban: solo es «Nueva» la que llega en vivo
+      setDatos((d) => vista.sumar(d, r))
     } catch (e) {
       if (consulta.vigente(turno)) avisar(e.message, 'error')
     }
@@ -141,7 +146,7 @@ export default function PanelSolicitudes() {
               <option value="0">Sin cotización</option>
             </select>
           </label>
-          <CamposFiltro f={f} cambiar={setF} />
+          <CamposFiltro f={f} cambiar={setF} conArchivados />
         </div>
         <FiltrosPuestos lista={puestos(f, FECHAS_SOLICITUD)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>

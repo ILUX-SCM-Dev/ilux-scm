@@ -52,6 +52,87 @@ const { default: Usuarios } = await import('./Usuarios.jsx')
 
 beforeEach(() => vi.clearAllMocks())
 
+const confirmar = (boton) => userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: boton }))
+
+describe('AUD-132: la clave temporal sale al frente', () => {
+  const enFila = (u, boton) => within(screen.getByText(u).closest('tr')).getByRole('button', { name: boton })
+
+  it('restablecer pregunta con el nombre; cancelar no cambia nada y el cursor vuelve al botón', async () => {
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    await userEvent.click(enFila('ana.p', 'Restablecer clave'))
+    const d = screen.getByRole('dialog', { name: '¿Darle una clave nueva a Ana P?' })
+    expect(d).toHaveTextContent('su sesión se cierra')
+    expect(within(d).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+    await confirmar('Cancelar')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(api.post).not.toHaveBeenCalled()
+    expect(enFila('ana.p', 'Restablecer clave')).toHaveFocus()
+  })
+
+  it('al confirmar muestra nombre, usuario y clave; solo se cierra con «Ya la anoté» y vuelve a la fila', async () => {
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    await userEvent.click(enFila('ana.p', 'Restablecer clave'))
+    await confirmar('Restablecer clave')
+    const d = await screen.findByRole('dialog', { name: 'Clave temporal de Ana P' })
+    expect(api.post).toHaveBeenCalledWith('/usuarios/5/restablecer-clave/')
+    expect(d).toHaveTextContent('ana.p')
+    expect(within(d).getByText('abcd-efgh-jkmn')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByText('abcd-efgh-jkmn')).toBeInTheDocument()
+    await confirmar('Ya la anoté')
+    expect(screen.queryByText('abcd-efgh-jkmn')).toBeNull()
+    expect(enFila('ana.p', 'Editar')).toHaveFocus()
+  })
+
+  it('al crear, igual: la clave al frente y después la fila del usuario nuevo', async () => {
+    const eva = { ...lista[1], id: 9, username: 'eva.m', first_name: 'Eva', last_name: '' }
+    api.post.mockResolvedValueOnce({ ...eva, clave_temporal: 'abcd-efgh-jkmn' })
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    api.get.mockResolvedValueOnce([...lista, eva])
+    await userEvent.type(screen.getByLabelText(/^Nombre/), 'Eva')
+    await userEvent.type(screen.getByLabelText(/Usuario para entrar/), 'eva.m')
+    await userEvent.click(screen.getByRole('button', { name: /Crear usuario/ }))
+    expect(await screen.findByRole('dialog', { name: 'Clave temporal de Eva' })).toHaveTextContent('abcd-efgh-jkmn')
+    await confirmar('Ya la anoté')
+    expect(enFila('eva.m', 'Editar')).toHaveFocus()
+  })
+
+  it('«Copiar» dice si se copió; si el celular no deja, que la anote', async () => {
+    const usuario = userEvent.setup()
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    await usuario.click(enFila('ana.p', 'Restablecer clave'))
+    await usuario.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Restablecer clave' }))
+    await usuario.click(await screen.findByRole('button', { name: 'Copiar' }))
+    expect(await screen.findByText('Copiada.')).toBeInTheDocument()
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('no'))
+    await usuario.click(screen.getByRole('button', { name: 'Copiar' }))
+    expect(await screen.findByText('No se pudo copiar. Anótala en un papel.')).toBeInTheDocument()
+  })
+
+  it('desactivar pregunta; activar no', async () => {
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    await userEvent.click(enFila('ana.p', 'Desactivar'))
+    expect(screen.getByRole('dialog', { name: '¿Desactivar a Ana P?' })).toHaveTextContent('Ya no podrá entrar')
+    await userEvent.keyboard('{Escape}')
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.click(enFila('ana.p', 'Desactivar'))
+    await confirmar('Desactivar')
+    expect(api.post).toHaveBeenCalledWith('/usuarios/5/desactivar/')
+  })
+
+  it('la ayuda de la cédula ya no habla de receptores (D31)', async () => {
+    render(<Usuarios />)
+    expect(await screen.findByLabelText(/^Cédula/)).toHaveAccessibleDescription(
+      'Opcional. Solo la ve quien gestiona usuarios. Si no la necesitan, déjala vacía.',
+    )
+  })
+})
+
 describe('Usuarios (ajustes 18 dic)', () => {
   it('crea con cédula (solo números) y la muestra en la lista', async () => {
     render(<Usuarios />)
@@ -155,6 +236,7 @@ describe('El error de crear se quita cuando ya no aplica (AUD-124)', () => {
     ]) {
       await fallar()
       await userEvent.click(enFila('ana.p', boton))
+      if (boton === 'Desactivar') await confirmar(boton) // ahora pregunta antes (AUD-132)
       if (boton === 'Editar') await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
       await waitFor(() => expect(avisar).toHaveBeenCalledWith(dice))
       await waitFor(() => expect(screen.queryByText(repetido)).toBeNull())
@@ -166,6 +248,7 @@ describe('El error de crear se quita cuando ya no aplica (AUD-124)', () => {
     await fallar()
     api.post.mockRejectedValueOnce(new Error('Es el único administrador activo.'))
     await userEvent.click(enFila('ana.p', 'Desactivar'))
+    await confirmar('Desactivar')
     await waitFor(() => expect(avisar).toHaveBeenCalledWith('Es el único administrador activo.', 'error'))
     expect(screen.getByText(repetido)).toBeInTheDocument()
   })

@@ -12,6 +12,11 @@ export class ApiError extends Error {
   }
 }
 
+// Lo que se dice cuando el sistema falla y no explica por qué (AUD-143): qué hacer, sin números ni «servidor»
+const FALLA =
+  'Algo falló en el sistema. Espera un momento y vuelve a intentarlo. Si sigue igual, avísale al administrador.'
+const SIN_SENAL = 'Sin conexión. Revisa la señal y vuelve a intentarlo.'
+
 function leerCookie(nombre) {
   const par = document.cookie.split('; ').find((c) => c.startsWith(nombre + '='))
   return par ? decodeURIComponent(par.slice(nombre.length + 1)) : ''
@@ -69,12 +74,12 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
     if (corte.signal.aborted)
       throw new ApiError(
         SEGUROS.includes(method)
-          ? 'El servidor no respondió a tiempo.'
-          : 'El servidor no respondió a tiempo. Puede que se haya guardado: vuelve a cargar antes de repetirlo.',
+          ? 'El sistema no respondió a tiempo. Vuelve a intentarlo.'
+          : 'El sistema no respondió a tiempo. Puede que se haya guardado: vuelve a cargar antes de repetirlo.',
         0,
         'timeout',
       )
-    throw new ApiError('Sin conexión con el servidor.', 0)
+    throw new ApiError(SIN_SENAL, 0)
   } finally {
     if (espera) clearTimeout(espera)
   }
@@ -87,13 +92,7 @@ async function request(path, { method = 'GET', json, form, auth = true, reintent
     await prepararCsrf()
     return request(path, { method, json, form, auth, reintento: false, extra })
   }
-  if (!res.ok)
-    throw new ApiError(
-      data?.detail || `Error del servidor (${res.status}).`,
-      res.status,
-      data?.codigo || '',
-      data?.errores || null,
-    )
+  if (!res.ok) throw new ApiError(data?.detail || FALLA, res.status, data?.codigo || '', data?.errores || null)
   return data
 }
 
@@ -121,12 +120,12 @@ export async function descargar(path, nombreSugerido = 'archivo') {
   try {
     res = await fetch('/api' + path, { credentials: 'same-origin' })
   } catch {
-    throw new ApiError('Sin conexión con el servidor.', 0)
+    throw new ApiError(SIN_SENAL, 0)
   }
   if (res.status === 401) window.dispatchEvent(new Event('ilux:sesion-vencida'))
   if (!res.ok) {
     const d = await res.json().catch(() => null)
-    throw new ApiError(d?.detail || `No se pudo descargar (${res.status}).`, res.status)
+    throw new ApiError(d?.detail || FALLA, res.status)
   }
   const cd = res.headers.get('content-disposition') || ''
   const m = /filename="?([^";]+)"?/.exec(cd)

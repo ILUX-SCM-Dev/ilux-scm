@@ -5,6 +5,7 @@ import { ListaCambios } from '../componentes/HistorialCambios.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { fmtFecha } from '../util.js'
+import { nombreDispositivo } from './dispositivo.js'
 import { parametros } from './filtrosReporte.js'
 
 // Bitácora con filtros (#166, §12, D19): quién hizo qué y cuándo, con IP y dispositivo. La ven Líder, Director y
@@ -196,9 +197,10 @@ function Fila({ r }) {
       {r.detalle && <span>: {r.detalle}</span>}
       <ListaCambios accion={r.accion} cambios={r.cambios} plegada />
       {(r.ip || r.dispositivo) && (
-        <small className="muted bitacora-origen">
+        <details className="muted bitacora-origen">
+          <summary>{nombreDispositivo(r.dispositivo) || 'Desde dónde'}</summary>
           {[r.ip && `IP ${r.ip}`, r.dispositivo].filter(Boolean).join(' · ')}
-        </small>
+        </details>
       )}
     </li>
   )

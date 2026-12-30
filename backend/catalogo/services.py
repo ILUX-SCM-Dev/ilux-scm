@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 from django.db import transaction
 
+from config.entrada import sin_invisibles
 from configuracion.models import unidades
 
 from .models import Grupo, Material
@@ -38,6 +39,7 @@ LARGOS = [
 
 # Grupos con el mismo significado y distinto nombre en el Excel
 ALIAS_GRUPOS = {"MARCACIONES": "MARCACION"}
+GRUPO_VACIO = "VARIOS"
 
 # Borrador conservador: solo se asigna tipo por grupo cuando el grupo es claro.
 # La base definitiva de Jorge debería traer una columna "tipo" (MATERIAL/HERRAMIENTA/EQUIPO).
@@ -105,13 +107,26 @@ def leer_archivo(origen, nombre=None):
         )
     df = df[list(cols)].rename(columns=cols)
     for c in df.columns:
-        df[c] = df[c].fillna("").astype(str).str.strip()
+        df[c] = df[c].fillna("").astype(str).map(sin_invisibles).str.strip()
     # Filas totalmente en blanco (las deja Excel al borrar contenido): se ignoran. El índice conserva la fila real
     df = df[(df != "").any(axis=1)]
-    df["unidad"] = df["unidad"].str.upper()
+    for c in ("unidad", "nombre", "grupo"):  # el nombre y el grupo, como al crear un elemento a mano (AUD-137)
+        df[c] = df[c].str.upper()
+    df["grupo"] = df["grupo"].replace("", GRUPO_VACIO).replace(ALIAS_GRUPOS)
     if "tipo" in df.columns:
         df["tipo"] = df["tipo"].str.upper()
     return df
+
+
+def grupos_guardados():
+    """{nombre en mayúscula: Grupo}. Un grupo guardado como «Cables» es el mismo «CABLES» del archivo: no se crea otro
+    al lado (AUD-137). Si ya están los dos, gana el que está en mayúscula."""
+    grupos = {}
+    for g in Grupo.objects.all():
+        clave = g.nombre.strip().upper()
+        if clave not in grupos or g.nombre == clave:
+            grupos[clave] = g
+    return grupos
 
 
 def analizar(df, desactivar_faltantes=False):
@@ -119,6 +134,7 @@ def analizar(df, desactivar_faltantes=False):
     de fila de Excel) y una muestra de los cambios: es la vista previa del importador (#67)."""
     validas = {c for c, u in unidades().items() if u["activa"]}
     existentes = {m.codigo: m for m in Material.objects.select_related("grupo")}
+    grupos = grupos_guardados()
     errores, muestra = [], []
     cuenta = {"nuevos": 0, "actualizados": 0, "sin_cambios": 0}
     duplicados = set(df.codigo[df.codigo.duplicated(keep=False) & (df.codigo != "")])
@@ -130,7 +146,10 @@ def analizar(df, desactivar_faltantes=False):
         elif fila.codigo in duplicados:
             motivo = "Código repetido en el archivo."
         elif fila.unidad not in validas:
-            motivo = f"Unidad desconocida: {fila.unidad or '(vacía)'}. Créala en Gestión > Unidades."
+            motivo = (
+                f"Unidad desconocida: {fila.unidad or '(vacía)'}. Se crean en Gestión › Unidades. "
+                "Si no ves esa pestaña, pídesela al administrador."
+            )
         elif getattr(fila, "tipo", "") and fila.tipo not in Material.Tipo.values:
             motivo = f"Tipo desconocido: {fila.tipo} (MATERIAL, HERRAMIENTA o EQUIPO)."
         else:
@@ -139,7 +158,7 @@ def analizar(df, desactivar_faltantes=False):
             errores.append({"fila": int(i), "codigo": fila.codigo, "motivo": motivo})
             continue
         filas_ok.append(fila)
-        grupo = ALIAS_GRUPOS.get(fila.grupo, fila.grupo)
+        grupo = grupos[fila.grupo].nombre if fila.grupo in grupos else fila.grupo
         m = existentes.get(fila.codigo)
         if m is None:
             cuenta["nuevos"] += 1
@@ -164,8 +183,7 @@ def analizar(df, desactivar_faltantes=False):
         en_archivo = set(df.codigo)
         a_archivar = sum(1 for c, m in existentes.items() if m.activo and c not in en_archivo)
     # Un grupo mal escrito no es un error, pero crea otro: por eso la vista previa los nombra
-    grupos = {ALIAS_GRUPOS.get(f.grupo, f.grupo) for f in filas_ok}
-    grupos_nuevos = sorted(grupos - set(Grupo.objects.values_list("nombre", flat=True)))
+    grupos_nuevos = sorted({f.grupo for f in filas_ok} - set(grupos))
     return {
         "resumen": {**cuenta, "a_archivar": a_archivar, "errores": len(errores), "filas": len(df)},
         "errores": errores[:MAX_ERRORES],
@@ -211,12 +229,11 @@ def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False
                 codigo="confirmar_archivado",
             )
     existentes = {m.codigo: m for m in Material.objects.all()}
-    grupos = {g.nombre: g for g in Grupo.objects.all()}
+    grupos = grupos_guardados()
     for fila in filas:
-        nombre_grupo = ALIAS_GRUPOS.get(fila.grupo, fila.grupo)
-        if nombre_grupo not in grupos:
-            grupos[nombre_grupo] = Grupo.objects.create(nombre=nombre_grupo)
-        grupo = grupos[nombre_grupo]
+        if fila.grupo not in grupos:
+            grupos[fila.grupo] = Grupo.objects.create(nombre=fila.grupo)
+        grupo = grupos[fila.grupo]
         tipo_archivo = getattr(fila, "tipo", "")
         m = existentes.get(fila.codigo)
         if m is None:
@@ -225,7 +242,7 @@ def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False
                 nombre=fila.nombre,
                 grupo=grupo,
                 unidad=fila.unidad,
-                tipo=tipo_archivo or tipo_por_grupo(nombre_grupo),
+                tipo=tipo_archivo or tipo_por_grupo(fila.grupo),
             )
         else:
             m.nombre, m.grupo, m.unidad, m.activo = fila.nombre, grupo, fila.unidad, True

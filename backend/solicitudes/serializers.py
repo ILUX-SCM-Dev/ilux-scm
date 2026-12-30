@@ -14,7 +14,10 @@ from .models import Solicitud
 
 
 class ElementoEntradaSerializer(serializers.Serializer):
-    material = serializers.PrimaryKeyRelatedField(queryset=Material.objects.all())
+    material = serializers.PrimaryKeyRelatedField(
+        queryset=Material.objects.all(),
+        error_messages={"does_not_exist": "Un elemento de la lista ya no existe en el catálogo. Quítalo y elige otro."},
+    )
     cantidad = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01"))
     observacion = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
 
@@ -25,7 +28,12 @@ class EntradaSolicitudSerializer(serializers.Serializer):
     id = serializers.UUIDField(required=False)  # lo genera el celular (D11)
     # Obligatoria al editar (AUD-07); al crear no aplica (la vista lo decide)
     version = serializers.IntegerField(required=False, write_only=True, min_value=1)
-    proyecto = serializers.PrimaryKeyRelatedField(queryset=Proyecto.objects.all(), allow_null=True, required=False)
+    proyecto = serializers.PrimaryKeyRelatedField(
+        queryset=Proyecto.objects.all(),
+        allow_null=True,
+        required=False,
+        error_messages={"does_not_exist": "Ese proyecto ya no existe. Elige otro."},
+    )
     fecha_requerida = serializers.DateField(allow_null=True, required=False)
     numero_servicio = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     numero_cotizacion_interna = serializers.CharField(max_length=40, allow_blank=True, required=False)
@@ -54,19 +62,20 @@ class EntradaSolicitudSerializer(serializers.Serializer):
         return v
 
 
+# Los límites de los textos son los mismos que pone la pantalla (AUD-130)
 class MotivoSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    motivo = serializers.CharField(allow_blank=True, required=False, default="")
+    motivo = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
 
 
 class ComentarioSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    comentario = serializers.CharField(allow_blank=True, required=False, default="")
+    comentario = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
 
 
 class NotaSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    nota = serializers.CharField(allow_blank=True, required=False, default="")
+    nota = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
 
 
 class FirmaSerializer(serializers.Serializer):

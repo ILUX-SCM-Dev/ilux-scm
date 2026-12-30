@@ -95,7 +95,7 @@ function RecuadroFirma({ pad }) {
         data-testid="firma-canvas"
         aria-label="Recuadro de firma. Dibuja con el dedo o el mouse."
       />
-      {pad.vacia && <span className="firma-hint">Firme aquí</span>}
+      {pad.vacia && <span className="firma-hint">Firma aquí</span>}
     </div>
   )
 }
