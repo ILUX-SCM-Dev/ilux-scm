@@ -17,7 +17,7 @@
 |---|---|---|
 | `catalogo` | Elementos activos: id, código, nombre, unidad, tipo | Con el paquete (al iniciar sesión, al volver la señal y con los avisos), pero solo baja si cambió: el celular manda la huella del que tiene (AUD-81) |
 | `proyectos` | Proyectos no archivados con su cliente | Igual, con `proyectos.cambio` |
-| `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega de proyectos no archivados, con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
+| `remisiones` | **Solo para perfil OPE:** remisiones Despachadas o Pendientes de entrega, aunque su proyecto ya esté archivado (AUD-108), con sus elementos de la versión vigente. Sin firmas ni datos de otras personas, salvo el nombre del conductor | Paquete al iniciar sesión y con `remision.despachada` / `recibida` / `anulada` / `modificada` |
 | `solicitudes` | Las del usuario: borradores, devueltas y las últimas enviadas | Al abrir "Mis solicitudes" con señal |
 | `mis_solicitudes_<usuario>` | Todo lo descargado de "Mis solicitudes": la primera página, las siguientes ("Ver más") y lo que trajo una búsqueda. Una entrada por solicitud (la versión más nueva gana), ordenadas por fecha, con un tope de 300 (AUD-17) | Cada vez que llega algo con señal; una búsqueda suma, no reemplaza |
 | `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32). Solo se descarga si la lista trae una versión más nueva que la copia | Al abrir el detalle o la lista con señal y después de cada acción de revisión |
