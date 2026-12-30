@@ -30,7 +30,18 @@ from reportlab.platypus import (
 
 from configuracion.models import Empresa
 from remisiones.documentos import _caja, _iso, _num, _origen, vista
-from remisiones.services.pdf import AVISO, AVISO_FONDO, FONDO, LINEA, ST, TINTA, _decorar, _escape, _fecha
+from remisiones.services.pdf import (
+    AVISO,
+    AVISO_FONDO,
+    FONDO,
+    LINEA,
+    ST,
+    TINTA,
+    _decorar,
+    _escape,
+    _fecha,
+    que_quepa,
+)
 
 TITULO = "Soporte de recepción"
 
@@ -189,7 +200,7 @@ def generar(rec, despues_de_la_firma=False):
         )
     )
     story += [
-        tabla,
+        que_quepa(tabla, ancho),
         Spacer(1, 2 * mm),
         P("Enviado: lo que salió en la versión firmada · Recibido: lo que llegó a la obra", "peq"),
         Spacer(1, 4 * mm),

@@ -45,6 +45,7 @@ from remisiones.services.pdf import (
     _estilo,
     _fecha,
     _fmt_cantidad,
+    que_quepa,
 )
 
 from .models import Solicitud
@@ -235,7 +236,7 @@ def _aviso(texto, fg, bg, ancho):
             ]
         )
     )
-    return t
+    return que_quepa(t, ancho)
 
 
 def _imagen_firma(aut):
@@ -336,7 +337,7 @@ def generar_pdf(sol, ver_firmas):
             ]
         )
     )
-    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), tabla, Spacer(1, 2 * mm)]
+    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), que_quepa(tabla, ancho), Spacer(1, 2 * mm)]
     story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 3 * mm)]
 
     actividades = v["actividades"]
