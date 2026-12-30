@@ -34,7 +34,7 @@ def manejador(exc, context):
         exc = NotFound("No lo encontramos, o tu perfil no puede verlo.")
     resp = exception_handler(exc, context)
     if isinstance(exc, Throttled) and exc.wait and str(exc.detail).startswith(str(Throttled.default_detail)):
-        # AUD-143: el de DRF dice «Solicitud fue regulada (throttled)» y parece hablar del pedido. El ingreso trae el suyo
+        # AUD-143: el de DRF dice «Solicitud fue regulada (throttled)» y parece hablar del pedido. El login trae el suyo
         n = ceil(exc.wait)
         espera = "1 segundo" if n == 1 else f"{n} segundos"
         resp.data["detail"] = f"Hay muchas acciones seguidas. Espera {espera} y vuelve a intentarlo."
