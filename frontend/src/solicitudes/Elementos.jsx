@@ -55,13 +55,14 @@ export default function Elementos({
     if (!material) return setError('Elige un elemento de la lista.')
     // Auditoría 2: con un texto no válido (por ejemplo "1,234") el campo guarda el último número válido; no se
     // agrega ese valor viejo sin avisar
-    if (!cantidadValida) return setError('La cantidad escrita no es válida: máximo 2 decimales, con coma.')
+    const soloEnteros = `Escribe un número entero, sin decimales: este elemento se cuenta en ${unidadEnTexto(material.unidad, 2)}.`
+    if (!cantidadValida)
+      return setError(
+        material.admite_decimales ? 'La cantidad escrita no es válida: máximo 2 decimales, con coma.' : soloEnteros,
+      )
     if (!cantidad || cantidad <= 0) return setError('Escribe una cantidad mayor que cero.')
     if (cantidad > CANTIDAD_MAXIMA) return setError('La cantidad es demasiado grande.')
-    if (!material.admite_decimales && !Number.isInteger(cantidad))
-      return setError(
-        `Escribe un número entero, sin decimales: este elemento se cuenta en ${unidadEnTexto(material.unidad, 2)}.`,
-      )
+    if (!material.admite_decimales && !Number.isInteger(cantidad)) return setError(soloEnteros)
     const repetido = form.elementos.findIndex((e, i) => e.material === material.id && i !== editando)
     if (repetido >= 0)
       return setError(
@@ -148,7 +149,7 @@ export default function Elementos({
           etiqueta="Cantidad"
           valor={cantidad}
           onCambio={setCantidad}
-          {...(CampoCantidad === CampoDecimal ? { onValidez: setCantidadValida } : {})}
+          onValidez={setCantidadValida}
           min={material && !material.admite_decimales ? 1 : undefined}
           max={CANTIDAD_MAXIMA}
           ayuda={material ? (material.admite_decimales ? 'Admite decimales (con coma).' : 'Solo enteros.') : undefined}
