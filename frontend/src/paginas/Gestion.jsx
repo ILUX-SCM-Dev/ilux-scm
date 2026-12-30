@@ -100,6 +100,16 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
           </Tabla>
         </>
       )}
+      {previa.grupos_nuevos?.length > 0 && (
+        <p className="msg-aviso">
+          <Icono n="info" size={18} />
+          <span>
+            {previa.grupos_nuevos.length === 1 ? 'Se va a crear este grupo: ' : 'Se van a crear estos grupos: '}
+            <strong>{previa.grupos_nuevos.join(', ')}</strong>. Si alguno está mal escrito, corrígelo en el archivo y
+            revísalo de nuevo.
+          </span>
+        </p>
+      )}
       {!conErrores && previa.muestra.length > 0 && (
         <details>
           <summary>Ver ejemplos de cambios ({previa.muestra.length})</summary>

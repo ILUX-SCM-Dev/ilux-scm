@@ -45,6 +45,15 @@ describe('importador: archivar en masa', () => {
   })
 })
 
+it('AUD-137: la vista previa nombra los grupos que se van a crear', async () => {
+  api.upload.mockResolvedValueOnce({ resumen, errores: [], muestra: [], grupos_nuevos: ['EPP', 'VARIOS'] })
+  render(<Gestion />, { wrapper: MemoryRouter })
+  await userEvent.upload(screen.getByTestId('archivo'), new File(['x'], 'c.csv', { type: 'text/csv' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Revisar archivo' }))
+  expect(await screen.findByText('EPP, VARIOS')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent(/Se van a crear estos grupos: EPP, VARIOS/)
+})
+
 it('#338: en Catálogo nada baja de 16 px, ni las columnas del importador ni las de la tabla', async () => {
   render(<Gestion />, { wrapper: MemoryRouter })
   for (const e of [screen.getByText('codigo'), screen.getByRole('region', { name: 'Catálogo de ítems' })])
