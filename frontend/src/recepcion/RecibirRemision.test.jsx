@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -296,6 +296,90 @@ describe('Recibir una remisión (#48–#50)', () => {
       api.get.mockResolvedValue(rem())
       conSenal(vista, true)
       expect(await screen.findByRole('heading', { name: 'Cable' })).toBeInTheDocument()
+    })
+  })
+
+  describe('AUD-125: con señal, almacén cambia la remisión mientras se recibe', () => {
+    const [cable, tubo] = rem().elementos
+    const nueva = () =>
+      rem({
+        version: 3,
+        elementos: [
+          { ...cable, id: 21, cantidad: '8.00' },
+          { ...tubo, id: 22 },
+        ],
+      })
+    const aviso = (id = 'u-1') =>
+      act(async () => {
+        window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id } }))
+      })
+    // Con señal y la versión 2 a la vista: el cable llegó bien y el tubo, con novedad
+    const llenar = async () => {
+      api.get.mockResolvedValue(rem())
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Todo llegó bien' }))
+      const grupo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
+      await userEvent.click(within(grupo).getByLabelText('Con novedad'))
+      await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
+      await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
+    }
+    const seAvisaYSigueLoEscrito = async () => {
+      expect(await screen.findByRole('heading', { name: 'Almacén cambió esta remisión' })).toBeInTheDocument()
+      expect(screen.getByRole('alert')).toHaveTextContent('Revisa arriba qué cambió y firma de nuevo.')
+      expect(screen.getByText('Almacén cambió la cantidad. Antes decía 5,25 metros.')).toBeInTheDocument()
+      expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    }
+    const firmar = () => userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+
+    it('llega el aviso en vivo: dice qué cambió, conserva lo escrito y pide firmar de nuevo', async () => {
+      await llenar()
+      api.get.mockResolvedValue(nueva())
+      await aviso()
+      await seAvisaYSigueLoEscrito()
+      expect(app.ejecutarAccion).not.toHaveBeenCalled()
+    })
+
+    it('el aviso no llegó: se revisa antes de enviar, no se envía la versión vieja y se firma la nueva', async () => {
+      await llenar()
+      api.get.mockResolvedValue(nueva())
+      await firmar()
+      await seAvisaYSigueLoEscrito()
+      expect(app.ejecutarAccion).not.toHaveBeenCalled()
+      const grupo = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+      await userEvent.click(within(grupo).getByLabelText('Recibido'))
+      app.ejecutarAccion.mockResolvedValue({ datos: nueva() })
+      await firmar()
+      expect(await screen.findByText('Recibida y firmada.')).toBeInTheDocument()
+      expect(app.ejecutarAccion).toHaveBeenCalledTimes(1)
+      expect(app.ejecutarAccion.mock.calls[0][0].datos.version).toBe(3)
+    })
+
+    it('la anularon mientras tanto: lo dice y no se envía', async () => {
+      await llenar()
+      api.get.mockResolvedValue(rem({ no_recibible: 'Esta remisión fue anulada: no se recibe.' }))
+      await firmar()
+      expect(await screen.findByRole('alert')).toHaveTextContent('Esta remisión fue anulada: no se recibe.')
+      expect(app.ejecutarAccion).not.toHaveBeenCalled()
+    })
+
+    it('la revisión no responde: se envía igual, con la versión que se firmó', async () => {
+      await llenar()
+      api.get.mockRejectedValue(new ApiError('Sin conexión con el servidor.', 0))
+      app.ejecutarAccion.mockResolvedValue({ encolada: true })
+      await firmar()
+      expect(await screen.findByText(/quedó en Pendientes/)).toBeInTheDocument()
+      expect(app.ejecutarAccion.mock.calls[0][0].datos.version).toBe(2)
+    })
+
+    it('el aviso es de otra remisión o de la misma versión: todo sigue igual', async () => {
+      await llenar()
+      api.get.mockClear()
+      await aviso('u-2')
+      expect(api.get).not.toHaveBeenCalled()
+      await aviso()
+      expect(api.get).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText(/Almacén cambió/)).toBeNull()
+      expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
     })
   })
 
