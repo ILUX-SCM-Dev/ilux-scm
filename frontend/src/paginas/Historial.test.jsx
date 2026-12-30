@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const app = {
   maestros: { proyectos: [{ id: 3, nombre: 'Obra norte' }], clientes: [{ id: 4, nombre: 'Cliente Demo' }] },
 }
+const archivados = { proyectos: [{ id: 70, nombre: 'Obra vieja' }], clientes: [{ id: 30, nombre: 'Cliente viejo' }] }
+vi.mock('../componentes/useArchivados.js', () => ({ useArchivados: () => archivados })) // cómo se piden: en su prueba
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
@@ -87,4 +89,18 @@ describe('Historial de remisiones (#46)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Quitar el filtro: Anuladas el 01/01/2030' }))
     await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/despachos/?generadas=1'))
   })
+})
+
+it('AUD-138: los archivados salen aparte y sirven para filtrar', async () => {
+  api.get.mockResolvedValue({ results: [], count: 0, next: null })
+  render(<Historial />, { wrapper: MemoryRouter })
+  for (const [campo, nombre] of [
+    ['Proyecto', 'Obra vieja'],
+    ['Cliente', 'Cliente viejo'],
+  ]) {
+    const opcion = within(screen.getByLabelText(campo)).getByRole('option', { name: nombre })
+    expect(opcion.closest('optgroup')).toHaveAttribute('label', 'Archivados')
+  }
+  await userEvent.selectOptions(screen.getByLabelText('Proyecto'), 'Obra vieja')
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/despachos/?generadas=1&proyecto=70'))
 })
