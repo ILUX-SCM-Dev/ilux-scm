@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api.js'
 import Icono from '../componentes/Icono.jsx'
+import OpcionesObra from '../componentes/OpcionesObra.jsx'
+import { useArchivados } from '../componentes/useArchivados.js'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
@@ -49,6 +51,7 @@ const VACIO = {
 
 export default function Historial() {
   const { maestros } = useApp()
+  const archivados = useArchivados()
   const [f, setF] = useFiltrosUrl(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
   const [cargando, setCargando] = useState(true)
@@ -145,23 +148,13 @@ export default function Historial() {
           <label>
             Proyecto
             <select value={f.proyecto} onChange={set('proyecto')}>
-              <option value="">Todos</option>
-              {maestros.proyectos.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.nombre}
-                </option>
-              ))}
+              <OpcionesObra vigentes={maestros.proyectos} archivados={archivados.proyectos} />
             </select>
           </label>
           <label>
             Cliente
             <select value={f.cliente} onChange={set('cliente')}>
-              <option value="">Todos</option>
-              {(maestros.clientes || []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nombre}
-                </option>
-              ))}
+              <OpcionesObra vigentes={maestros.clientes} archivados={archivados.clientes} />
             </select>
           </label>
           <label>
