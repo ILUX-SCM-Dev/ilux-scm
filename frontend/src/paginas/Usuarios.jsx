@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../api.js'
 import { useApp } from '../contexto.jsx'
+import FormEdicion from '../componentes/FormEdicion.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { Campo } from '../componentes/campos/index.js'
 import { fmtFecha } from '../util.js'
 import Tabla from '../componentes/Tabla.jsx'
+import { useEdicion } from '../componentes/useEdicion.js'
 
 const COLUMNAS = [
   ['Nombre', 'nombre'],
@@ -48,7 +50,7 @@ export default function Usuarios() {
   const [lista, setLista] = useState([])
   const [nuevo, setNuevo] = useState(VACIO)
   const [clave, setClave] = useState(null) // { username, clave }: se muestra una sola vez
-  const [editando, setEditando] = useState(null)
+  const edicion = useEdicion() // AUD-123
   const [error, setError] = useState('')
 
   const cargar = useCallback(() => api.get('/usuarios/').then(setLista), [])
@@ -96,21 +98,10 @@ export default function Usuarios() {
     }
   }
 
-  async function guardarEdicion(e) {
-    e.preventDefault()
-    try {
-      await api.patch(`/usuarios/${editando.id}/`, {
-        first_name: editando.first_name,
-        last_name: editando.last_name,
-        perfil: editando.perfil,
-        cedula: editando.cedula,
-      })
-      setEditando(null)
-      await cargar()
-      avisar('Usuario actualizado.')
-    } catch (err) {
-      avisar(err.message, 'error')
-    }
+  async function guardarEdicion({ id, datos }) {
+    await api.patch(`/usuarios/${id}/`, datos)
+    await cargar().catch((err) => avisar(err.message, 'error')) // ya se guardó: esto es solo la lista
+    avisar('Usuario actualizado.')
   }
 
   async function copiar() {
@@ -122,8 +113,59 @@ export default function Usuarios() {
     }
   }
 
+  const nombreDe = (u) => `${u.first_name} ${u.last_name}`.trim() || u.username
+  const { abierta, cambiar } = edicion
+  const editarUsuario = (fuera) => (
+    <tr key="editar" className="fila-edicion">
+      <td colSpan={COLUMNAS.length}>
+        <FormEdicion
+          edicion={edicion}
+          titulo={`Editar usuario: ${abierta.nombre}`}
+          fuera={fuera}
+          onGuardar={guardarEdicion}
+        >
+          <Campo etiqueta="Nombre" requerido>
+            {(a) => (
+              <input
+                {...a}
+                value={abierta.datos.first_name}
+                onChange={(e) => cambiar({ first_name: e.target.value })}
+              />
+            )}
+          </Campo>
+          <Campo etiqueta="Apellidos">
+            {(a) => (
+              <input {...a} value={abierta.datos.last_name} onChange={(e) => cambiar({ last_name: e.target.value })} />
+            )}
+          </Campo>
+          <Campo etiqueta="Cédula" ayuda={AYUDA_CEDULA}>
+            {(a) => (
+              <input
+                {...a}
+                inputMode="numeric"
+                autoComplete="off"
+                value={abierta.datos.cedula || ''}
+                onChange={(e) => cambiar({ cedula: e.target.value.replace(/[^0-9]/g, '') })}
+              />
+            )}
+          </Campo>
+          <Campo etiqueta="Perfil" ayuda="Al cambiarlo, su sesión se cierra para que entre con los permisos nuevos.">
+            {(a) => (
+              <SelectorPerfil
+                {...a}
+                valor={abierta.datos.perfil}
+                opciones={opciones}
+                onCambio={(v) => cambiar({ perfil: v })}
+              />
+            )}
+          </Campo>
+        </FormEdicion>
+      </td>
+    </tr>
+  )
+
   return (
-    <div className="stack">
+    <div className="stack letra-16" ref={edicion.raiz}>
       {clave && (
         <div className="card stack aviso-clave" role="alert">
           <p>
@@ -212,105 +254,83 @@ export default function Usuarios() {
 
       <div className="card">
         <Tabla etiqueta="Usuarios" columnas={COLUMNAS}>
-          {lista.map((u) => (
-            <tr key={u.id} className={u.activo ? undefined : 'fila-inactiva'}>
-              <td>
-                {u.first_name} {u.last_name}
-                {!u.activo && <span className="pill pill-gray"> Desactivado</span>}
-              </td>
-              <td>{u.username}</td>
-              <td>{u.perfil_nombre}</td>
-              <td>{u.cedula || '—'}</td>
-              <td>{u.ultimo_ingreso ? fmtFecha(u.ultimo_ingreso) : '—'}</td>
-              <td>
-                {puedeTocar(u) && u.id !== user.id && (
-                  <div className="fila-izq">
-                    <button type="button" className="btn btn-sec" onClick={() => setEditando({ ...u })}>
-                      Editar
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-sec"
-                      onClick={() => accion(u, 'restablecer-clave', 'Clave restablecida.')}
-                    >
-                      Restablecer clave
-                    </button>
-                    <button
-                      type="button"
-                      className={'btn btn-sec' + (u.activo ? ' txt-bad' : '')}
-                      onClick={() =>
-                        u.activo
-                          ? accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.')
-                          : accion(u, 'activar', 'Usuario activado.')
-                      }
-                    >
-                      {u.activo ? 'Desactivar' : 'Activar'}
-                    </button>
-                    {u.eliminable && (
-                      <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar(u)}>
-                        Eliminar
+          {edicion.conFormulario(
+            'usuario',
+            lista,
+            (u) => (
+              <tr
+                key={u.id}
+                className={
+                  [!u.activo && 'fila-inactiva', edicion.es('usuario', u.id) && 'fila-activa']
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
+              >
+                <td>
+                  {u.first_name} {u.last_name}
+                  {!u.activo && <span className="pill pill-gray"> Desactivado</span>}
+                </td>
+                <td>{u.username}</td>
+                <td>{u.perfil_nombre}</td>
+                <td>{u.cedula || '—'}</td>
+                <td>{u.ultimo_ingreso ? fmtFecha(u.ultimo_ingreso) : '—'}</td>
+                <td>
+                  {puedeTocar(u) && u.id !== user.id && (
+                    <div className="fila-izq">
+                      <button
+                        type="button"
+                        className="btn btn-sec"
+                        {...edicion.boton('usuario', u.id)}
+                        onClick={() =>
+                          edicion.abrir('usuario', u, nombreDe(u), {
+                            first_name: u.first_name,
+                            last_name: u.last_name,
+                            perfil: u.perfil,
+                            cedula: u.cedula,
+                          })
+                        }
+                      >
+                        Editar
                       </button>
-                    )}
-                  </div>
-                )}
-              </td>
-            </tr>
-          ))}
+                      <button
+                        type="button"
+                        className="btn btn-sec"
+                        onClick={() => accion(u, 'restablecer-clave', 'Clave restablecida.')}
+                        disabled={edicion.es('usuario', u.id)}
+                      >
+                        Restablecer clave
+                      </button>
+                      <button
+                        type="button"
+                        className={'btn btn-sec' + (u.activo ? ' txt-bad' : '')}
+                        onClick={() =>
+                          u.activo
+                            ? accion(u, 'desactivar', 'Usuario desactivado: su sesión se cerró.')
+                            : accion(u, 'activar', 'Usuario activado.')
+                        }
+                        disabled={edicion.es('usuario', u.id)}
+                      >
+                        {u.activo ? 'Desactivar' : 'Activar'}
+                      </button>
+                      {u.eliminable && (
+                        <button
+                          type="button"
+                          className="btn btn-sec txt-bad"
+                          onClick={() => eliminar(u)}
+                          disabled={edicion.es('usuario', u.id)}
+                        >
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ),
+            editarUsuario,
+          )}
         </Tabla>
       </div>
-
-      {editando && (
-        <form className="card stack" onSubmit={guardarEdicion} aria-label={`Editar ${editando.username}`}>
-          <h2>Editar {editando.username}</h2>
-          <div className="grid2">
-            <Campo etiqueta="Nombre" requerido>
-              {(a) => (
-                <input
-                  {...a}
-                  value={editando.first_name}
-                  onChange={(e) => setEditando({ ...editando, first_name: e.target.value })}
-                />
-              )}
-            </Campo>
-            <Campo etiqueta="Apellidos">
-              {(a) => (
-                <input
-                  {...a}
-                  value={editando.last_name}
-                  onChange={(e) => setEditando({ ...editando, last_name: e.target.value })}
-                />
-              )}
-            </Campo>
-            <Campo etiqueta="Cédula" ayuda={AYUDA_CEDULA}>
-              {(a) => (
-                <input
-                  {...a}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={editando.cedula || ''}
-                  onChange={(e) => setEditando({ ...editando, cedula: e.target.value.replace(/[^0-9]/g, '') })}
-                />
-              )}
-            </Campo>
-            <Campo etiqueta="Perfil" ayuda="Al cambiarlo, su sesión se cierra para que entre con los permisos nuevos.">
-              {(a) => (
-                <SelectorPerfil
-                  {...a}
-                  valor={editando.perfil}
-                  opciones={opciones}
-                  onCambio={(v) => setEditando({ ...editando, perfil: v })}
-                />
-              )}
-            </Campo>
-          </div>
-          <div className="fila-izq">
-            <button className="btn btn-pri">Guardar</button>
-            <button type="button" className="btn btn-sec" onClick={() => setEditando(null)}>
-              Cancelar
-            </button>
-          </div>
-        </form>
-      )}
     </div>
   )
 }

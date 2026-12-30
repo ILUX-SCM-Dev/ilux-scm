@@ -53,7 +53,7 @@ En **Historial** encuentras cualquier remisión por número, solicitud, proyecto
 
 ## Gestión
 
-- **Proyectos y clientes:** crea primero el cliente y después el proyecto. Cuando una obra termina, **archívala**: deja de salir en la lista y su historia se conserva.
+- **Proyectos y clientes:** crea primero el cliente y después el proyecto. Cuando una obra termina, **archívala**: deja de salir en la lista y su historia se conserva. Al tocar **Editar**, los datos se abren justo debajo de esa fila: cambia lo que necesites y toca **Guardar**.
 - **Catálogo:** crea un elemento o importa un archivo. **Revisar archivo** te muestra qué va a cambiar antes de guardar nada.
 - **Usuarios:** crea operativos, almacén y director. Los líderes y administradores los crea el administrador. Al crear uno sale una **clave temporal** que no se vuelve a mostrar: entrégasela a la persona por un medio seguro.
 
