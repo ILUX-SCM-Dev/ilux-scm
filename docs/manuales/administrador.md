@@ -49,7 +49,9 @@ Aquí están el nombre, el NIT, el logo, el color, los códigos de los formatos 
 
 ![Pestaña Catálogo con el importador y el formulario de ítem nuevo](img/adm_catalogo.png)
 
-**Uno por uno:** llena **Nuevo ítem** y toca **Crear**.
+**Uno por uno:** llena **Nuevo ítem**, elige el tipo y toca **Crear**. Si dejas el grupo vacío, queda en VARIOS.
+
+**Para corregir uno:** búscalo en la lista y toca **Editar**. Puedes cambiar nombre, grupo, unidad y tipo; el código no. Las solicitudes y remisiones ya hechas siguen igual.
 
 **Desde un archivo de Excel o CSV:**
 

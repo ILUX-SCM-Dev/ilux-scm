@@ -8,9 +8,12 @@ import { TIPOS } from '../util.js'
 import { ConfigEmpresa, Unidades } from './ConfigEmpresa.jsx'
 import Usuarios from './Usuarios.jsx'
 import Proyectos from './Proyectos.jsx'
+import FormEdicion from '../componentes/FormEdicion.jsx'
 import Icono from '../componentes/Icono.jsx'
+import { Campo } from '../componentes/campos/index.js'
 import Pestanas from '../componentes/Pestanas.jsx'
 import Tabla from '../componentes/Tabla.jsx'
+import { useEdicion } from '../componentes/useEdicion.js'
 
 const COLUMNAS_CATALOGO = [
   ['Código', 'corto'],
@@ -19,6 +22,7 @@ const COLUMNAS_CATALOGO = [
   ['Unidad', 'corto'],
   ['Tipo'],
   ['Activo'],
+  ['Acciones', 'acciones'],
 ]
 
 const COLUMNAS_PROBLEMAS = [['Fila', 'corto'], ['Código', 'corto'], ['Problema']]
@@ -139,18 +143,23 @@ function VistaPrevia({ previa, ocupado, onAplicar }) {
   )
 }
 
+const ITEM_VACIO = { codigo: '', nombre: '', grupo_nombre: '', unidad: 'UNIDAD', tipo: '' } // el tipo se elige (AUD-137)
+
+// Qué quedó después de tocar «Tipo» o «Activo» en la fila (AUD-137)
+const comoQuedo = (m, campo) =>
+  campo === 'tipo'
+    ? `«${m.nombre}» quedó como ${TIPOS[m.tipo]}.`
+    : m.activo
+      ? `«${m.nombre}» quedó activo: ya se puede pedir.`
+      : `«${m.nombre}» quedó inactivo: ya no se puede pedir. Los documentos ya hechos no cambian.`
+
 function Catalogo() {
   const { avisar, cargarMaestros, maestros } = useApp()
   const [q, setQ] = useState('')
   const [tipo, setTipo] = useState('')
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
-  const [nuevo, setNuevo] = useState({
-    codigo: '',
-    nombre: '',
-    grupo_nombre: '',
-    unidad: 'UNIDAD',
-    tipo: 'HERRAMIENTA',
-  })
+  const [nuevo, setNuevo] = useState(ITEM_VACIO)
+  const edicion = useEdicion() // AUD-123
   const [archivo, setArchivo] = useState(null)
   const [desactivar, setDesactivar] = useState(false)
   const [resultado, setResultado] = useState('')
@@ -176,18 +185,31 @@ function Catalogo() {
     try {
       const r = await api.patch(`/materiales/${m.id}/`, { [campo]: valor })
       setDatos((d) => ({ ...d, results: d.results.map((x) => (x.id === m.id ? r : x)) }))
+      avisar(comoQuedo(r, campo))
       cargarMaestros()
     } catch (e) {
       avisar(e.message, 'error')
     }
   }
 
+  // Solo va lo que cambió: así no se pisa lo que otra persona haya corregido en otro campo
+  async function guardarEdicion({ id, datos, original }) {
+    const cambios = Object.fromEntries(Object.entries(datos).filter(([k, v]) => v !== original[k]))
+    if (!Object.keys(cambios).length) return
+    const r = await api.patch(`/materiales/${id}/`, cambios)
+    setDatos((d) => ({ ...d, results: d.results.map((x) => (x.id === id ? r : x)) }))
+    avisar(`«${r.nombre}» quedó actualizado. Los documentos ya hechos no cambian.`)
+    cargarMaestros()
+  }
+
   async function crear(e) {
     e.preventDefault()
     try {
-      await api.post('/materiales/', nuevo)
-      avisar('Ítem creado.')
-      setNuevo({ ...nuevo, codigo: '', nombre: '' })
+      const { grupo_nombre, ...resto } = nuevo
+      // Sin grupo no se manda: la API lo deja en VARIOS, y vacío lo rechaza
+      const r = await api.post('/materiales/', grupo_nombre.trim() ? nuevo : resto)
+      avisar(`«${r.nombre}» quedó creado como ${TIPOS[r.tipo]}, en el grupo ${r.grupo}.`)
+      setNuevo({ ...nuevo, codigo: '', nombre: '', tipo: '' })
       cargar()
       cargarMaestros()
     } catch (err) {
@@ -239,8 +261,66 @@ function Catalogo() {
     }
   }
 
+  const { abierta, cambiar: escribir } = edicion
+  const editarItem = (fuera) => (
+    <tr key="editar" className="fila-edicion">
+      <td colSpan={COLUMNAS_CATALOGO.length}>
+        <FormEdicion
+          edicion={edicion}
+          titulo={`Editar ${abierta.fila.codigo}: ${abierta.nombre}`}
+          listo={Boolean(abierta.datos.nombre.trim() && abierta.datos.grupo_nombre.trim())}
+          fuera={fuera}
+          onGuardar={guardarEdicion}
+        >
+          <p className="ayuda campo-ancho">
+            El código no se cambia. Las solicitudes y remisiones ya hechas siguen como están.
+          </p>
+          <Campo etiqueta="Nombre" requerido className="campo-ancho">
+            {(a) => (
+              <input {...a} value={abierta.datos.nombre} onChange={(e) => escribir({ nombre: e.target.value })} />
+            )}
+          </Campo>
+          <Campo etiqueta="Grupo" requerido>
+            {(a) => (
+              <input
+                {...a}
+                value={abierta.datos.grupo_nombre}
+                onChange={(e) => escribir({ grupo_nombre: e.target.value })}
+              />
+            )}
+          </Campo>
+          <Campo etiqueta="Unidad" requerido>
+            {(a) => (
+              <select {...a} value={abierta.datos.unidad} onChange={(e) => escribir({ unidad: e.target.value })}>
+                {!maestros.unidades.some((u) => u.codigo === abierta.fila.unidad) && (
+                  <option value={abierta.fila.unidad}>{abierta.fila.unidad}</option> // la suya se desactivó
+                )}
+                {maestros.unidades.map((u) => (
+                  <option key={u.codigo} value={u.codigo}>
+                    {u.nombre} ({u.codigo})
+                  </option>
+                ))}
+              </select>
+            )}
+          </Campo>
+          <Campo etiqueta="Tipo" requerido>
+            {(a) => (
+              <select {...a} value={abierta.datos.tipo} onChange={(e) => escribir({ tipo: e.target.value })}>
+                {Object.entries(TIPOS).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Campo>
+        </FormEdicion>
+      </td>
+    </tr>
+  )
+
   return (
-    <div className="stack letra-16">
+    <div className="stack letra-16" ref={edicion.raiz}>
       <section className="card stack-sm">
         <h2>Importar catálogo (Excel o CSV)</h2>
         <p className="ayuda">
@@ -294,7 +374,7 @@ function Catalogo() {
             Código
             <input value={nuevo.codigo} onChange={(e) => setNuevo({ ...nuevo, codigo: e.target.value })} required />
           </label>
-          <label>
+          <label className="campo-ancho">
             Nombre
             <input value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} required />
           </label>
@@ -318,7 +398,8 @@ function Catalogo() {
           </label>
           <label>
             Tipo
-            <select value={nuevo.tipo} onChange={(e) => setNuevo({ ...nuevo, tipo: e.target.value })}>
+            <select value={nuevo.tipo} onChange={(e) => setNuevo({ ...nuevo, tipo: e.target.value })} required>
+              <option value="">Elige el tipo…</option>
               {Object.entries(TIPOS).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v}
@@ -352,38 +433,67 @@ function Catalogo() {
           {plural(datos.count, 'ítem', 'ítems')}. El tipo dice si es material, herramienta o equipo.
         </p>
         <Tabla etiqueta="Catálogo de ítems" columnas={COLUMNAS_CATALOGO} tarjeta>
-          {datos.results.map((m) => (
-            <tr key={m.id} className={m.activo ? '' : 'inactivo'}>
-              <td>{m.codigo}</td>
-              <td>{m.nombre}</td>
-              <td>{m.grupo}</td>
-              <td>{m.unidad}</td>
-              <td>
-                <select
-                  value={m.tipo}
-                  onChange={(e) => cambiar(m, 'tipo', e.target.value)}
-                  aria-label={`Tipo de ${m.nombre}`}
-                >
-                  {Object.entries(TIPOS).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              </td>
-              <td>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={m.activo}
-                    // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
-                    onChange={(e) => cambiar(m, 'activo', e.target.checked)}
-                    aria-label={`Activo ${m.nombre}`}
-                  />
-                </label>
-              </td>
-            </tr>
-          ))}
+          {edicion.conFormulario(
+            'item',
+            datos.results,
+            (m) => (
+              <tr
+                key={m.id}
+                className={
+                  [!m.activo && 'inactivo', edicion.es('item', m.id) && 'fila-activa'].filter(Boolean).join(' ') ||
+                  undefined
+                }
+              >
+                <td>{m.codigo}</td>
+                <td>{m.nombre}</td>
+                <td>{m.grupo}</td>
+                <td>{m.unidad}</td>
+                <td>
+                  <select
+                    value={m.tipo}
+                    onChange={(e) => cambiar(m, 'tipo', e.target.value)}
+                    aria-label={`Tipo de ${m.nombre}`}
+                    disabled={edicion.es('item', m.id)}
+                  >
+                    {Object.entries(TIPOS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={m.activo}
+                      // Desmarcar = archivar: el elemento sigue en los documentos viejos, pero no se puede elegir
+                      onChange={(e) => cambiar(m, 'activo', e.target.checked)}
+                      aria-label={`Activo ${m.nombre}`}
+                    />
+                  </label>
+                </td>
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-sec"
+                    {...edicion.boton('item', m.id)}
+                    onClick={() =>
+                      edicion.abrir('item', m, m.nombre, {
+                        nombre: m.nombre,
+                        grupo_nombre: m.grupo,
+                        unidad: m.unidad,
+                        tipo: m.tipo,
+                      })
+                    }
+                  >
+                    Editar
+                  </button>
+                </td>
+              </tr>
+            ),
+            editarItem,
+          )}
         </Tabla>
         {datos.next && (
           <button
