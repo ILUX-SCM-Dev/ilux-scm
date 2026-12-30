@@ -43,7 +43,7 @@ Aquí están el nombre, el NIT, el logo, el color, los códigos de los formatos 
 
 - **El logo** sale en la app y en todos los documentos nuevos. Los ya emitidos no cambian.
 - **Fijar el próximo número de remisión:** se usa una vez, para seguir la numeración del papel. **Solo va hacia adelante y no se puede devolver.** Revisa el número antes de tocar **Fijar**.
-- **Exportar todos los datos** descarga un Excel con toda la información. No reemplaza los respaldos.
+- **Exportar todos los datos** descarga un Excel con toda la información: solicitudes, remisiones, catálogo, proyectos, usuarios y la bitácora con lo que cambió. No trae firmas, contraseñas ni borradores, que son privados de quien los escribe. No reemplaza los respaldos.
 
 ## Catálogo
 
