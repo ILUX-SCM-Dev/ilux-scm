@@ -449,6 +449,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
   const pantalla = useRef(null)
+  const elementos = useRef(null) // para saber si quedó un elemento a medias (AUD-127)
   const vivo = useRef(true)
   useEffect(
     () => () => {
@@ -468,6 +469,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   async function guardar() {
     const malo = numeroPorCorregir(pantalla.current)
     if (malo) return setError(malo)
+    if (elementos.current?.revisar()) return setError('')
     if (!form.elementos.length) return setError('Debe quedar al menos un elemento.')
     if (!form.fecha_requerida) return setError('Falta la fecha requerida.')
     setEnviando(true)
@@ -575,7 +577,7 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
           <textarea value={form.observaciones} onChange={(e) => cambiar({ observaciones: e.target.value })} rows={3} />
         </label>
       </section>
-      <Elementos form={form} cambiar={cambiar} catalogo={catalogo} />
+      <Elementos form={form} cambiar={cambiar} catalogo={catalogo} control={elementos} />
       <InfoOperativa form={form} cambiar={cambiar} />
       <Fallo texto={error} />
       <div className="fila-botones">
