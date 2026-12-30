@@ -66,7 +66,7 @@ Puedes cancelar una solicitud mientras nadie la haya firmado: **Cancelar solicit
 1. Toca **Recibir** y luego **Escanear el código QR**. Permite usar la cámara.
 2. Apunta al código QR de la **hoja de la remisión** que trae el conductor. Está al final, abajo a la derecha. La hoja de la solicitud no tiene código QR.
 3. Revisa que sea tu obra.
-4. Cada elemento aparece con su nombre y lo que se envió. Si todo llegó bien, toca **Todo llegó bien**. Si no, toca **Con novedad** en lo que falló y contesta **¿Cuánto llegó?** (si no llegó nada, 0) y **¿Qué pasó?**
+4. Cada elemento aparece con su nombre y lo que se envió. Si todo llegó bien, toca **Todo llegó bien**. Si no, toca **Con novedad** en lo que falló y, para el resto, **Lo demás llegó bien**. En cada novedad contesta **¿Cuánto llegó?** (si no llegó nada, 0) y **¿Qué pasó?**
 5. Firma en el recuadro y toca **Firmar y recibir**.
 
 <img src="img/rec_recibir.png" width="200" alt="Pantalla Recibir con el botón Escanear el código QR"> <img src="img/rec_novedad.png" width="200" alt="Un elemento marcado con novedad, con la cantidad que llegó y la explicación"> <img src="img/rec_firma.png" width="200" alt="Recuadro de firma y botón Firmar y recibir">

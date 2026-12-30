@@ -114,7 +114,9 @@ describe('Recibir una remisión (#48–#50)', () => {
     const mal = 'Escribe un número entero, sin decimales: se cuenta en unidades.'
     expect(await screen.findByText(mal)).toBeInTheDocument()
     // El error va junto a su campo y lo escrito sigue ahí
-    expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveAccessibleDescription(`unidades de 2 enviados ${mal}`)
+    expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveAccessibleDescription(
+      `unidades de 2 que se enviaron ${mal}`,
+    )
     expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
     await userEvent.clear(screen.getByLabelText(/¿Cuánto llegó\? Tubo/))
     await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
@@ -162,6 +164,41 @@ describe('Recibir una remisión (#48–#50)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
     expect(screen.getByText('Falta tu firma: dibújala con el dedo en el recuadro.')).toBeInTheDocument()
     expect(app.ejecutarAccion).not.toHaveBeenCalled()
+  })
+
+  it('AUD-128: «Lo demás llegó bien» conserva la novedad que ya se escribió', async () => {
+    api.get.mockResolvedValue(rem())
+    app.ejecutarAccion.mockResolvedValue({ encolada: true })
+    montar()
+    const tubo = await screen.findByRole('group', { name: '¿Cómo llegó Tubo?' })
+    await userEvent.click(within(tubo).getByLabelText('Con novedad'))
+    await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
+    await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
+    expect(screen.queryByRole('button', { name: 'Todo llegó bien' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Lo demás llegó bien' }))
+    const cable = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+    expect(within(cable).getByLabelText('Recibido')).toBeChecked()
+    expect(within(tubo).getByLabelText('Con novedad')).toBeChecked()
+    expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveValue('1')
+    expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+    await waitFor(() => expect(app.ejecutarAccion).toHaveBeenCalled())
+    const { elementos } = app.ejecutarAccion.mock.calls[0][0].datos
+    expect(elementos.map((e) => [e.resultado, e.recibido, e.novedad])).toEqual([
+      ['RECIBIDO', undefined, undefined],
+      ['NOVEDAD', '1', 'Uno llegó roto'],
+    ])
+  })
+
+  it('AUD-128: si a la novedad le falta algo, su aviso sigue después de «Lo demás llegó bien»', async () => {
+    api.get.mockResolvedValue(rem())
+    montar()
+    const tubo = await screen.findByRole('group', { name: '¿Cómo llegó Tubo?' })
+    await userEvent.click(within(tubo).getByLabelText('Con novedad'))
+    await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Lo demás llegó bien' }))
+    expect(screen.queryByText('Toca «Recibido» o «Con novedad».')).toBeNull()
+    expect(screen.getByText('Escribe qué pasó. Por ejemplo: «Llegó roto».')).toBeInTheDocument()
   })
 
   it('ya recibida por otra persona: lo dice y no deja firmar (P2)', async () => {

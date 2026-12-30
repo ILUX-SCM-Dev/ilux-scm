@@ -201,11 +201,15 @@ function Formulario({ recibida, ocupado, onListo }) {
     // Se quita el error de lo que se acaba de corregir; los demás siguen a la vista
     setErrores((e) => ({ ...e, [id]: { ...e[id], ...Object.fromEntries(Object.keys(parcial).map((k) => [k, ''])) } }))
   }
+  // AUD-128: solo marca lo que falta por marcar. Una novedad ya puesta se queda como la escribió la persona
+  const hayNovedad = rem.elementos.some((e) => filas[e.material].resultado === 'NOVEDAD')
   const todosRecibidos = () => {
-    setFilas(
-      Object.fromEntries(rem.elementos.map((e) => [e.material, { ...filas[e.material], resultado: 'RECIBIDO' }])),
-    )
-    setErrores({})
+    const faltan = rem.elementos.filter((e) => !filas[e.material].resultado).map((e) => e.material)
+    setFilas((f) => ({
+      ...f,
+      ...Object.fromEntries(faltan.map((m) => [m, { ...f[m], resultado: 'RECIBIDO' }])),
+    }))
+    setErrores((x) => Object.fromEntries(Object.entries(x).filter(([m]) => !faltan.includes(Number(m)))))
     setError('')
   }
 
@@ -279,7 +283,7 @@ function Formulario({ recibida, ocupado, onListo }) {
             escribes qué pasó.
           </p>
           <button type="button" className="btn btn-sec" onClick={todosRecibidos}>
-            <Icono n="check" size={20} /> Todo llegó bien
+            <Icono n="check" size={20} /> {hayNovedad ? 'Lo demás llegó bien' : 'Todo llegó bien'}
           </button>
         </div>
         <ul className="lista-recepcion" ref={lista}>
@@ -340,7 +344,7 @@ function Formulario({ recibida, ocupado, onListo }) {
                           />
                           <span id={`unidad-${e.id}`}>
                             <strong>{unidadEnTexto(e.unidad, 2)}</strong> de {formatearDecimal(Number(e.cantidad))}{' '}
-                            {Number(e.cantidad) === 1 ? 'enviado' : 'enviados'}
+                            {Number(e.cantidad) === 1 ? 'que se envió' : 'que se enviaron'}
                           </span>
                         </div>
                       )}
@@ -388,7 +392,7 @@ function Formulario({ recibida, ocupado, onListo }) {
             data-testid="firma-canvas"
             aria-label="Recuadro de firma. Dibuja con el dedo o el mouse."
           />
-          {vacia && <span className="firma-hint">Firme aquí</span>}
+          {vacia && <span className="firma-hint">Firma aquí</span>}
         </div>
         {error && (
           <p className="msg-error" role="alert">
