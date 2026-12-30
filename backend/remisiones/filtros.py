@@ -26,12 +26,12 @@ def condicion(p):
     q = (p.get("q") or "").strip()
     if q:
         texto = (
-            Q(solicitud__numero__icontains=q)
-            | Q(proyecto__nombre__icontains=q)
-            | Q(conductor__icontains=q)
-            | Q(cliente__nombre__icontains=q)  # #171: también por cliente y por quién recibió
-            | Q(recepcion__receptor__first_name__icontains=q)
-            | Q(recepcion__receptor__last_name__icontains=q)
+            Q(solicitud__numero__busca=q)
+            | Q(proyecto__nombre__busca=q)
+            | Q(conductor__busca=q)
+            | Q(cliente__nombre__busca=q)  # #171: también por cliente y por quién recibió
+            | Q(recepcion__receptor__first_name__busca=q)
+            | Q(recepcion__receptor__last_name__busca=q)
         )
         if q.isdecimal():  # isdigit() acepta «²», que int() no puede leer (AUD-69)
             texto |= Q(numero=int(q))

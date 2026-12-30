@@ -55,15 +55,15 @@ def condicion(p):
             c &= Q(Exists(cambios_a(estado).filter(cuando)), estado=estado)
     numero = (p.get("numero") or "").strip()
     if numero:
-        c &= Q(numero__icontains=numero)
+        c &= Q(numero__busca=numero)
     q = (p.get("q") or "").strip()
     if q:
         c &= (
-            Q(numero__icontains=q)
-            | Q(proyecto__nombre__icontains=q)
-            | Q(cliente__nombre__icontains=q)
-            | Q(proyecto__cliente__nombre__icontains=q)
-            | Q(solicitante__first_name__icontains=q)
-            | Q(solicitante__last_name__icontains=q)
+            Q(numero__busca=q)
+            | Q(proyecto__nombre__busca=q)
+            | Q(cliente__nombre__busca=q)
+            | Q(proyecto__cliente__nombre__busca=q)
+            | Q(solicitante__first_name__busca=q)
+            | Q(solicitante__last_name__busca=q)
         )
     return c

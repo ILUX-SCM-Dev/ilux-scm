@@ -72,7 +72,7 @@ class MaterialViewSet(
         if q:
             cond = Q()
             for palabra in q.split():
-                cond &= Q(nombre__icontains=palabra) | Q(codigo__icontains=palabra)
+                cond &= Q(nombre__busca=palabra) | Q(codigo__busca=palabra)
             qs = qs.filter(cond)
         return qs
 

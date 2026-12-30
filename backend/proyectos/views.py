@@ -61,7 +61,7 @@ class ClienteViewSet(_Base):
         p = self.filtros()
         q = p.get("q")
         if q:
-            qs = qs.filter(Q(nombre__icontains=q) | Q(nit__icontains=q))
+            qs = qs.filter(Q(nombre__busca=q) | Q(nit__busca=q))
         return self.filtrar_archivado(qs, p)
 
 
@@ -73,7 +73,7 @@ class ProyectoViewSet(_Base):
         p = self.filtros()
         q = p.get("q")
         if q:
-            qs = qs.filter(Q(nombre__icontains=q) | Q(codigo__icontains=q) | Q(cliente__nombre__icontains=q))
+            qs = qs.filter(Q(nombre__busca=q) | Q(codigo__busca=q) | Q(cliente__nombre__busca=q))
         if p.get("cliente"):
             qs = qs.filter(cliente_id=p["cliente"])
         return self.filtrar_archivado(qs, p)

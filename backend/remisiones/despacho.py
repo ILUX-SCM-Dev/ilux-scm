@@ -539,7 +539,7 @@ def conductores(q="", limite=10):
     """Nombres ya usados, para sugerir mientras se escribe (D15). Sin tabla aparte: salen de las remisiones."""
     qs = Remision.objects.exclude(conductor="").order_by("-despachada_en")
     if q:
-        qs = qs.filter(conductor__icontains=q.strip())
+        qs = qs.filter(conductor__busca=q.strip())
     vistos, nombres = set(), []
     for n in qs.values_list("conductor", flat=True)[:500]:
         clave = n.casefold()
