@@ -25,7 +25,6 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
-    Image,
     KeepTogether,
     PageTemplate,
     Paragraph,
@@ -55,6 +54,7 @@ from .services.pdf import (
     _fecha,
     _fmt_cantidad,
     _qr,
+    imagen_firma,
     que_quepa,
 )
 
@@ -404,16 +404,9 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             Paragraph(f"<b>{_escape(aviso_otra_version(rec, mostrada))}</b>", ST["peq"]),
         ]
     elif rec is not None:
-        img = P("(imagen de la firma no disponible)", "peq")  # recepciones viejas sin archivo al migrar (#156)
-        try:
-            if rec.imagen_firma is not None:
-                png = bytes(rec.imagen_firma.png)
-                img = Image(BytesIO(png), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
-        except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
-            pass
         recepcion = [
             P("Recibido por", "etq"),
-            img,
+            imagen_firma(rec.imagen_firma, 55 * mm, 18 * mm),
             Paragraph(
                 f"<b>{_escape(rec.firmante)}</b> · {_escape(_fecha(rec.firmada_en_dispositivo or rec.recibida_en))}"
                 + (" · <b>con novedades</b>" if rec.con_novedades else " · sin novedades")

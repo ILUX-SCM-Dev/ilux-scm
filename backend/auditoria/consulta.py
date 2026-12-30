@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import capfirst
 
+from configuracion.busqueda import en_alguno
 from cuentas.permisos import exigir
 
 from .models import Registro
@@ -68,9 +69,7 @@ def bitacora(usuario, f):
         qs = qs.filter(modelo="" if f["modelo"] == SISTEMA else f["modelo"])
     if f.get("objeto"):
         qs = qs.filter(objeto_id=f["objeto"])
-    q = (f.get("q") or "").strip()
-    if q:
-        qs = qs.filter(Q(objeto_texto__busca=q) | Q(usuario_texto__busca=q) | Q(detalle__busca=q))
+    qs = qs.filter(en_alguno(f.get("q"), "objeto_texto", "usuario_texto", "detalle"))
     if f.get("desde"):
         qs = qs.filter(fecha__gte=_inicio_del_dia(f["desde"]))
     if f.get("hasta"):
@@ -125,6 +124,37 @@ def nombre_de(r):
     if r.usuario is None:
         return r.usuario_texto or "Sistema"
     return r.usuario.get_full_name() or r.usuario.username
+
+
+_CON_PARES = {Registro.Accion.MODIFICAR, Registro.Accion.CONFIGURAR}
+
+
+def _en_palabras(v):
+    if v is None or v == "" or v == []:
+        return "—"
+    if isinstance(v, bool):
+        return "Sí" if v else "No"
+    if isinstance(v, list):
+        return ", ".join(_en_palabras(x) for x in v)
+    if isinstance(v, dict):  # las llaves foráneas se guardan como {id, texto}
+        return v["texto"] if "texto" in v else "; ".join(f"{k}: {_en_palabras(x)}" for k, x in v.items())
+    return str(v)
+
+
+def cambios_en_texto(r):
+    """Qué cambió, en una celda (AUD-138): «nombre: CABLE 12 → CABLE 14». Con la misma regla que la pantalla
+    (`lineasDeCambios` en historialDatos.js) para saber cuándo son [antes, después]. Sin lo vacío ni las huellas."""
+    lineas = []
+    for campo, v in (r.cambios or {}).items():
+        if v in (None, "", [], {}) or campo.endswith("sha256"):
+            continue
+        par = isinstance(v, list) and len(v) == 2 and campo not in ("quedo_pendiente", "novedades")
+        if par and (r.accion in _CON_PARES or campo in ("estado", "conductor") or any(x is None for x in v)):
+            texto = f"{_en_palabras(v[0])} → {_en_palabras(v[1])}"
+        else:
+            texto = _en_palabras(v)
+        lineas.append(f"{campo.replace('_', ' ')}: {texto}")
+    return "\n".join(lineas)
 
 
 def fila(r, completa=False):

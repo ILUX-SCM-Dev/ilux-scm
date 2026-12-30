@@ -7,6 +7,8 @@ const app = {
   avisar: vi.fn(),
   maestros: { proyectos: [{ id: 7, nombre: 'Obra norte' }], clientes: [{ id: 3, nombre: 'Cliente Demo' }] },
 }
+const archivados = { proyectos: [{ id: 70, nombre: 'Obra vieja' }], clientes: [{ id: 30, nombre: 'Cliente viejo' }] }
+vi.mock('../componentes/useArchivados.js', () => ({ useArchivados: () => archivados })) // cómo se piden: en su prueba
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
@@ -156,4 +158,18 @@ describe('Panel de la líder (#33)', () => {
     await new Promise((r) => setTimeout(r, 30))
     expect(screen.queryByText('SOL-2030-0001')).toBeNull()
   })
+})
+
+it('AUD-138: los archivados salen aparte y sirven para filtrar', async () => {
+  api.get.mockResolvedValue({ results: [], count: 0, next: null })
+  render(<PanelSolicitudes />, { wrapper: MemoryRouter })
+  for (const [campo, nombre] of [
+    ['Proyecto', 'Obra vieja'],
+    ['Cliente', 'Cliente viejo'],
+  ]) {
+    const opcion = within(screen.getByLabelText(campo)).getByRole('option', { name: nombre })
+    expect(opcion.closest('optgroup')).toHaveAttribute('label', 'Archivados')
+  }
+  await userEvent.selectOptions(screen.getByLabelText('Proyecto'), 'Obra vieja')
+  await waitFor(() => expect(api.get.mock.lastCall[0]).toMatch(/proyecto=70/))
 })

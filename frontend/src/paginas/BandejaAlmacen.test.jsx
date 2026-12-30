@@ -10,6 +10,7 @@ const app = {
 }
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api } = vi.hoisted(() => ({ api: { get: vi.fn() } }))
+vi.mock('../componentes/EsperaPorTi.jsx', () => ({ default: () => <p>LO QUE ESPERA</p> })) // tiene sus pruebas
 vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
 const { default: BandejaAlmacen } = await import('./BandejaAlmacen.jsx')
 
@@ -50,6 +51,13 @@ describe('Bandeja de almacén (#39)', () => {
     for (const texto of ['SOL-2030-0001', 'Obra norte', 'Cliente Demo', 'Oscar', 'Laura Gómez', 'Líder', 'Autorizada'])
       expect(f).toHaveTextContent(texto)
     expect(within(f).getByText('3')).toBeInTheDocument()
+  })
+
+  it('AUD-134: arriba dice lo que espera por almacén, también si no hay solicitudes', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar()
+    const vacia = await screen.findByText('No hay solicitudes por despachar.')
+    expect(screen.getByText('LO QUE ESPERA').compareDocumentPosition(vacia)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('marca las vencidas y las de hoy', async () => {
