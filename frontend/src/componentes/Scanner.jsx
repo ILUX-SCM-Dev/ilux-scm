@@ -1,19 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { Html5Qrcode, Html5QrcodeSupportedFormats as F } from 'html5-qrcode'
 import { pitido } from '../util.js'
+import { fallaDe, MENSAJES, pasosPermiso } from './fallasCamara.js'
+import Icono from './Icono.jsx'
 
 // Lector por cámara. Requiere HTTPS o localhost (regla del navegador).
 export default function Scanner({ onCodigo, onCerrar }) {
-  const [error, setError] = useState('')
+  const [falla, setFalla] = useState('') // una de MENSAJES
+  const [intento, setIntento] = useState(0)
   const ultimo = useRef({ codigo: '', t: 0 })
   const cb = useRef(onCodigo)
   cb.current = onCodigo
 
   useEffect(() => {
     if (!window.isSecureContext) {
-      setError(
-        'La cámara solo funciona con HTTPS o en localhost. Usa un lector USB/Bluetooth, escribe el código, o abre la app con "npm run dev:https".',
+      console.warn(
+        'Cámara: el navegador solo la deja usar con HTTPS o en localhost (en desarrollo, npm run dev:https).',
       )
+      setFalla('https')
       return
     }
     const lector = new Html5Qrcode('lector-camara', {
@@ -52,7 +56,9 @@ export default function Scanner({ onCodigo, onCerrar }) {
         () => {},
       )
       .catch((e) => {
-        if (vivo) setError('No se pudo abrir la cámara: ' + (e?.message || e) + '. Revisa el permiso del navegador.')
+        if (!vivo) return
+        console.warn('Cámara:', e) // el detalle técnico es solo para quien da soporte (AUD-140)
+        setFalla(fallaDe(e))
       })
     return () => {
       vivo = false
@@ -69,13 +75,51 @@ export default function Scanner({ onCodigo, onCerrar }) {
             }
           })()
     }
-  }, [])
+  }, [intento])
 
+  if (falla) {
+    const [titulo, texto] = MENSAJES[falla]
+    return (
+      <div className="scanner">
+        <div className="stack-sm" role="alert">
+          <p className="msg-error">
+            <Icono n="alerta" size={20} />
+            <strong>{titulo}</strong>
+          </p>
+          <p>{texto}</p>
+          {falla === 'permiso' &&
+            pasosPermiso().map(([cual, pasos, nota]) => (
+              <div key={cual}>
+                <strong>{cual}</strong>
+                <ol>
+                  {pasos.map((p) => (
+                    <li key={p}>{p}</li>
+                  ))}
+                </ol>
+                {nota && <p>{nota}</p>}
+              </div>
+            ))}
+        </div>
+        <button
+          type="button"
+          className="btn btn-pri"
+          onClick={() => {
+            setFalla('')
+            setIntento((n) => n + 1)
+          }}
+        >
+          Intentar otra vez
+        </button>
+        <button type="button" className="btn btn-sec" onClick={onCerrar}>
+          Seguir sin la cámara
+        </button>
+      </div>
+    )
+  }
   return (
     <div className="scanner">
       <div id="lector-camara" />
-      {error && <p className="msg-error">{error}</p>}
-      <button className="btn btn-sec" onClick={onCerrar}>
+      <button type="button" className="btn btn-sec" onClick={onCerrar}>
         Cerrar cámara
       </button>
     </div>

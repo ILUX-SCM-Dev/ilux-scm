@@ -108,6 +108,8 @@ def poner_logo(usuario, archivo, request=None):
         img.verify()
         formato = img.format
         ancho, alto = img.size
+    except Image.DecompressionBombError:  # de medidas exageradas: ni se abre (AUD-130)
+        raise ValidationError({"logo": f"El logo mide más de {LOGO_MAX_LADO} px por lado."}) from None
     except (UnidentifiedImageError, OSError, SyntaxError):
         raise ValidationError({"logo": "El archivo no es una imagen válida."}) from None
     if formato not in LOGO_TIPOS:

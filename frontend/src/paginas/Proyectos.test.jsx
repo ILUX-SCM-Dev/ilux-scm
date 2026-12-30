@@ -224,6 +224,11 @@ describe('Editar debajo de la fila (AUD-123)', () => {
     expect(api.patch).toHaveBeenLastCalledWith('/clientes/2/', { nombre: 'Cliente Dos', nit: '901', version: 6 })
   })
 
+  it('AUD-141: el buscador tiene su nombre a la vista', async () => {
+    await montar()
+    expect(screen.getByText('Buscar proyecto')).toContainElement(screen.getByLabelText('Buscar proyecto'))
+  })
+
   it('si la fila sale de la lista al buscar, no se pierde lo escrito ni el cursor de la búsqueda', async () => {
     await montar()
     await userEvent.click(boton('Obra sur'))

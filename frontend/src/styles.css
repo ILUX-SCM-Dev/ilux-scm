@@ -319,11 +319,17 @@ code {
   gap: var(--s3);
   align-items: end;
 }
+:is(.grid-form, .grid2) > .campo-ancho {
+  grid-column: 1 / -1; /* el nombre de un ítem es largo: ocupa todo el renglón (AUD-137) */
+}
 .fila-form {
   display: flex;
   gap: var(--s3);
   flex-wrap: wrap;
   align-items: center;
+}
+.fila-form > label.crece {
+  flex: 1 1 260px;
 }
 .card {
   background: var(--superficie);
@@ -1775,7 +1781,6 @@ label.btn:focus-within {
   }
   .tabla .estado {
     padding: 1px 8px 1px 6px;
-    font-size: 0.75rem;
   }
   .tabla td[data-lugar='numero'] > small {
     order: -1;
@@ -2481,7 +2486,9 @@ label.btn:focus-within {
   color: var(--ok-texto);
 }
 .mi-clave {
-  max-width: 560px;
+  width: 100%;
+  max-width: 448px; /* lo que mide .acceso-caja */
+  margin-inline: auto;
 }
 .mi-clave > .btn {
   align-self: flex-start;
@@ -2751,9 +2758,19 @@ label.btn:focus-within {
 }
 .actividades {
   margin: 0;
-  padding-left: 1.6rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: actividad;
   display: grid;
   gap: 0.5rem;
+}
+/* El renglón es flex y así el navegador no pone el número: se escribe aquí (AUD-141) */
+.actividades > li::before {
+  counter-increment: actividad;
+  content: counter(actividad) '.';
+  min-width: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .actividades input {
   flex: 1;
@@ -2801,6 +2818,26 @@ fieldset.grupo-solicitud {
   padding: 0.75rem 0;
   background: var(--fondo);
   z-index: var(--capa-barra);
+}
+/* Al pasar de un campo a otro, el que sigue no queda detrás de la barra */
+html:has(.barra-acciones) {
+  scroll-padding-bottom: calc(var(--alto-control) + var(--s6));
+}
+@media (max-width: 719px) {
+  html:has(.barra-acciones) {
+    scroll-padding-bottom: calc(var(--alto-nav) + var(--alto-control) + var(--s6));
+  }
+  /* En el celular el menú va abajo: la barra se pega encima de él, en un solo renglón para no comerse la pantalla
+     (AUD-141) */
+  .barra-acciones {
+    bottom: calc(var(--alto-nav) + env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: var(--s2);
+  }
+  .barra-acciones .btn {
+    padding: var(--s1) var(--s2);
+  }
 }
 
 /* Campana de notificaciones (#66) */
@@ -3262,6 +3299,9 @@ fieldset.grupo-solicitud {
   .barra-accion,
   .barra-acciones {
     position: static;
+  }
+  .barra-acciones {
+    display: flex;
   }
   /* El menú de abajo tiene hasta cinco secciones: su letra crece solo hasta donde caben todas */
   .nav a {

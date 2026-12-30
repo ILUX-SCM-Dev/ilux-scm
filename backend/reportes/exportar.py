@@ -1,6 +1,7 @@
 """Exportación completa de los datos en un Excel (#67, D19): la empresa saca su información sin llamar al equipo.
 
-Una hoja por tipo de dato. Nunca incluye contraseñas ni imágenes de firmas (solo quién firmó y cuándo). Las consultas
+Una hoja por tipo de dato. Nunca incluye contraseñas ni imágenes de firmas (solo quién firmó y cuándo). Los borradores
+de solicitud son privados de quien los escribe: no salen, ni ellos ni lo que la bitácora guardó de ellos. Las consultas
 dejan por fuera los PDF guardados: vendrían una vez por fila y llenarían la memoria (AUD-65).
 """
 
@@ -11,6 +12,7 @@ from django.utils import timezone
 from openpyxl import Workbook
 from openpyxl.styles import Font
 
+from auditoria.consulta import cambios_en_texto
 from auditoria.models import Registro
 from catalogo.models import Material
 from configuracion.consecutivos import formato_remision
@@ -20,6 +22,9 @@ from proyectos.models import Cliente, Proyecto
 from recepcion.models import RecepcionElemento
 from remisiones.models import ElementoRemision, Remision
 from reportes.excel_seguro import agregar_fila, texto_excel
+from solicitudes.models import ElementoSolicitud, Solicitud
+
+MAX_CELDA = 32_000  # Excel no recibe más de 32.767 letras en una celda
 
 
 def _f(valor):
@@ -108,6 +113,97 @@ def exportar_todo():
             for u in usuarios
         ],
     )
+    nombre = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
+    enviadas = Solicitud.objects.exclude(estado=Solicitud.Estado.EN_ELABORACION)
+    _hoja(
+        wb,
+        "Solicitudes",
+        [
+            "ID",
+            "Número",
+            "Estado",
+            "Proyecto",
+            "Cliente",
+            "Solicitante",
+            "Creada",
+            "Enviada",
+            "Fecha requerida",
+            "Número de servicio",
+            "Cotización interna",
+            "Material",
+            "Herramientas",
+            "Equipo de seguridad",
+            "Cotización",
+            "Actividades",
+            "Observaciones",
+            "Técnicos",
+            "Auxiliares",
+            "Horas",
+            "Días",
+            "Horario",
+            "Vehículo de la empresa",
+            "Viáticos",
+            "Firmas",
+            "Motivo de cancelación",
+        ],
+        [
+            (
+                str(s.id),
+                s.numero,
+                s.get_estado_display(),
+                s.proyecto.nombre if s.proyecto_id else "",
+                s.cliente.nombre if s.cliente_id else "",
+                nombre(s.solicitante),
+                s.creada_en,
+                s.enviada_en,
+                s.fecha_requerida,
+                s.numero_servicio,
+                s.numero_cotizacion_interna,
+                s.tipo_material,
+                s.tipo_herramientas,
+                s.tipo_equipo_seguridad,
+                s.tipo_cotizacion,
+                "\n".join(f"{i}. {a.descripcion}" for i, a in enumerate(s.actividades.all(), 1))[:MAX_CELDA],
+                s.observaciones,
+                s.tecnicos,
+                s.auxiliares,
+                float(s.horas) if s.horas is not None else None,
+                s.dias,
+                s.get_horario_display(),
+                s.vehiculo_empresa,
+                s.viaticos,
+                "\n".join(
+                    f"{a.get_tipo_display()}: {a.firmante}, {_f(a.fecha):%d/%m/%Y %H:%M}"
+                    for a in s.autorizaciones.all()
+                ),
+                s.motivo_cancelacion,
+            )
+            for s in enviadas.select_related("proyecto", "cliente", "solicitante")
+            .prefetch_related("actividades", "autorizaciones__usuario")
+            .defer("original")
+            .order_by("creada_en")
+        ],
+    )
+    _hoja(
+        wb,
+        "Ítems de solicitud",
+        ["ID solicitud", "Número", "Código", "Elemento", "Unidad", "Cantidad", "Observación"],
+        [
+            (
+                str(i.solicitud_id),
+                i.solicitud.numero,
+                i.material.codigo,
+                i.material.nombre,
+                i.material.unidad,
+                float(i.cantidad),
+                i.observacion,
+            )
+            for i in ElementoSolicitud.objects.filter(solicitud__in=enviadas)
+            .select_related("solicitud", "material")
+            .defer("solicitud__original")
+            .order_by("solicitud__creada_en", "orden", "id")
+        ],
+    )
     # Remisiones (#40–#50; desde el #46 ya no las del prototipo): una fila por remisión y una por elemento de su
     # versión vigente, con lo recibido y la novedad
     remisiones = (
@@ -116,7 +212,6 @@ def exportar_todo():
         .defer("recepcion__pdf_oficial")
         .order_by("generada_en")
     )
-    nombre = lambda u: (u.get_full_name() or u.username) if u else ""  # noqa: E731
     _hoja(
         wb,
         "Remisiones",
@@ -198,12 +293,23 @@ def exportar_todo():
             .order_by("version__remision__generada_en", "orden")
         ],
     )
+    ids = {str(x) for x in enviadas.values_list("pk", flat=True)}
     _hoja(
         wb,
         "Bitácora",
-        ["Fecha", "Usuario", "Acción", "Objeto", "Detalle", "IP"],
+        ["Fecha", "Usuario", "Acción", "Objeto", "Detalle", "IP", "Qué cambió"],
         [
-            (r.fecha, r.usuario_texto, r.get_accion_display(), f"{r.modelo} {r.objeto_texto}".strip(), r.detalle, r.ip)
+            (
+                r.fecha,
+                r.usuario_texto,
+                r.get_accion_display(),
+                f"{r.modelo} {r.objeto_texto}".strip(),
+                r.detalle,
+                r.ip,
+                cambios_en_texto(r)[:MAX_CELDA]
+                if r.modelo != Solicitud._meta.label or r.objeto_id in ids
+                else "(borrador: solo lo ve quien lo escribe)",
+            )
             for r in Registro.objects.order_by("fecha").iterator()
         ],
     )

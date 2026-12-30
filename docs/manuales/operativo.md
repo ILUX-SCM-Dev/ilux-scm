@@ -74,7 +74,7 @@ Puedes cancelar una solicitud mientras nadie la haya firmado: **Cancelar solicit
 - Cuenta antes de firmar. **Lo que firmas no se puede cambiar.**
 - Se puede firmar aunque haya novedades: quedan escritas.
 - Una remisión la recibe una sola persona. Si dos la firman, vale la primera que llegue al sistema, y a la otra le avisa.
-- Si la cámara no abre, pega el enlace del QR en el recuadro y toca **Abrir**.
+- Si la cámara no abre, la pantalla te dice por qué y qué hacer. Después toca **Intentar otra vez**. Si no se puede, pega el enlace del QR en el recuadro y toca **Abrir**.
 
 ## Trabajar sin señal
 
