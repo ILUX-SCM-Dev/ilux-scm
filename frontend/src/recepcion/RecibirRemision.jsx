@@ -11,6 +11,7 @@ import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.
 import { nuevaAccion } from '../sinconexion/cola.js'
 import { fmtFecha, uuid } from '../util.js'
 import { idDeToken } from './qr.js'
+import ResultadoRecepcion from './ResultadoRecepcion.jsx'
 import { pasarALaNueva, VACIA } from './remisionCambiada.js'
 
 // Recibir en la obra (#48, #49, #50; D16, D11, P2, P7). Quien escanea con su sesión confirma cada elemento
@@ -21,7 +22,7 @@ export default function RecibirRemision({ token }) {
   const [rem, setRem] = useState(null)
   const [desdeCelular, setDesdeCelular] = useState(false)
   const [error, setError] = useState('')
-  const [hecho, setHecho] = useState(null) // 'enviada' | 'cola'
+  const [hecho, setHecho] = useState(null) // { enviada, accion }: ver ResultadoRecepcion
 
   useEffect(() => {
     let vivo = true
@@ -71,17 +72,15 @@ export default function RecibirRemision({ token }) {
   if (!rem) return <p className="muted">Abriendo la remisión…</p>
   if (hecho)
     return (
-      <div className="stack" role="status">
-        <h1>Remisión {rem.numero_texto}</h1>
-        <p>
-          <Icono n="check" size={18} />{' '}
-          {hecho === 'enviada'
-            ? 'Recibida y firmada.'
-            : 'Firmada sin señal: quedó en Pendientes y se envía sola al volver la señal (si otra persona la firmó antes, te avisamos).'}
-        </p>
-        {rem.recepcion && <BotonSoporte rec={rem.recepcion} online={online} onError={(m) => avisar(m, 'error')} />}
-        <Link to="/recibir">Escanear otra</Link>
-      </div>
+      <ResultadoRecepcion
+        rem={rem}
+        token={token}
+        hecho={hecho}
+        alConfirmar={(r) => {
+          setRem(r)
+          setHecho({ enviada: true })
+        }}
+      />
     )
   return (
     <div className="stack">
@@ -126,7 +125,7 @@ export default function RecibirRemision({ token }) {
             })
             const r = await ejecutarAccion(accion)
             if (r.datos) setRem(r.datos)
-            setHecho(r.datos ? 'enviada' : 'cola')
+            setHecho({ enviada: Boolean(r.datos), accion: accion.id })
             avisar(r.datos ? `Remisión ${rem.numero_texto} recibida` : 'Firmada sin señal: quedó en Pendientes', 'ok')
           }}
         />

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -51,6 +51,7 @@ const app = vi.hoisted(() => ({
   user: { id: 7 },
   avisar: vi.fn(),
   ejecutarAccion: vi.fn(),
+  cola: [],
 }))
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
 const { api, descargar } = vi.hoisted(() => ({ api: { get: vi.fn() }, descargar: vi.fn() }))
@@ -68,6 +69,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   app.online = true
   app.maestros = { remisiones: [] }
+  app.cola = []
   firma.vacia = false
   setUnidades([
     { codigo: 'MT', nombre: 'Metro' },
@@ -192,6 +194,59 @@ describe('Recibir una remisión (#48–#50)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Todo llegó bien' }))
     await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
     expect(await screen.findByText(/quedó en Pendientes y se envía sola/)).toBeInTheDocument()
+  })
+
+  describe('AUD-126: qué pasó con la recepción que quedó en Pendientes', () => {
+    const recepcion = { id: 'r-1', receptor: 7, receptor_nombre: 'Ana Ruiz', recibida_en: '2030-01-10T15:00:00Z' }
+    // Como la cola de verdad: la acción queda guardada y la pantalla la ve en `cola`
+    const firmarSinSenal = async () => {
+      app.online = false
+      app.maestros = { remisiones: [rem()] }
+      app.ejecutarAccion.mockImplementation(async (a) => {
+        app.cola = [a]
+        return { encolada: true }
+      })
+      const vista = montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Todo llegó bien' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+      expect(await screen.findByText(/quedó en Pendientes y se envía sola/)).toBeInTheDocument()
+      return vista
+    }
+    const cambia = (vista, parcial) => act(async () => (Object.assign(app, parcial), vista.rerender(pantalla())))
+
+    it('vuelve la señal y se envía: cambia sola a «Recibida y firmada», con su soporte', async () => {
+      const vista = await firmarSinSenal()
+      api.get.mockResolvedValue(rem())
+      await cambia(vista, { online: true }) // todavía está en la cola: no se adelanta
+      expect(screen.getByText(/quedó en Pendientes/)).toBeInTheDocument()
+      api.get.mockResolvedValue(rem({ estado: 'RECIBIDA', recepcion }))
+      await cambia(vista, { cola: [] })
+      expect(await screen.findByText('Recibida y firmada.')).toBeInTheDocument()
+      expect(screen.queryByText(/quedó en Pendientes/)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Soporte de recepción' })).toBeEnabled()
+    })
+
+    it('el servidor la rechaza: dice el motivo y no dice que quedó recibida', async () => {
+      const vista = await firmarSinSenal()
+      api.get.mockResolvedValue(rem())
+      const error = 'Ya la recibió Luis Mora el 10/01/2030 a las 10:00.'
+      await cambia(vista, { online: true, cola: [{ ...app.cola[0], estado: 'rechazada', error }] })
+      expect(screen.getByText(`No se pudo guardar tu recepción. Motivo: ${error}`)).toBeInTheDocument()
+      expect(screen.getByText(/Tu firma no quedó en el sistema/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Verla en Pendientes' })).toHaveAttribute('href', '/pendientes')
+      expect(screen.queryByText(/quedó en Pendientes|Recibida y firmada/)).toBeNull()
+    })
+
+    it('se envió pero no se pudo confirmar: no lo da por hecho y vuelve a preguntar con el aviso', async () => {
+      const vista = await firmarSinSenal()
+      api.get.mockRejectedValue(new ApiError('Sin conexión con el servidor.', 0))
+      await cambia(vista, { online: true, cola: [] })
+      expect(screen.queryByText('Recibida y firmada.')).toBeNull()
+      api.get.mockResolvedValue(rem({ estado: 'RECIBIDA', recepcion }))
+      const detail = { tipo: 'remision.cambio', id: 'u-1' }
+      await act(async () => window.dispatchEvent(new CustomEvent('ilux:aviso', { detail })))
+      expect(await screen.findByText('Recibida y firmada.')).toBeInTheDocument()
+    })
   })
 
   it('sin señal y sin copia: lo explica', async () => {
