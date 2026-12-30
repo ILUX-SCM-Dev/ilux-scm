@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -124,5 +124,49 @@ describe('Editar debajo de la fila (AUD-123)', () => {
     await userEvent.type(within(form('Luis R')).getByLabelText(/^Cédula/), '1000000123{Enter}')
     expect(await within(form('Luis R')).findByRole('alert')).toHaveTextContent('Esa cédula ya la tiene otra persona.')
     expect(within(form('Luis R')).getByLabelText(/^Cédula/)).toHaveValue('1000000123')
+  })
+})
+
+describe('El error de crear se quita cuando ya no aplica (AUD-124)', () => {
+  const repetido = 'Ese usuario ya existe.'
+  async function fallar() {
+    api.post.mockRejectedValueOnce(new Error(repetido))
+    render(<Usuarios />)
+    await screen.findByText('ana.p')
+    await userEvent.type(screen.getByLabelText(/^Nombre/), 'Ana')
+    await userEvent.type(screen.getByLabelText(/Usuario para entrar/), 'ana.p')
+    await userEvent.click(screen.getByRole('button', { name: /Crear usuario/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(repetido)
+  }
+  const enFila = (u, boton) => within(screen.getByText(u).closest('tr')).getByRole('button', { name: boton })
+
+  it('al corregir el campo', async () => {
+    await fallar()
+    await userEvent.type(screen.getByLabelText(/Usuario para entrar/), '2')
+    expect(screen.queryByText(repetido)).toBeNull()
+  })
+
+  it('al completar otra acción: desactivar, eliminar o editar', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    for (const [boton, dice] of [
+      ['Desactivar', 'Usuario desactivado: su sesión se cerró.'],
+      ['Eliminar', 'Usuario eliminado.'],
+      ['Editar', 'Usuario actualizado.'],
+    ]) {
+      await fallar()
+      await userEvent.click(enFila('ana.p', boton))
+      if (boton === 'Editar') await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+      await waitFor(() => expect(avisar).toHaveBeenCalledWith(dice))
+      await waitFor(() => expect(screen.queryByText(repetido)).toBeNull())
+      cleanup()
+    }
+  })
+
+  it('si la otra acción falla, el error sigue', async () => {
+    await fallar()
+    api.post.mockRejectedValueOnce(new Error('Es el único administrador activo.'))
+    await userEvent.click(enFila('ana.p', 'Desactivar'))
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith('Es el único administrador activo.', 'error'))
+    expect(screen.getByText(repetido)).toBeInTheDocument()
   })
 })
