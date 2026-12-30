@@ -47,10 +47,36 @@ class ImportadorTests(TestCase):
             {"nuevos": 1, "actualizados": 1, "sin_cambios": 0, "a_archivar": 1, "errores": 0, "filas": 2},
         )
         cambio = next(m for m in d["muestra"] if m["codigo"] == "100")
-        self.assertEqual(cambio["cambios"]["nombre"], ["Cable 12", "Cable 12 AWG"])
+        self.assertEqual(cambio["cambios"]["nombre"], ["Cable 12", "CABLE 12 AWG"])  # en mayúscula, como a mano
         self.assertEqual(Material.objects.get(codigo="100").nombre, "Cable 12")  # no cambió nada
         self.assertFalse(Material.objects.filter(codigo="300").exists())
         self.assertFalse(Registro.objects.filter(accion=Registro.Accion.IMPORTAR).exists())
+
+    def test_importar_deja_lo_mismo_que_crear_a_mano(self):
+        # AUD-137: «Cables» no crea otro grupo al lado de «CABLES», el vacío es VARIOS y los nombres van en mayúscula
+        filas = ["300,cable 14 ñ,Cables,MT,", "301,Cinta, cables ,UNIDAD,", "302,Guante,,UNIDAD,", "303,A,Epp,UNIDAD,"]
+        d = self.subir(archivo(filas), vista_previa="1").json()
+        self.assertEqual(d["grupos_nuevos"], ["EPP", "VARIOS"])
+        self.assertEqual(self.subir(archivo(filas)).status_code, 200)
+        hay = Material.objects.filter(codigo__startswith="30").order_by("codigo")
+        self.assertEqual(
+            list(hay.values_list("nombre", "grupo__nombre")),
+            [("CABLE 14 Ñ", "CABLES"), ("CINTA", "CABLES"), ("GUANTE", "VARIOS"), ("A", "EPP")],
+        )
+        self.assertEqual(list(Grupo.objects.values_list("nombre", flat=True)), ["CABLES", "EPP", "VARIOS"])
+        a_mano = {"codigo": "304", "nombre": "cable 14 ñ", "grupo_nombre": "Cables", "unidad": "MT", "tipo": "MATERIAL"}
+        r = self.c.post("/api/materiales/", a_mano, format="json").json()
+        self.assertEqual((r["nombre"], r["grupo"]), ("CABLE 14 Ñ", "CABLES"))
+        # Importar el mismo archivo otra vez no cambia nada
+        d = self.subir(archivo(filas), vista_previa="1").json()
+        self.assertEqual((d["resumen"]["sin_cambios"], d["grupos_nuevos"]), (4, []))
+
+    def test_un_grupo_guardado_en_minuscula_se_reutiliza(self):
+        viejo = Grupo.objects.create(nombre="Tuberia")  # lo dejó una importación de antes
+        d = self.subir(archivo(["300,Tubo,TUBERIA,UNIDAD,"]), vista_previa="1").json()
+        self.assertEqual(d["grupos_nuevos"], [])
+        self.subir(archivo(["300,Tubo,TUBERIA,UNIDAD,"]))
+        self.assertEqual(Material.objects.get(codigo="300").grupo, viejo)
 
     def test_errores_por_fila_y_no_aplica_si_hay_errores(self):
         f = archivo(["400,,CABLES,MT,", "401,A,G,GALON,", "402,B,G,UNIDAD,PIEZA", "403,C,G,UNIDAD,", "403,D,G,UNIDAD,"])
@@ -89,7 +115,7 @@ class ImportadorTests(TestCase):
         self.assertIn("Nuevos: 1   Cambian: 1   Iguales: 0", dice)
         self.assertIn("Se archivarían 1", dice)
         self.assertIn("Grupos que se crearían: EPP", dice)
-        self.assertIn("nombre: Cable 12 → Cable 12 AWG", dice)
+        self.assertIn("nombre: Cable 12 → CABLE 12 AWG", dice)
         self.assertEqual(list(Material.objects.order_by("codigo").values()), antes)
         self.assertFalse(Grupo.objects.filter(nombre="EPP").exists())
 
