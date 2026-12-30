@@ -30,11 +30,11 @@ Al revisar el AUD-143 apareció algo más serio. Con un wifi que contesta con su
 
 ## Revisión humana
 
-Tocan el ingreso o el trabajo sin señal, así que los aprueba una persona del equipo antes de mezclarlos: #361 (ingreso), #362 y #377 (lo que se deja a medias), #366 (la cola) y el del wifi (parte B de #356).
+Tocan el ingreso o el trabajo sin señal, así que los aprueba una persona del equipo antes de mezclarlos: #361 (ingreso), #362 y #377 (lo que se deja a medias), #366 (la cola) y #381 (el wifi con página propia).
 
 ## Cómo se comprobó
 
-- **Pruebas:** cada corrección tiene al menos una que falla sin ella. El backend pasó de 555 a 591 y el front de 418 a más de 560.
+- **Pruebas:** cada corrección tiene al menos una que falla sin ella. Con los cinco PR que esperan revisión, el backend pasó de 555 a 591 y el front de 418 a 574.
 - **Flujo completo en el navegador**, con los cinco perfiles: pedir, devolver, corregir, aprobar, firmar, preparar, despachar, recibir con novedades y recibir sin señal.
 - **Letra del navegador al doble**, a 360 px, en las pantallas que cambiaron.
 
