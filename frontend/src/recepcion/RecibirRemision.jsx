@@ -8,12 +8,14 @@ import { useApp } from '../contexto.jsx'
 import { BotonSoporte } from '../despacho/AccionesRemision.jsx'
 import { formatearDecimal, plural } from '../formato.js'
 import { cantidadConUnidad, conNombreRepetido, unidadEnTexto } from '../nombres.js'
+import { abrirAMedias } from '../sinconexion/aMedias.js'
+import { leerDato } from '../sinconexion/almacen.js'
 import { nuevaAccion } from '../sinconexion/cola.js'
 import { fmtFecha, uuid } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { idDeToken } from './qr.js'
 import ResultadoRecepcion from './ResultadoRecepcion.jsx'
-import { pasarALaNueva, VACIA } from './remisionCambiada.js'
+import { hayAlgo, pasarALaNueva, retomar } from './remisionCambiada.js'
 
 // Cuánto se espera, antes de enviar, a saber si almacén cambió la remisión. Con señal débil no se hace esperar más
 const ESPERA_REVISION_MS = 5000
@@ -29,12 +31,23 @@ export default function RecibirRemision({ token }) {
   const [hecho, setHecho] = useState(null) // { enviada, accion }: ver ResultadoRecepcion
 
   const enviando = useRef(false) // lo pone el formulario mientras envía
+  // AUD-129: lo marcado y lo escrito queda en el celular hasta firmar. La firma no se guarda
+  const aMedias = useRef(null)
   const consultar = () => api.get(`/recepciones/remision/${encodeURIComponent(token)}/`)
 
   useEffect(() => {
     let vivo = true
-    const local = () => (maestros.remisiones || []).find((r) => r.id === idDeToken(token))
+    // Sin señal: la del paquete o la que se estaba recibiendo, la más nueva. Al recargar, el paquete se lee del celular
+    const local = async () => {
+      const id = idDeToken(token)
+      const paquete = maestros.remisiones?.length ? maestros : await leerDato('paquete').catch(() => null)
+      const r = (paquete?.remisiones || []).find((x) => x.id === id)
+      const mia = aMedias.current.valor?.rem
+      return mia && !(r?.version >= mia.version) ? mia : r
+    }
     ;(async () => {
+      aMedias.current ??= await abrirAMedias(user.id, `recibir_${idDeToken(token)}`)
+      if (!vivo) return
       if (online) {
         try {
           const r = await consultar()
@@ -51,7 +64,7 @@ export default function RecibirRemision({ token }) {
           }
         }
       }
-      const r = local()
+      const r = await local()
       if (!vivo) return
       // AUD-119: si se va la señal con la remisión abierta, sigue la misma: quien recibe no pierde lo que escribió
       if (rem && !(r?.version > rem.version)) setDesdeCelular(Boolean(r))
@@ -76,6 +89,12 @@ export default function RecibirRemision({ token }) {
     setRem((a) => (r.id === a.id && r.version >= a.version && !a.recepcion ? r : a))
     setDesdeCelular(false)
   })
+
+  // Ya no se puede recibir (la recibió otra persona, la anularon): lo que quedó en el celular no sirve
+  const cerrada = Boolean(rem?.recepcion || rem?.no_recibible)
+  useEffect(() => {
+    if (cerrada) aMedias.current.borrar()
+  }, [cerrada])
 
   // Lo último que dice el servidor, si ya no se puede recibir lo que se firmó. null: se envía (sin señal o si no
   // responde, también: el servidor acepta la firma de la versión anterior, D7)
@@ -141,6 +160,7 @@ export default function RecibirRemision({ token }) {
       ) : (
         <Formulario
           recibida={rem}
+          aMedias={aMedias.current}
           ocupado={enviando}
           onListo={async (cuerpo) => {
             const otra = await loQueCambio(cuerpo.version)
@@ -154,6 +174,7 @@ export default function RecibirRemision({ token }) {
               usuarioId: user.id,
             })
             const r = await ejecutarAccion(accion)
+            await aMedias.current.borrar()
             if (r.datos) setRem(r.datos)
             setHecho({ enviada: Boolean(r.datos), accion: accion.id })
             avisar(r.datos ? `Remisión ${rem.numero_texto} recibida` : 'Firmada sin señal: quedó en Pendientes', 'ok')
@@ -164,11 +185,15 @@ export default function RecibirRemision({ token }) {
   )
 }
 
-function Formulario({ recibida, ocupado, onListo }) {
+function Formulario({ recibida, aMedias, ocupado, onListo }) {
   // La remisión a la vista. Si llega otra versión cambia junto con las respuestas, que van por material (AUD-119)
   const [rem, setRem] = useState(recibida)
-  const [filas, setFilas] = useState(() => Object.fromEntries(rem.elementos.map((e) => [e.material, VACIA])))
-  const [cambio, setCambio] = useState(null) // qué cambió almacén mientras se recibía
+  const [inicio] = useState(() => retomar(aMedias.valor, recibida))
+  const [filas, setFilas] = useState(inicio.filas)
+  const [cambio, setCambio] = useState(inicio.cambio) // qué cambió almacén mientras se recibía
+  useEffect(() => {
+    if (hayAlgo(filas)) aMedias.guardar({ rem, filas, cambio })
+  }, [rem, filas, cambio, aMedias])
   const { canvas, vacia, estaVacia, limpiar, imagen } = usePadFirma()
   const [error, setError] = useState('')
   const [errores, setErrores] = useState({})
@@ -275,6 +300,12 @@ function Formulario({ recibida, ocupado, onListo }) {
   return (
     <>
       {cambio && <AvisoCambio cambio={cambio} />}
+      {inicio.retomada && !cambio && (
+        <p className="msg-aviso" role="status">
+          <Icono n="check" size={18} />
+          Seguimos donde ibas. Falta firmar.
+        </p>
+      )}
       <section className="stack" aria-labelledby="elementos-titulo">
         <div className="card stack-sm">
           <h2 id="elementos-titulo">¿Cómo llegó cada elemento?</h2>
