@@ -3,7 +3,9 @@
 export function numeroPorCorregir(contenedor) {
   const campo = contenedor?.querySelector('.campo-numero[aria-invalid="true"]')
   if (!campo) return ''
-  campo.focus()
+  // En el centro: abajo lo tapa la barra de botones del celular
+  campo.focus({ preventScroll: true })
+  campo.scrollIntoView?.({ block: 'center' })
   const etiqueta = campo.labels?.[0]?.firstChild?.textContent.trim()
   return `Corrige el número que está en rojo${etiqueta ? `: ${etiqueta}` : ''}.`
 }
