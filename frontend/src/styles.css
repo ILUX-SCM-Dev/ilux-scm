@@ -705,6 +705,9 @@ textarea:disabled {
   flex: none;
   margin-top: 2px;
 }
+.msg-aviso.columna {
+  flex-direction: column;
+}
 .msg-ok {
   color: var(--ok-texto);
   font-size: 1rem;

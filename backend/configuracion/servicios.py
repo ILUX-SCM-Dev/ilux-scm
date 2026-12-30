@@ -182,7 +182,13 @@ def guardar_unidad(usuario, datos, unidad=None, request=None):
 
         en_uso = Material.objects.filter(unidad=u.codigo, activo=True).count()
         if en_uso:
-            raise ValidationError({"activa": f"Hay {en_uso} elementos activos del catálogo con esta unidad."})
+            cuantos = "1 ítem activo" if en_uso == 1 else f"{en_uso} ítems activos"
+            raise ValidationError(
+                {
+                    "activa": f"No se puede desactivar: hay {cuantos} del catálogo con esta unidad. "
+                    "Primero cámbiales la unidad o archívalos."
+                }
+            )
     cambios = diferencias(antes, instantanea(u, CAMPOS_UNIDAD))
     if not cambios:
         return u

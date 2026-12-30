@@ -201,7 +201,9 @@ class UnidadesTests(Base):
         g = Grupo.objects.create(nombre="G")
         Material.objects.create(codigo="1", nombre="A", grupo=g, unidad="KG")
         kg = Unidad.objects.get(codigo="KG")
-        self.assertEqual(self.admin.patch(f"/api/unidades/{kg.id}/", {"activa": False}).status_code, 400)
+        r = self.admin.patch(f"/api/unidades/{kg.id}/", {"activa": False})
+        self.assertContains(r, "hay 1 ítem activo del catálogo", status_code=400)  # AUD-142: y qué hacer
+        self.assertContains(r, "Primero cámbiales la unidad", status_code=400)
         self.admin.patch(f"/api/unidades/{kg.id}/", {"codigo": "KILO", "nombre": "Kilo"})
         kg.refresh_from_db()
         self.assertEqual((kg.codigo, kg.nombre), ("KG", "Kilo"))
