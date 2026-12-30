@@ -319,6 +319,9 @@ code {
   gap: var(--s3);
   align-items: end;
 }
+:is(.grid-form, .grid2) > .campo-ancho {
+  grid-column: 1 / -1; /* el nombre de un ítem es largo: ocupa todo el renglón (AUD-137) */
+}
 .fila-form {
   display: flex;
   gap: var(--s3);
@@ -1105,10 +1108,11 @@ fieldset:disabled .sino-opcion {
 }
 .clave-temporal {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   user-select: all;
+  overflow-wrap: anywhere;
 }
 .fila-inactiva td {
   color: var(--tinta-3);

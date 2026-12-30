@@ -12,6 +12,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.text import capfirst
 
+from configuracion.busqueda import en_alguno
 from cuentas.permisos import exigir
 
 from .models import Registro
@@ -68,9 +69,7 @@ def bitacora(usuario, f):
         qs = qs.filter(modelo="" if f["modelo"] == SISTEMA else f["modelo"])
     if f.get("objeto"):
         qs = qs.filter(objeto_id=f["objeto"])
-    q = (f.get("q") or "").strip()
-    if q:
-        qs = qs.filter(Q(objeto_texto__busca=q) | Q(usuario_texto__busca=q) | Q(detalle__busca=q))
+    qs = qs.filter(en_alguno(f.get("q"), "objeto_texto", "usuario_texto", "detalle"))
     if f.get("desde"):
         qs = qs.filter(fecha__gte=_inicio_del_dia(f["desde"]))
     if f.get("hasta"):

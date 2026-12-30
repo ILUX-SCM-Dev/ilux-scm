@@ -1,6 +1,7 @@
 from django.db.models import Count, Q
 from rest_framework import mixins, serializers, viewsets
 
+from configuracion.busqueda import en_alguno
 from cuentas.permisos import PuedeEscribir
 
 from . import servicios
@@ -59,10 +60,7 @@ class ClienteViewSet(_Base):
     def get_queryset(self):
         qs = Cliente.objects.annotate(n_activos=Count("proyectos", filter=Q(proyectos__archivado=False)))
         p = self.filtros()
-        q = p.get("q")
-        if q:
-            qs = qs.filter(Q(nombre__busca=q) | Q(nit__busca=q))
-        return self.filtrar_archivado(qs, p)
+        return self.filtrar_archivado(qs.filter(en_alguno(p.get("q"), "nombre", "nit")), p)
 
 
 class ProyectoViewSet(_Base):
@@ -71,9 +69,7 @@ class ProyectoViewSet(_Base):
     def get_queryset(self):
         qs = Proyecto.objects.select_related("cliente", "creado_por")
         p = self.filtros()
-        q = p.get("q")
-        if q:
-            qs = qs.filter(Q(nombre__busca=q) | Q(codigo__busca=q) | Q(cliente__nombre__busca=q))
+        qs = qs.filter(en_alguno(p.get("q"), "nombre", "codigo", "cliente__nombre"))
         if p.get("cliente"):
             qs = qs.filter(cliente_id=p["cliente"])
         return self.filtrar_archivado(qs, p)
