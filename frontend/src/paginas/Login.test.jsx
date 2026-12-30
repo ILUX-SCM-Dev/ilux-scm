@@ -18,3 +18,12 @@ it('AUD-131: dice a quién pedirle ayuda si se olvidó la contraseña y muestra 
   await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
   expect(await screen.findByRole('alert')).toHaveTextContent(bloqueo)
 })
+
+it('AUD-143: sin señal dice qué pasa sin hablar del «servidor»', async () => {
+  app.login.mockRejectedValueOnce(Object.assign(new Error('x'), { sinConexion: true }))
+  render(<Login />)
+  await userEvent.type(screen.getByLabelText('Usuario'), 'operativo')
+  await userEvent.type(screen.getByLabelText('Contraseña'), 'clave')
+  await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('No hay conexión. Revisa la señal e intenta de nuevo.')
+})

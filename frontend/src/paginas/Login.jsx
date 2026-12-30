@@ -19,7 +19,7 @@ export default function Login() {
     try {
       await login(u, p)
     } catch (err) {
-      setError(err.sinConexion ? 'No hay conexión con el servidor. Revisa la señal e intenta de nuevo.' : err.message)
+      setError(err.sinConexion ? 'No hay conexión. Revisa la señal e intenta de nuevo.' : err.message)
     } finally {
       setCargando(false)
     }
