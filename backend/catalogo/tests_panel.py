@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 from rest_framework.test import APIClient
 
 from auditoria.models import Registro
-from cuentas.permisos import ADMIN, ALMACEN, LIDER
+from cuentas.permisos import ADMIN, ALMACEN, DIRECTOR, LIDER, OPERATIVO
 from cuentas.pruebas import usuario
 
 from .models import Grupo, Material
@@ -147,6 +147,30 @@ class ImportadorTests(TestCase):
 
 
 class EdicionTests(TestCase):
+    def test_corregir_cada_campo_queda_en_la_bitacora_y_el_codigo_sigue(self):
+        # AUD-137: lo que manda «Editar», un campo a la vez
+        m = Material.objects.create(
+            codigo="100", nombre="CABLE 12", grupo=Grupo.objects.create(nombre="CABLES"), unidad="MT"
+        )
+        ruta = f"/api/materiales/{m.pk}/"
+        c = APIClient()
+        for cuerpo, campo, cambio in (
+            ({"nombre": "cable 14"}, "nombre", ["CABLE 12", "CABLE 14"]),
+            ({"grupo_nombre": "alambres"}, "grupo", ["CABLES", "ALAMBRES"]),
+            ({"unidad": "UNIDAD"}, "unidad", ["MT", "UNIDAD"]),
+            ({"tipo": "EQUIPO"}, "tipo", ["MATERIAL", "EQUIPO"]),
+        ):
+            with self.subTest(campo):
+                for perfil in (ALMACEN, OPERATIVO, DIRECTOR):
+                    c.force_authenticate(usuario(f"{campo}-{perfil}"[:30], perfil))
+                    self.assertEqual(c.patch(ruta, cuerpo, format="json").status_code, 403)
+                c.force_authenticate(usuario(f"{campo}-lid", LIDER))
+                r = c.patch(ruta, cuerpo, format="json")
+                self.assertEqual((r.status_code, r.json()[campo], r.json()["codigo"]), (200, cambio[1], "100"))
+                hecho = Registro.objects.latest("id").cambios
+                self.assertEqual(list(hecho), [campo])
+                self.assertEqual([v["texto"] if campo == "grupo" else v for v in hecho[campo]], cambio)
+
     def test_crear_y_archivar_quedan_en_la_bitacora(self):
         c = APIClient()
         c.force_authenticate(usuario("lid", LIDER))
