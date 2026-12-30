@@ -10,6 +10,7 @@ import { guardarParaSinSenal } from '../solicitudes/detalle.js'
 import { leerEnCurso } from '../solicitudes/formulario.js'
 import { guardarEnLista, leerLista } from '../solicitudes/lista.js'
 import { marcaSesion } from '../sinconexion/almacen.js'
+import { CAIDAS } from '../sinconexion/cola.js'
 import { coincide } from '../formato.js'
 import { fmtFecha } from '../util.js'
 import Estado from '../componentes/Estado.jsx'
@@ -134,6 +135,8 @@ export default function MisSolicitudes() {
   }
 
   const enCola = cola.filter((a) => a.tipo?.startsWith('solicitud.'))
+  const caidas = enCola.filter((a) => CAIDAS.includes(a.estado))
+  const esperando = enCola.filter((a) => !CAIDAS.includes(a.estado))
 
   return (
     <div className="stack">
@@ -151,10 +154,16 @@ export default function MisSolicitudes() {
       )}
       {enCola.length > 0 && (
         <section className="card stack-sm" aria-label="En la cola">
-          <h2>Esperando señal</h2>
-          {enCola.map((a) => (
-            <p key={a.id} className={a.estado === 'rechazada' ? 'msg-error' : 'muted'}>
-              {a.resumen} · {a.estado === 'rechazada' ? `Rechazada: ${a.error}` : 'Pendiente'}
+          {caidas.length > 0 && <h2>No se pudo enviar</h2>}
+          {caidas.map((a) => (
+            <p key={a.id} className="msg-error">
+              {a.resumen} · {a.estado === 'bloqueada' ? 'Detenida' : 'No se pudo guardar'}: {a.error}
+            </p>
+          ))}
+          {esperando.length > 0 && <h2>Esperando señal</h2>}
+          {esperando.map((a) => (
+            <p key={a.id} className="muted">
+              {a.resumen} · Pendiente
             </p>
           ))}
           <Link to="/pendientes">Ver Pendientes</Link>
@@ -162,10 +171,10 @@ export default function MisSolicitudes() {
       )}
       <div className="filtros">
         <label>
-          <span className="oculto-visual">Buscar por número</span>
+          Buscar por número
           <input
             type="search"
-            placeholder="Buscar por número (SOL-…)"
+            placeholder="SOL-…"
             value={numero}
             onChange={(e) => setF({ estado, numero: e.target.value })}
           />
@@ -181,7 +190,7 @@ export default function MisSolicitudes() {
           </select>
         </label>
       </div>
-      {deCopia && <p className="ayuda">Sin respuesta del servidor: esto es lo descargado en este celular.</p>}
+      {deCopia && <p className="ayuda">El sistema no responde: esto es lo descargado en este celular.</p>}
       {error && (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />

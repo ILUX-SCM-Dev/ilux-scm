@@ -5,6 +5,7 @@ empresa (#63, D20), con el mismo diseño del PDF de la remisión. La imagen de l
 el documento de quien puede verlas (líder, director, administrador; D1); para los demás sale quién firmó y cuándo.
 """
 
+import re
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
@@ -95,6 +96,11 @@ def _decimal(v):
     return None if v is None else Decimal(str(v))
 
 
+def _con_miles(texto):
+    """Como en la app (AUD-143): «1200» se ve «1.200»; «COT-045» y «0045» quedan igual."""
+    return f"{int(texto):,}".replace(",", ".") if re.fullmatch(r"[1-9][0-9]*", texto or "") else texto
+
+
 def datos_generales(sol, v):
     """Pares (dato, valor) que comparten el PDF y el Excel."""
     return [
@@ -104,7 +110,7 @@ def datos_generales(sol, v):
         ("Fecha requerida", _dia(date.fromisoformat(v["fecha_requerida"]) if v["fecha_requerida"] else None)),
         ("Enviada", _fecha(sol.enviada_en)),
         (SERVICIO, v["numero_servicio"] or "—"),  # el número va sin formato: cada documento le pone los puntos
-        ("Cotización interna", v["numero_cotizacion_interna"] or "—"),
+        ("Cotización interna", _con_miles(v["numero_cotizacion_interna"]) or "—"),
         ("Tipo", ", ".join(t for k, t in TIPOS if v["tipos"].get(k)) or "—"),
     ]
 

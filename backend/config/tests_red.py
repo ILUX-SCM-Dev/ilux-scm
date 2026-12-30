@@ -85,6 +85,16 @@ class LecturasPublicasTests(TestCase):
             self.assertEqual(self.leer("/api/configuracion/publica/", 5), {200})
             self.assertEqual(self.leer("/api/auth/csrf/"), {429})  # las tres comparten la cuenta
 
+    def test_el_mensaje_del_limite_no_habla_de_solicitudes(self):
+        """AUD-143: decía «Solicitud fue regulada (throttled)» y parecía hablar del pedido de la persona."""
+        with mock.patch.dict(LIMITES, publica="1/min"):
+            self.leer("/api/configuracion/publica/")
+            r = APIClient().get("/api/configuracion/publica/")
+        self.assertRegex(
+            r.json()["detail"], r"^Hay muchas acciones seguidas\. Espera \d+ segundos y vuelve a intentarlo\.$"
+        )
+        self.assertEqual(r.json()["codigo"], "throttled")  # el código no cambia: la app decide con él
+
     def test_el_de_inicio_de_sesion_sigue_igual(self):
         self.leer("/api/configuracion/publica/", 150)
         self.assertEqual((LIMITES["anon"], LIMITES["login"]), ("120/min", "30/min"))

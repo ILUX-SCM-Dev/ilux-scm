@@ -97,7 +97,7 @@ export default function EsperaPorTi() {
           </li>
         ))}
       </ul>
-      {deCopia && <p className="ayuda">Sin respuesta del servidor: se cuenta lo descargado en este celular.</p>}
+      {deCopia && <p className="ayuda">El sistema no responde: se cuenta lo descargado en este celular.</p>}
     </section>
   )
 }

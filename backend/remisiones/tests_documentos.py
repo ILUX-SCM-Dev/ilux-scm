@@ -95,6 +95,13 @@ class DocumentosTests(Ayudas, APITestCase):
         self.assertEqual(d["proyecto"]["nombre"], "Obra")
         self.assertEqual(d["origen"], "generada")
 
+    def test_el_pdf_nuevo_habla_de_tu(self):
+        """AUD-143: decía «Escanee con su sesión iniciada», y toda la app habla de «tú»."""
+        with patch.object(documentos, "Paragraph", wraps=documentos.Paragraph) as escrito:
+            self.generada()
+        textos = [c.args[0] for c in escrito.call_args_list]
+        self.assertIn("Escanea con tu sesión iniciada en el SCM", textos)
+
     def test_pdf_de_consulta_y_excel(self):
         _, g = self.generada()
         c = self.como(self.alm)

@@ -197,11 +197,20 @@ class UnidadesTests(Base):
         self.admin.patch(f"/api/unidades/{tr.id}/", {"admite_decimales": True}, format="json")
         self.assertTrue(Material.objects.get(pk=m.pk).admite_decimales)
 
+    def test_un_item_con_una_unidad_desconocida_dice_donde_se_crea(self):
+        g = Grupo.objects.create(nombre="G")
+        datos = {"codigo": "9", "nombre": "A", "grupo": g.id, "unidad": "NOHAY", "tipo": "MATERIAL"}
+        r = self.cliente(LIDER).post("/api/materiales/", datos)
+        self.assertContains(r, "Gestión › Unidades", status_code=400)  # AUD-143: decía «Configuración»
+        self.assertContains(r, "pídesela al administrador", status_code=400)
+
     def test_no_se_desactiva_una_unidad_en_uso_y_el_codigo_no_cambia(self):
         g = Grupo.objects.create(nombre="G")
         Material.objects.create(codigo="1", nombre="A", grupo=g, unidad="KG")
         kg = Unidad.objects.get(codigo="KG")
-        self.assertEqual(self.admin.patch(f"/api/unidades/{kg.id}/", {"activa": False}).status_code, 400)
+        r = self.admin.patch(f"/api/unidades/{kg.id}/", {"activa": False})
+        self.assertContains(r, "hay 1 ítem activo del catálogo", status_code=400)  # AUD-142: y qué hacer
+        self.assertContains(r, "Primero cámbiales la unidad", status_code=400)
         self.admin.patch(f"/api/unidades/{kg.id}/", {"codigo": "KILO", "nombre": "Kilo"})
         kg.refresh_from_db()
         self.assertEqual((kg.codigo, kg.nombre), ("KG", "Kilo"))

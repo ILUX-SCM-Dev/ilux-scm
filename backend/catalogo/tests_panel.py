@@ -206,6 +206,8 @@ class ExportarTests(TestCase):
                 "Clientes",
                 "Proyectos",
                 "Usuarios",
+                "Solicitudes",
+                "Ítems de solicitud",
                 "Remisiones",
                 "Ítems de remisión",
                 "Bitácora",
