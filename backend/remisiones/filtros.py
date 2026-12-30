@@ -5,6 +5,8 @@ from django.db.models import Q
 from django.db.models.functions import Coalesce, TruncDate
 from django.db.models.lookups import GreaterThanOrEqual, LessThanOrEqual
 
+from configuracion.busqueda import en_alguno
+
 from .models import Remision
 
 R = Remision.Estado
@@ -15,6 +17,10 @@ def momento_recibida():
     return Coalesce("recepcion__firmada_en_dispositivo", "recepcion__recibida_en")
 
 
+def _por_numero(palabra):
+    return Q(numero=int(palabra)) if palabra.isdecimal() else None  # isdigit() acepta «²», que int() no lee (AUD-69)
+
+
 def condicion(p):
     c = Q()
     if p.get("solicitud"):
@@ -23,19 +29,16 @@ def condicion(p):
         c &= Q(estado__in=p["estado"])
     if p.get("generadas"):  # historial (#46): sin las que siguen en preparación
         c &= ~Q(estado=R.EN_PREPARACION)
-    q = (p.get("q") or "").strip()
-    if q:
-        texto = (
-            Q(solicitud__numero__busca=q)
-            | Q(proyecto__nombre__busca=q)
-            | Q(conductor__busca=q)
-            | Q(cliente__nombre__busca=q)  # #171: también por cliente y por quién recibió
-            | Q(recepcion__receptor__first_name__busca=q)
-            | Q(recepcion__receptor__last_name__busca=q)
-        )
-        if q.isdecimal():  # isdigit() acepta «²», que int() no puede leer (AUD-69)
-            texto |= Q(numero=int(q))
-        c &= texto
+    c &= en_alguno(
+        p.get("q"),
+        "solicitud__numero",
+        "proyecto__nombre",
+        "conductor",
+        "cliente__nombre",  # #171: también por cliente y por quién recibió
+        "recepcion__receptor__first_name",
+        "recepcion__receptor__last_name",
+        ademas=_por_numero,
+    )
     if p.get("proyecto"):
         c &= Q(proyecto_id=p["proyecto"])
     if p.get("cliente"):  # el que quedó copiado en la remisión (D21)

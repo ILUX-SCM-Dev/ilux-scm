@@ -14,9 +14,9 @@ Todo lo de abajo está en **Gestión**. Si a la empresa le falta el nombre o el 
 
 ![Pestaña Usuarios con el formulario para crear uno](img/adm_usuarios.png)
 
-**Crear:** escribe el nombre, los apellidos, el usuario (por ejemplo, `ana.perez`) y el perfil. Sale una **clave temporal que no se vuelve a mostrar**. Entrégala por un medio seguro. La **cédula** es opcional: déjala vacía mientras la empresa no defina que se use.
+**Crear:** escribe el nombre, los apellidos, el usuario (por ejemplo, `ana.perez`) y el perfil. Sale una ventana con la **clave temporal, que no se vuelve a mostrar**: anótala o cópiala y toca **Ya la anoté**. Entrégala por un medio seguro. La **cédula** es opcional: déjala vacía mientras la empresa no defina que se use.
 
-![Clave temporal del usuario nuevo, con los botones Copiar y Listo](img/adm_clave.png)
+![Ventana con la clave temporal del usuario nuevo, con los botones Copiar y Ya la anoté](img/adm_clave.png)
 
 | Perfil | Qué puede hacer |
 |---|---|
@@ -28,7 +28,7 @@ Todo lo de abajo está en **Gestión**. Si a la empresa le falta el nombre o el 
 
 | Botón | Para qué |
 |---|---|
-| **Restablecer clave** | La olvidó. Sale otra clave temporal |
+| **Restablecer clave** | La olvidó o se bloqueó. Primero pregunta; después sale otra clave temporal en una ventana. Su sesión se cierra |
 | **Desactivar** | Se retiró o perdió el celular. Su sesión se cierra en el acto. **Hazlo el mismo día** |
 | **Editar** | Cambiar el nombre, la cédula o el perfil, justo debajo de su fila. Si cambias el perfil, tendrá que entrar de nuevo |
 | **Eliminar** | Solo si se creó por error y nunca entró |
@@ -49,7 +49,9 @@ Aquí están el nombre, el NIT, el logo, el color, los códigos de los formatos 
 
 ![Pestaña Catálogo con el importador y el formulario de ítem nuevo](img/adm_catalogo.png)
 
-**Uno por uno:** llena **Nuevo ítem** y toca **Crear**.
+**Uno por uno:** llena **Nuevo ítem**, elige el tipo y toca **Crear**. Si dejas el grupo vacío, queda en VARIOS.
+
+**Para corregir uno:** búscalo en la lista y toca **Editar**. Puedes cambiar nombre, grupo, unidad y tipo; el código no. Las solicitudes y remisiones ya hechas siguen igual.
 
 **Desde un archivo de Excel o CSV:**
 
