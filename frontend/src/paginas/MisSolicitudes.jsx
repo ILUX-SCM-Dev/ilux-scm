@@ -155,10 +155,10 @@ export default function MisSolicitudes() {
       )}
       <div className="filtros">
         <label>
-          <span className="oculto-visual">Buscar por número</span>
+          Buscar por número
           <input
             type="search"
-            placeholder="Buscar por número (SOL-…)"
+            placeholder="SOL-…"
             value={numero}
             onChange={(e) => setF({ estado, numero: e.target.value })}
           />
