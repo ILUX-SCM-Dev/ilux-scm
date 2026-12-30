@@ -62,7 +62,7 @@ export default function Tablero() {
         <p className="muted">Cómo van las solicitudes y las remisiones. Se actualiza solo.</p>
       </div>
       <section className="filtros" aria-label="Filtros de todo el tablero">
-        <CamposFiltro f={f} cambiar={setF} conFechas={false} />
+        <CamposFiltro f={f} cambiar={setF} conFechas={false} conArchivados />
       </section>
       {error && (
         <p className="msg-error" role="alert">

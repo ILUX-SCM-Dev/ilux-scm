@@ -73,8 +73,8 @@ export default function Layout() {
             <Icono n="info" size={20} />
             <span>
               {pendientes > 0 && `${plural(pendientes, 'pendiente', 'pendientes')} de enviar. `}
-              {rechazadas > 0 && `${plural(rechazadas, 'rechazada', 'rechazadas')} por el servidor. `}
-              {detenidas > 0 && `${plural(detenidas, 'detenida', 'detenidas')} por depender de una rechazada. `}
+              {rechazadas > 0 && `${plural(rechazadas, 'acción no se pudo', 'acciones no se pudieron')} guardar. `}
+              {detenidas > 0 && `${plural(detenidas, 'detenida', 'detenidas')} hasta que la arregles. `}
               <Link to="/pendientes">Ver</Link>
             </span>
           </div>

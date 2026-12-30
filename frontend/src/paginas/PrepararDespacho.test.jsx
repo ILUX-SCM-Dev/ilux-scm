@@ -100,6 +100,15 @@ describe('Preparar el despacho (#40)', () => {
     expect(screen.getByRole('button', { name: 'Guardado' })).toBeDisabled() // sin cambios no hay nada que guardar
   })
 
+  it('AUD-141: el estado y «Última de la solicitud» van en su renglón, aparte de quién la abrió', async () => {
+    api.get.mockResolvedValue(prep({ es_ultima: true }))
+    montar()
+    const ultima = await screen.findByText('Última de la solicitud')
+    expect(ultima.parentElement).toHaveClass('fila-izq')
+    expect(ultima.parentElement).toHaveTextContent(/^En preparaciónÚltima de la solicitud$/)
+    expect(screen.getByText(/Abierta por Andrés/)).toBeInTheDocument()
+  })
+
   it('quita uno, agrega otro con el escáner y guarda con la versión que se cargó', async () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockResolvedValue(prep({ version: 3 }))

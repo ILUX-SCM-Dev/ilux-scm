@@ -198,10 +198,12 @@ export default function PrepararDespacho() {
           {s.cliente_nombre ? ` · ${s.cliente_nombre}` : ''} · Pidió {s.solicitante_nombre} · Requerida{' '}
           {fmtDia(s.fecha_requerida)}
         </p>
-        <p className="muted">
+        <div className="fila-izq">
           <Estado estado={d.estado} nombre={d.estado_nombre} />
-          {d.es_ultima && <span className="pill pill-amber"> Última de la solicitud</span>} Abierta por{' '}
-          {d.creada_por_nombre} el {fmtFecha(d.creada_en)}
+          {d.es_ultima && <span className="pill pill-amber">Última de la solicitud</span>}
+        </div>
+        <p className="muted">
+          Abierta por {d.creada_por_nombre} el {fmtFecha(d.creada_en)}
           {d.generada_en && ` · generada por ${d.generada_por_nombre} el ${fmtFecha(d.generada_en)}`}
           {d.numero_texto && (
             <>

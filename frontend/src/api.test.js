@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError } from './api.js'
+import { api, ApiError, descargar } from './api.js'
 
 // AUD-01: el código del servidor llega intacto a quien maneja el error
 function respuesta(status, cuerpo) {
@@ -30,6 +30,19 @@ describe('ApiError conserva el código del servidor', () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
     const e = await api.get('/x/').catch((x) => x)
     expect([e.status, e.codigo, e.sinConexion]).toEqual([0, '', true])
+  })
+
+  it('AUD-143: si el sistema falla sin explicar, dice qué hacer, sin números ni «servidor»', async () => {
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(new Response('<h1>Server Error</h1>', { status: 500, headers: { 'content-type': 'text/html' } })),
+    )
+    for (const falla of [api.get('/x/'), descargar('/x/pdf/')]) {
+      const e = await falla.catch((x) => x)
+      expect(e.status).toBe(500)
+      expect(e.message).toBe(
+        'Algo falló en el sistema. Espera un momento y vuelve a intentarlo. Si sigue igual, avísale al administrador.',
+      )
+    }
   })
 
   it('la acción viaja con su UUID como Idempotency-Key y la hora del celular', async () => {
