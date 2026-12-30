@@ -18,7 +18,7 @@ from recepcion.tests import Base
 from remisiones.models import Remision
 from solicitudes.models import Solicitud
 
-from .busqueda import SinTildes, normalizar
+from .busqueda import SinTildes, en_alguno, normalizar
 
 # Los mismos casos que revisa el front en src/formato.test.js
 CASOS = settings.BASE_DIR.parent / "frontend" / "src" / "pruebas" / "busqueda.json"
@@ -54,11 +54,18 @@ class BuscarSinTildesTests(Base, APITestCase):
                 self.assertEqual(buscar(q), [])
 
     def test_el_servidor_la_base_y_el_celular_siguen_la_misma_regla(self):
-        for texto, esperado in json.loads(CASOS.read_text(encoding="utf-8")):
+        for texto, esperado in json.loads(CASOS.read_text(encoding="utf-8"))["normalizar"]:
             with self.subTest(texto):
                 self.assertEqual(normalizar(texto), esperado)
                 en_la_base = Cliente.objects.values_list(SinTildes(Value(texto)), flat=True).first()
                 self.assertEqual(en_la_base.strip(), esperado)
+
+    def test_varias_palabras_con_la_misma_regla_del_celular(self):
+        for texto, q, esperado in json.loads(CASOS.read_text(encoding="utf-8"))["coincide"]:
+            with self.subTest(texto, q=q):
+                Cliente.objects.filter(pk=self.otro.cliente_id).update(nombre=texto)
+                hay = Cliente.objects.filter(en_alguno(q, "nombre"), pk=self.otro.cliente_id).exists()
+                self.assertEqual(hay, esperado)
 
     def test_proyectos_y_clientes(self):
         def proyectos(q):
@@ -72,6 +79,8 @@ class BuscarSinTildesTests(Base, APITestCase):
             [self.p.nombre],
             ["estacion", "Estación", "ESTACIÓN", "ESTACION", "penon", "PEÑÓN", "100%", "ñ-7", "N-7%", "compania"],
         )
+        self.revisar(proyectos, [self.p.nombre], ["penon estacion", "pinguino estacion n-7"], no=["estacion taller"])
+        self.revisar(clientes, [self.p.cliente.nombre], ["50% pinguino"], no=["pinguino taller"])
         self.revisar(clientes, [self.p.cliente.nombre], ["compania", "COMPAÑÍA", "pinguino", "PINGÜINO", "50%"])
         # Al revés: con tilde también encuentra lo que se guardó sin tilde
         Proyecto.objects.filter(pk=self.otro.pk).update(nombre="ESTACION SUR")
@@ -91,6 +100,9 @@ class BuscarSinTildesTests(Base, APITestCase):
 
         si = ["estacion", "ESTACIÓN", "penon", "100%", "compania", "50%", "inigo", "ÍÑIGO", "guiza", "5%"]
         self.revisar(buscar, [self.sol["id"]], si)
+        # AUD-136: el nombre y el apellido están en campos distintos; el proyecto y el cliente, también
+        varias = ["Íñigo Güiza", "guiza inigo", "penon estacion", "inigo pinguino estacion"]
+        self.revisar(buscar, [self.sol["id"]], varias, no=["inigo angela", "estacion bodega"])
         # En un borrador el cliente sale del proyecto
         Solicitud.objects.filter(pk=self.sol["id"]).update(cliente=None)
         self.revisar(buscar, [self.sol["id"]], ["pinguino"])
@@ -106,6 +118,9 @@ class BuscarSinTildesTests(Base, APITestCase):
 
         si = ["estacion", "PEÑÓN", "100%", "compania", "jose", "MUÑOZ", "munoz", "7%", "angela", "PENA", "6%"]
         self.revisar(buscar, [str(self.rem.pk)], [*si, self.sol["numero"].lower()])
+        numero = str(self.rem.numero)  # el número exacto, también junto a otra palabra
+        varias = ["Ángela Peña", "pena angela", "jose penon", numero, f"{numero} estacion", f"munoz {numero}"]
+        self.revisar(buscar, [str(self.rem.pk)], varias, no=["angela inigo", f"{numero} bodega"])
 
     def test_sugerencias_de_conductor(self):
         def buscar(q):
@@ -133,6 +148,7 @@ class BuscarSinTildesTests(Base, APITestCase):
 
         si = ["bitacora nunez", "NUÑEZ", "1%", "nandu", "ÑANDÚ", "2%", "se dano", "dañó", "VIA 3%"]
         self.revisar(buscar, [r.pk], si)
+        self.revisar(buscar, [r.pk], ["nunez nandu", "via remision bitacora"], no=["nandu zzz"])
 
     def test_los_duplicados_siguen_con_su_regla(self):
         """Aquí solo cambia la búsqueda: «Estacion» y «Estación» se pueden crear, como antes."""

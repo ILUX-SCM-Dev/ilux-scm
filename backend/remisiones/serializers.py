@@ -1,12 +1,18 @@
 import base64
 import binascii
+from io import BytesIO
 
+from PIL import Image
 from rest_framework import serializers
 
 from .models import ItemRemisionPrototipo
 
 MAX_FIRMA_BYTES = 600 * 1024
 PNG = b"\x89PNG\r\n\x1a\n"
+# El recuadro de la pantalla mide 210 px de alto y, a lo ancho, lo que haya; en una pantalla muy nítida se multiplica
+# por 3 o 4. Con esto cabe de sobra lo que hace cualquier celular o computador
+LADO_FIRMA = (10, 10_000)
+PIXELES_FIRMA = 25_000_000
 
 
 class ItemSerializer(serializers.ModelSerializer):
@@ -61,4 +67,17 @@ class FirmaEntradaSerializer(serializers.Serializer):
             raise serializers.ValidationError("La firma debe ser una imagen PNG.")
         if len(binario) > MAX_FIRMA_BYTES:
             raise serializers.ValidationError("La imagen de la firma es demasiado grande.")
-        return binario
+        # AUD-130: el comienzo del archivo no dice si llegó completo. Una firma cortada autorizaba la solicitud y
+        # después su documento no salía. Las medidas se miran antes de abrir toda la imagen
+        try:
+            with Image.open(BytesIO(binario)) as img:
+                ancho, alto = img.size
+                medidas = min(ancho, alto) >= LADO_FIRMA[0] and max(ancho, alto) <= LADO_FIRMA[1]
+                if medidas and ancho * alto <= PIXELES_FIRMA:
+                    img.load()
+                    return binario
+        except Exception:  # noqa: BLE001  (según dónde venga el daño, cada pieza de la imagen falla distinto)
+            raise serializers.ValidationError(
+                "La firma llegó incompleta. Toca «Limpiar firma» y firma otra vez."
+            ) from None
+        raise serializers.ValidationError("La imagen de la firma no tiene un tamaño válido. Firma otra vez.")

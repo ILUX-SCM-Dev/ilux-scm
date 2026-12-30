@@ -56,6 +56,26 @@ describe('lo que espera por la persona (AUD-105)', () => {
     expect(screen.getByText(/se cuenta lo descargado en este celular/)).toBeInTheDocument()
   })
 
+  it('AUD-134: almacén ve las que faltan por despachar y las que no llegaron, con la misma consulta del Historial', async () => {
+    api.get.mockImplementation(async (ruta) => ({ count: ruta.includes('GENERADA') ? 4 : 1 }))
+    abrir(['remision.preparar'])
+    expect(await screen.findByRole('link', { name: '4 Remisiones por despachar' })).toHaveAttribute(
+      'href',
+      '/remisiones?estado=GENERADA',
+    )
+    expect(screen.getByRole('link', { name: '1 No llegaron a la obra' })).toHaveAttribute(
+      'href',
+      '/remisiones?estado=PENDIENTE_ENTREGA',
+    )
+    expect(api.get.mock.calls.map((c) => c[0])).toEqual([
+      '/despachos/?generadas=1&estado=GENERADA',
+      '/despachos/?generadas=1&estado=PENDIENTE_ENTREGA',
+    ])
+    api.get.mockResolvedValue({ count: 0 })
+    window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id: 'x' } }))
+    expect(await screen.findByRole('link', { name: '0 Remisiones por despachar' })).toBeInTheDocument()
+  })
+
   it('se actualiza con los avisos y no sale en los perfiles que no esperan nada', async () => {
     api.get.mockResolvedValue({ count: 1 })
     const { unmount } = abrir(['solicitud.revisar'])

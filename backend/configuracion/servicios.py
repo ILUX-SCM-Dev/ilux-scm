@@ -108,6 +108,8 @@ def poner_logo(usuario, archivo, request=None):
         img.verify()
         formato = img.format
         ancho, alto = img.size
+    except Image.DecompressionBombError:  # de medidas exageradas: ni se abre (AUD-130)
+        raise ValidationError({"logo": f"El logo mide más de {LOGO_MAX_LADO} px por lado."}) from None
     except (UnidentifiedImageError, OSError, SyntaxError):
         raise ValidationError({"logo": "El archivo no es una imagen válida."}) from None
     if formato not in LOGO_TIPOS:
@@ -182,7 +184,13 @@ def guardar_unidad(usuario, datos, unidad=None, request=None):
 
         en_uso = Material.objects.filter(unidad=u.codigo, activo=True).count()
         if en_uso:
-            raise ValidationError({"activa": f"Hay {en_uso} elementos activos del catálogo con esta unidad."})
+            cuantos = "1 ítem activo" if en_uso == 1 else f"{en_uso} ítems activos"
+            raise ValidationError(
+                {
+                    "activa": f"No se puede desactivar: hay {cuantos} del catálogo con esta unidad. "
+                    "Primero cámbiales la unidad o archívalos."
+                }
+            )
     cambios = diferencias(antes, instantanea(u, CAMPOS_UNIDAD))
     if not cambios:
         return u

@@ -71,9 +71,15 @@ describe('búsqueda', () => {
     expect(normalizar('  Iluminación VÍA ')).toBe('iluminacion via')
   })
   // El servidor revisa estos mismos casos (backend/configuracion/tests_busqueda.py)
-  it.each(casosBusqueda)('AUD-121: «%s» se busca igual que en el servidor', (texto, esperado) => {
+  it.each(casosBusqueda.normalizar)('AUD-121: «%s» se busca igual que en el servidor', (texto, esperado) => {
     expect(normalizar(texto)).toBe(esperado)
   })
+  it.each(casosBusqueda.coincide)(
+    'AUD-136: en «%s», buscar «%s» → %s, igual que en el servidor',
+    (texto, q, esperado) => {
+      expect(coincide(texto, q)).toBe(esperado)
+    },
+  )
   it('encuentra por partes del nombre en cualquier orden', () => {
     expect(coincide('Tubo EMT 1/2 pulgada', 'tub 1/2')).toBe(true)
     expect(coincide('Tubo EMT 1/2 pulgada', 'pulg emt')).toBe(true)

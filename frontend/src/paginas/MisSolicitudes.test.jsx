@@ -65,6 +65,12 @@ describe('Mis solicitudes (#32)', () => {
     expect(await screen.findByText('DETALLE')).toBeInTheDocument()
   })
 
+  it('AUD-141: el buscador tiene su nombre a la vista, no solo el texto gris que se borra al escribir', async () => {
+    api.get.mockResolvedValue({ results: [], next: null })
+    montar()
+    expect(await screen.findByText('Buscar por número')).not.toHaveClass('oculto-visual')
+  })
+
   it('busca por número en el servidor', async () => {
     api.get.mockResolvedValue({ results: [fila(1)], next: null })
     montar()

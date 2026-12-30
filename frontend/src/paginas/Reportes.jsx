@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, descargar } from '../api.js'
-import ListaBusqueda from '../componentes/campos/ListaBusqueda.jsx'
+import { CampoEntero, ListaBusqueda, numeroPorCorregir } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
+import OpcionesObra from '../componentes/OpcionesObra.jsx'
+import { useArchivados } from '../componentes/useArchivados.js'
 import { useApp } from '../contexto.jsx'
 import { parametros } from './filtrosReporte.js'
 
@@ -47,6 +49,9 @@ const VACIO = {
 
 export default function Reportes() {
   const { maestros } = useApp()
+  const archivados = useArchivados()
+  const pantalla = useRef(null)
+  const [limpiezas, setLimpiezas] = useState(0) // un número mal escrito no está en `f`: se borra volviendo a montar su campo
   const [f, setF] = useState(VACIO)
   const [materiales, setMateriales] = useState([])
   const [personas, setPersonas] = useState({ solicitantes: [], receptores: [] })
@@ -65,8 +70,10 @@ export default function Reportes() {
     .map((m) => ({ valor: m.id, etiqueta: `${m.codigo} · ${m.nombre}` }))
 
   async function bajar() {
-    setError('')
     setAcotado(false)
+    const malo = numeroPorCorregir(pantalla.current) // si no, el Excel saldría sin ese filtro y sin avisar
+    setError(malo)
+    if (malo) return
     setBajando(true)
     try {
       const r = await descargar('/reportes/consolidado/' + parametros(f, materiales), 'SCM_consolidado.xlsx')
@@ -78,6 +85,14 @@ export default function Reportes() {
     }
   }
 
+  const obra = (etiqueta, k, cuales) => (
+    <label>
+      {etiqueta}
+      <select value={f[k]} onChange={set(k)}>
+        <OpcionesObra vigentes={maestros[cuales]} archivados={archivados[cuales]} />
+      </select>
+    </label>
+  )
   const lista = (etiqueta, k, opciones) => (
     <label>
       {etiqueta}
@@ -93,7 +108,7 @@ export default function Reportes() {
   )
 
   return (
-    <div className="stack">
+    <div className="stack" ref={pantalla}>
       <div className="cab-pagina">
         <h1>Reportes</h1>
         <p className="muted">
@@ -112,18 +127,22 @@ export default function Reportes() {
             Hasta
             <input type="date" value={f.hasta} onChange={set('hasta')} />
           </label>
-          {lista('Proyecto', 'proyecto', maestros.proyectos || [])}
-          {lista('Cliente', 'cliente', maestros.clientes || [])}
+          {obra('Proyecto', 'proyecto', 'proyectos')}
+          {obra('Cliente', 'cliente', 'clientes')}
           {lista('Solicitante', 'solicitante', personas.solicitantes)}
           {lista('Receptor', 'receptor', personas.receptores)}
           <label>
             Conductor
             <input value={f.conductor} onChange={set('conductor')} placeholder="Nombre o parte del nombre" />
           </label>
-          <label>
-            Número de servicio
-            <input inputMode="numeric" value={f.servicio} onChange={set('servicio')} />
-          </label>
+          <CampoEntero
+            key={limpiezas}
+            etiqueta="Número de servicio"
+            min={1}
+            max={999999999999}
+            valor={f.servicio === '' ? null : f.servicio}
+            onCambio={(v) => setF((x) => ({ ...x, servicio: v ?? '' }))}
+          />
           <label>
             Estado
             <select value={f.estado} onChange={set('estado')}>
@@ -182,7 +201,11 @@ export default function Reportes() {
           </p>
         )}
         <div className="fila-botones">
-          <button type="button" className="btn btn-sec" onClick={() => (setF(VACIO), setMateriales([]))}>
+          <button
+            type="button"
+            className="btn btn-sec"
+            onClick={() => (setF(VACIO), setMateriales([]), setLimpiezas((n) => n + 1), setError(''))}
+          >
             Limpiar filtros
           </button>
           <button type="button" className="btn btn-pri" onClick={bajar} disabled={bajando}>
