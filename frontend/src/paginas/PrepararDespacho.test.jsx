@@ -120,6 +120,65 @@ describe('Preparar el despacho (#40)', () => {
     })
   })
 
+  describe('AUD-127: un elemento a medias no se genera ni se guarda sin avisar', () => {
+    const cambiarTubo = async (en = screen) => {
+      await userEvent.click(en.getByRole('button', { name: 'Editar Tubo' }))
+      await userEvent.clear(en.getByLabelText('Cantidad'))
+      await userEvent.type(en.getByLabelText('Cantidad'), '2')
+    }
+
+    it('generar y guardar no siguen con una fila a medio cambiar', async () => {
+      api.get.mockResolvedValue(prep())
+      montar()
+      await screen.findByRole('button', { name: 'Editar Tubo' })
+      await cambiarTubo()
+      await userEvent.click(screen.getByRole('button', { name: 'Generar remisión' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Estás cambiando «Tubo» y falta guardarlo.')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByLabelText('Cantidad')).toHaveFocus()
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      expect(api.patch).not.toHaveBeenCalled()
+      api.patch.mockResolvedValue(prep({ version: 3 }))
+      await userEvent.click(screen.getByRole('button', { name: 'Cambiar en la lista' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+      expect(api.patch.mock.calls[0][1].elementos[1]).toEqual({ material: 2, cantidad: '2', observacion: '' })
+    })
+
+    it('si otra persona la cambia mientras tanto, avisa y no le mueve la fila', async () => {
+      api.get.mockResolvedValue(prep())
+      montar()
+      await screen.findByRole('button', { name: 'Editar Tubo' })
+      await cambiarTubo()
+      api.get.mockResolvedValue(prep({ version: 3, elementos: [] }))
+      aviso()
+      expect(await screen.findByText(/Otra persona de almacén cambió/)).toBeInTheDocument()
+      expect(screen.getByLabelText('Cantidad')).toHaveValue('2')
+    })
+
+    it('modificar la remisión: el botón apagado dice por qué y lo que está a medias no se pierde', async () => {
+      const acciones = ['modificar']
+      const extra = { estado: 'DESPACHADA', numero: 5121, numero_texto: '5121', version_vigente: 1, versiones: [] }
+      api.get.mockResolvedValue(prep({ ...extra, acciones }))
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Modificar (versión nueva)' }))
+      const editor = within(screen.getByRole('region', { name: /Modificar la remisión 5121/ }))
+      const boton = editor.getByRole('button', { name: 'Guardar versión nueva' })
+      expect(boton).toBeDisabled()
+      expect(editor.getByText(/cambia, agrega o quita un elemento de la lista/)).toBeInTheDocument()
+      await cambiarTubo(editor)
+      expect(boton).toBeEnabled()
+      expect(editor.getByText('Estás cambiando «Tubo» y falta guardarlo.')).toBeInTheDocument()
+      await userEvent.type(editor.getByLabelText(/Motivo/), 'Salieron 2')
+      await userEvent.click(boton)
+      expect(editor.getByRole('alert')).toHaveTextContent('Toca «Cambiar en la lista»')
+      expect(api.post).not.toHaveBeenCalled()
+      await userEvent.click(editor.getAllByRole('button', { name: 'Cancelar' })[0]) // el de la fila
+      for (const n of ['Cable', 'Tubo']) await userEvent.click(editor.getByRole('button', { name: `Eliminar ${n}` }))
+      expect(boton).toBeDisabled()
+      expect(editor.getByText(/La lista quedó vacía/)).toBeInTheDocument()
+    })
+  })
+
   it('si otra persona guardó antes (409) avisa y no pisa su trabajo', async () => {
     api.get.mockResolvedValue(prep())
     api.patch.mockRejectedValue(new ApiError('Versión vieja', 409, 'version'))

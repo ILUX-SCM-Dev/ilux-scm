@@ -57,6 +57,11 @@ export default function PrepararDespacho() {
   const [propias, setPropias] = useState(0)
   const consulta = useConsultaVigente()
   const sucio = useRef(false)
+  // AUD-127: un elemento que se eligió y no se agregó, o una fila que se está cambiando
+  const elementos = useRef(null)
+  const [aMedias, setAMedias] = useState('')
+  const hayAMedias = useRef(false)
+  const [vez, setVez] = useState(0) // al descartar los cambios propios, la lista empieza de cero
   const dActual = useRef(null)
   // AUD-39: cada cambio de la persona sube esta revisión. Una respuesta pedida con otra revisión llega tarde
   const revision = useRef(0)
@@ -84,11 +89,14 @@ export default function PrepararDespacho() {
         if (!consulta.vigente(turno)) return
         const ya = dActual.current
         // Con cambios sin guardar no se le borra nada a la persona; si hay versión nueva, se avisa
-        if (!forzar && ya && (sucio.current || revision.current !== rev)) {
+        if (!forzar && ya && (sucio.current || hayAMedias.current || revision.current !== rev)) {
           if (r.version > ya.version) setCambioAjeno(true)
           return
         }
-        if (forzar) dActual.current = null
+        if (forzar) {
+          dActual.current = null
+          setVez((n) => n + 1)
+        }
         if (!mostrar(r)) return
         setError('')
         setConflicto(false)
@@ -107,6 +115,7 @@ export default function PrepararDespacho() {
   }, [cargar])
 
   sucio.current = d !== null && !iguales(filas, aFilas(d.elementos))
+  hayAMedias.current = Boolean(aMedias)
 
   // Esta preparación cambió. El aviso no dice quién fue (D22) y puede ser el de lo que esta misma persona acaba de
   // guardar: se compara la versión antes de decir que fue otra (AUD-84)
@@ -122,6 +131,7 @@ export default function PrepararDespacho() {
   }
 
   async function guardar() {
+    if (elementos.current?.revisar()) return setError('')
     setGuardando(true)
     setError('')
     const rev = revision.current
@@ -180,7 +190,7 @@ export default function PrepararDespacho() {
   const s = d.solicitud_datos
   const editable = d.acciones.includes('editar')
   return (
-    <div className="stack">
+    <div className="stack letra-16">
       <div className="cab-pagina">
         <h1>{d.numero_texto ? `Remisión N.º ${d.numero_texto}` : `Preparar despacho · ${s.numero}`}</h1>
         <p className="muted">
@@ -254,6 +264,7 @@ export default function PrepararDespacho() {
 
       {editable ? (
         <Elementos
+          key={vez}
           form={{ elementos: filas }}
           cambiar={(c) => editar(c.elementos)}
           catalogo={catalogo}
@@ -261,6 +272,8 @@ export default function PrepararDespacho() {
           nombreTabla="Elementos del despacho"
           vacio="No hay elementos. Agrega al menos uno antes de generar la remisión."
           escaner
+          control={elementos}
+          onAMedias={setAMedias}
         />
       ) : (
         <RemisionGenerada d={d} />
@@ -282,17 +295,17 @@ export default function PrepararDespacho() {
           </button>
           <button
             type="button"
-            className={`btn ${sucio.current ? 'btn-pri' : 'btn-sec'}`}
+            className={`btn ${sucio.current || aMedias ? 'btn-pri' : 'btn-sec'}`}
             onClick={guardar}
-            disabled={!online || guardando || conflicto || cambioAjeno || !sucio.current}
+            disabled={!online || guardando || conflicto || cambioAjeno || !(sucio.current || aMedias)}
           >
-            {guardando ? 'Guardando…' : sucio.current ? 'Guardar cambios' : 'Guardado'}
+            {guardando ? 'Guardando…' : sucio.current || aMedias ? 'Guardar cambios' : 'Guardado'}
           </button>
           {d.acciones.includes('generar') && (
             <button
               type="button"
               className="btn btn-pri"
-              onClick={() => setGenerando(true)}
+              onClick={() => (elementos.current?.revisar() ? setError('') : setGenerando(true))}
               disabled={!online || sucio.current || conflicto || cambioAjeno || filas.length === 0}
             >
               Generar remisión

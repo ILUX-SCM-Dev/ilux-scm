@@ -23,7 +23,7 @@ async function agregar(busqueda, opcion, cantidad) {
   const campo = screen.getByLabelText('Cantidad')
   await userEvent.clear(campo)
   await userEvent.type(campo, cantidad)
-  await userEvent.click(screen.getByRole('button', { name: /Agregar|Guardar cambio/ }))
+  await userEvent.click(screen.getByRole('button', { name: /Agregar|Cambiar en la lista/ }))
 }
 
 describe('Elementos de la solicitud (#29)', () => {
@@ -87,7 +87,7 @@ describe('Elementos de la solicitud (#29)', () => {
     expect(campo).toHaveValue('10')
     await userEvent.clear(campo)
     await userEvent.type(campo, '25')
-    await userEvent.click(screen.getByRole('button', { name: /Guardar cambio/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar en la lista' }))
     expect(ultimo.elementos.map((e) => [e.codigo, e.cantidad])).toEqual([
       ['100', 3],
       ['200', 25],

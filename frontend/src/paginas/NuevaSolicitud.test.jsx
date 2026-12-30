@@ -123,6 +123,92 @@ describe('Nueva solicitud: guardar y enviar (#31)', () => {
     expect(app.avisar).toHaveBeenCalledWith(expect.stringMatching(/quedó Provisional en Pendientes/))
   })
 
+  describe('AUD-127: un elemento a medias no sale sin avisar', () => {
+    const cable2 = {
+      id: 2,
+      codigo: '200',
+      nombre: 'Bombillo',
+      unidad: 'UND',
+      tipo: 'MATERIAL',
+      admite_decimales: false,
+    }
+    beforeEach(() => (app.maestros.catalogo = [app.maestros.catalogo[0], cable2]))
+    const elegir = async () => {
+      await userEvent.type(await screen.findByRole('combobox', { name: /Buscar elemento/ }), 'bombillo')
+      await userEvent.click(await screen.findByRole('option', { name: /Bombillo/ }))
+      await userEvent.type(screen.getByLabelText('Cantidad'), '5')
+    }
+
+    it.each([
+      ['Enviar a revisión', true],
+      ['Enviar a revisión', false],
+      ['Guardar borrador', true],
+    ])('«%s» (con señal: %s) no sigue, lo dice y lleva el cursor', async (boton, online) => {
+      app.online = online
+      await guardarEnCurso(5, completa())
+      montar()
+      await elegir()
+      await userEvent.click(screen.getByRole('button', { name: boton }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Elegiste «Bombillo» y no lo has agregado a la lista.')
+      expect(screen.getByLabelText('Cantidad')).toHaveFocus()
+      expect(app.ejecutarAccion).not.toHaveBeenCalled()
+    })
+
+    it('agregado desde el aviso, sale en la solicitud; nunca se agrega solo', async () => {
+      await guardarEnCurso(5, completa())
+      app.ejecutarAccion.mockResolvedValue({ encolada: true })
+      montar()
+      await elegir()
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(screen.queryByRole('button', { name: 'Editar Bombillo' })).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Agregar' }))
+      expect(screen.queryByRole('alert')).toBeNull()
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(await screen.findByText('LISTA')).toBeInTheDocument()
+      expect(app.ejecutarAccion.mock.calls[0][0].datos.elementos.map((e) => [e.material, e.cantidad])).toEqual([
+        [1, '3'],
+        [2, '5'],
+      ])
+    })
+
+    it('«Quitarlo» lo descarta y el envío sigue con lo que está en la lista', async () => {
+      await guardarEnCurso(5, completa())
+      app.ejecutarAccion.mockResolvedValue({ encolada: true })
+      montar()
+      await elegir()
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Quitarlo' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(await screen.findByText('LISTA')).toBeInTheDocument()
+      expect(app.ejecutarAccion.mock.calls[0][0].datos.elementos).toHaveLength(1)
+    })
+
+    it('una fila a medio cambiar tampoco sale; abrir «Editar» sin cambiar nada no estorba', async () => {
+      await guardarEnCurso(5, completa())
+      app.ejecutarAccion.mockResolvedValue({ encolada: true })
+      montar()
+      await userEvent.click(await screen.findByRole('button', { name: 'Editar Cable' }))
+      await userEvent.clear(screen.getByLabelText('Cantidad'))
+      await userEvent.type(screen.getByLabelText('Cantidad'), '2')
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Estás cambiando «Cable» y falta guardarlo.')
+      expect(app.ejecutarAccion).not.toHaveBeenCalled()
+      await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Editar Cable' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(await screen.findByText('LISTA')).toBeInTheDocument()
+    })
+
+    it('una cantidad sin elemento también se avisa', async () => {
+      await guardarEnCurso(5, completa())
+      montar()
+      await userEvent.type(await screen.findByLabelText('Cantidad'), '7')
+      await userEvent.click(screen.getByRole('button', { name: 'Enviar a revisión' }))
+      expect(screen.getByRole('alert')).toHaveTextContent('Escribiste una cantidad y falta elegir el elemento.')
+      expect(screen.getByRole('combobox', { name: /Buscar elemento/ })).toHaveFocus()
+    })
+  })
+
   it('si el servidor la rechaza, se queda en pantalla con el motivo y no se borra', async () => {
     await guardarEnCurso(5, { ...completa(), version: 3, sinGuardar: false })
     app.ejecutarAccion.mockRejectedValue(new ApiError('Quita los elementos archivados', 400, 'validacion'))
