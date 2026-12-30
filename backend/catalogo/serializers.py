@@ -3,6 +3,7 @@ import hashlib
 from django.db.models import StringAgg, TextField, Value
 from django.db.models.functions import MD5, Cast, Concat
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from configuracion.models import unidades
 
@@ -17,6 +18,12 @@ class MaterialSerializer(serializers.ModelSerializer):
     class Meta:
         model = Material
         fields = ["id", "codigo", "nombre", "grupo", "grupo_nombre", "unidad", "tipo", "activo", "admite_decimales"]
+        # La misma regla del modelo con un mensaje claro: el de Django dice «un/a material con este/a codigo» (AUD-124)
+        extra_kwargs = {
+            "codigo": {
+                "validators": [UniqueValidator(Material.objects.all(), message="Ya existe un elemento con ese código.")]
+            }
+        }
 
     def validate_codigo(self, v):
         return v.strip()

@@ -58,6 +58,12 @@ export default function Usuarios() {
     cargar().catch((e) => setError(e.message))
   }, [cargar])
 
+  // El error es de lo último que se intentó: se quita al corregir un campo o al hacer otra cosa bien (AUD-124)
+  const escribir = (parcial) => {
+    setNuevo({ ...nuevo, ...parcial })
+    setError('')
+  }
+
   const puedeTocar = (u) => esAdmin || !RESERVADOS.includes(u.perfil)
 
   async function crear(e) {
@@ -78,6 +84,7 @@ export default function Usuarios() {
       const r = await api.post(`/usuarios/${u.id}/${ruta}/`)
       if (r.clave_temporal) setClave({ username: u.username, clave: r.clave_temporal })
       await cargar()
+      setError('')
       avisar(mensaje)
     } catch (err) {
       avisar(err.message, 'error')
@@ -92,6 +99,7 @@ export default function Usuarios() {
     try {
       await api.del(`/usuarios/${u.id}/`)
       await cargar()
+      setError('')
       avisar('Usuario eliminado.')
     } catch (err) {
       avisar(err.message, 'error')
@@ -101,6 +109,7 @@ export default function Usuarios() {
   async function guardarEdicion({ id, datos }) {
     await api.patch(`/usuarios/${id}/`, datos)
     await cargar().catch((err) => avisar(err.message, 'error')) // ya se guardó: esto es solo la lista
+    setError('')
     avisar('Usuario actualizado.')
   }
 
@@ -191,21 +200,11 @@ export default function Usuarios() {
         <div className="grid2">
           <Campo etiqueta="Nombre" requerido>
             {(a) => (
-              <input
-                {...a}
-                value={nuevo.first_name}
-                onChange={(e) => setNuevo({ ...nuevo, first_name: e.target.value })}
-              />
+              <input {...a} value={nuevo.first_name} onChange={(e) => escribir({ first_name: e.target.value })} />
             )}
           </Campo>
           <Campo etiqueta="Apellidos">
-            {(a) => (
-              <input
-                {...a}
-                value={nuevo.last_name}
-                onChange={(e) => setNuevo({ ...nuevo, last_name: e.target.value })}
-              />
-            )}
+            {(a) => <input {...a} value={nuevo.last_name} onChange={(e) => escribir({ last_name: e.target.value })} />}
           </Campo>
           <Campo etiqueta="Usuario para entrar" requerido ayuda="Minúsculas, sin espacios. Ej.: ana.perez">
             {(a) => (
@@ -213,7 +212,7 @@ export default function Usuarios() {
                 {...a}
                 autoCapitalize="off"
                 value={nuevo.username}
-                onChange={(e) => setNuevo({ ...nuevo, username: e.target.value.toLowerCase().replace(/\s/g, '') })}
+                onChange={(e) => escribir({ username: e.target.value.toLowerCase().replace(/\s/g, '') })}
               />
             )}
           </Campo>
@@ -223,7 +222,7 @@ export default function Usuarios() {
                 {...a}
                 valor={nuevo.perfil}
                 opciones={opciones}
-                onCambio={(v) => setNuevo({ ...nuevo, perfil: v })}
+                onCambio={(v) => escribir({ perfil: v })}
               />
             )}
           </Campo>
@@ -234,7 +233,7 @@ export default function Usuarios() {
                 inputMode="numeric"
                 autoComplete="off"
                 value={nuevo.cedula}
-                onChange={(e) => setNuevo({ ...nuevo, cedula: e.target.value.replace(/[^0-9]/g, '') })}
+                onChange={(e) => escribir({ cedula: e.target.value.replace(/[^0-9]/g, '') })}
               />
             )}
           </Campo>
