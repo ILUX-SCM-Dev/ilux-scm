@@ -70,7 +70,7 @@ def bitacora(usuario, f):
         qs = qs.filter(objeto_id=f["objeto"])
     q = (f.get("q") or "").strip()
     if q:
-        qs = qs.filter(Q(objeto_texto__icontains=q) | Q(usuario_texto__icontains=q) | Q(detalle__icontains=q))
+        qs = qs.filter(Q(objeto_texto__busca=q) | Q(usuario_texto__busca=q) | Q(detalle__busca=q))
     if f.get("desde"):
         qs = qs.filter(fecha__gte=_inicio_del_dia(f["desde"]))
     if f.get("hasta"):

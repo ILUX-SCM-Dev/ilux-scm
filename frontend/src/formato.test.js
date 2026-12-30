@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import casosBusqueda from './pruebas/busqueda.json'
 import { coincide, formatearDecimal, formatearEntero, leerDecimal, leerEntero, normalizar, plural } from './formato.js'
 
 it('AUD-111: singular con uno y plural con los demás, sin «(s)»', () => {
@@ -50,6 +51,10 @@ describe('decimales', () => {
 describe('búsqueda', () => {
   it('ignora tildes y mayúsculas', () => {
     expect(normalizar('  Iluminación VÍA ')).toBe('iluminacion via')
+  })
+  // El servidor revisa estos mismos casos (backend/configuracion/tests_busqueda.py)
+  it.each(casosBusqueda)('AUD-121: «%s» se busca igual que en el servidor', (texto, esperado) => {
+    expect(normalizar(texto)).toBe(esperado)
   })
   it('encuentra por partes del nombre en cualquier orden', () => {
     expect(coincide('Tubo EMT 1/2 pulgada', 'tub 1/2')).toBe(true)
