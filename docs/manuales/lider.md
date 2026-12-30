@@ -55,7 +55,7 @@ En **Historial** encuentras cualquier remisión por número, solicitud, proyecto
 
 - **Proyectos y clientes:** crea primero el cliente y después el proyecto. Cuando una obra termina, **archívala**: deja de salir en la lista y su historia se conserva. Al tocar **Editar**, los datos se abren justo debajo de esa fila: cambia lo que necesites y toca **Guardar**.
 - **Catálogo:** crea un elemento o importa un archivo. **Revisar archivo** te muestra qué va a cambiar antes de guardar nada.
-- **Usuarios:** crea operativos, almacén y director. Los líderes y administradores los crea el administrador. Al crear uno sale una **clave temporal** que no se vuelve a mostrar: entrégasela a la persona por un medio seguro.
+- **Usuarios:** crea operativos, almacén y director. Los líderes y administradores los crea el administrador. Al crear uno, o al tocar **Restablecer clave**, sale una ventana con una **clave temporal** que no se vuelve a mostrar: anótala o cópiala, y entrégasela a la persona por un medio seguro.
 
 **Si alguien se retira o pierde el celular, toca Desactivar ese mismo día.** Su sesión se cierra en el acto y su historia se conserva.
 
