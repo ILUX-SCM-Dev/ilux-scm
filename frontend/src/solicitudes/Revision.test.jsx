@@ -126,6 +126,23 @@ describe('Revisión de la líder (#34)', () => {
     expect(api.patch).not.toHaveBeenCalled()
   })
 
+  it('AUD-127: una fila a medio cambiar no se guarda sin avisar', async () => {
+    rutas(sol())
+    api.patch.mockResolvedValue(sol({ version: 4 }))
+    montar()
+    await userEvent.click(await screen.findByRole('button', { name: 'Modificar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Editar Cable' }))
+    await userEvent.clear(screen.getByLabelText('Cantidad'))
+    await userEvent.type(screen.getByLabelText('Cantidad'), '2')
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Estás cambiando «Cable» y falta guardarlo.')
+    expect(api.patch).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar en la lista' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    await waitFor(() => expect(api.patch).toHaveBeenCalled())
+    expect(api.patch.mock.calls[0][1].elementos).toEqual([{ material: 1, cantidad: '2', observacion: '' }])
+  })
+
   it('modifica solo los campos de la revisión, con la versión', async () => {
     rutas(sol())
     api.patch.mockResolvedValue(sol({ tecnicos: 2, version: 4 }))
