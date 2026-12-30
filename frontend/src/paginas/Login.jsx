@@ -57,6 +57,9 @@ export default function Login() {
       <button className="btn btn-pri ancho" disabled={cargando || !u || !p}>
         {cargando ? 'Ingresando…' : 'Ingresar'}
       </button>
+      <p className="acceso-nota">
+        ¿Olvidaste tu contraseña? Pídele una clave nueva a la líder de servicios o al administrador.
+      </p>
       <p className="acceso-nota">¿Necesitas acceso? Solicítalo al administrador del sistema.</p>
     </PantallaAcceso>
   )
