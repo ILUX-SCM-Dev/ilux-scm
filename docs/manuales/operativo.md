@@ -83,7 +83,7 @@ Cuando no hay señal sale una franja amarilla que dice **Sin conexión**. Puedes
 - crear, corregir y enviar solicitudes;
 - recibir y firmar las remisiones que ya estaban guardadas en el celular.
 
-Lo que haces queda en **Pendientes de enviar** y **se envía solo cuando vuelve la señal**, en orden.
+Lo que haces queda en **Pendientes de enviar** y **se envía solo cuando vuelve la señal**, en orden. Si firmaste una remisión y dejas la pantalla abierta, cambia sola a **Recibida y firmada**. Si no se pudo guardar, te dice por qué.
 
 <img src="img/ope_provisional.png" width="260" alt="Solicitud creada sin señal, marcada como Provisional"> <img src="img/ope_pendientes.png" width="260" alt="Pantalla Pendientes de enviar con dos acciones esperando">
 
