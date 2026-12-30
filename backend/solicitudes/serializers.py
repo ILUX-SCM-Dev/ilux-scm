@@ -54,19 +54,20 @@ class EntradaSolicitudSerializer(serializers.Serializer):
         return v
 
 
+# Los límites de los textos son los mismos que pone la pantalla (AUD-130)
 class MotivoSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    motivo = serializers.CharField(allow_blank=True, required=False, default="")
+    motivo = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
 
 
 class ComentarioSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    comentario = serializers.CharField(allow_blank=True, required=False, default="")
+    comentario = serializers.CharField(max_length=2000, allow_blank=True, required=False, default="")
 
 
 class NotaSerializer(serializers.Serializer):
     version = serializers.IntegerField(min_value=1)  # obligatoria (AUD-07)
-    nota = serializers.CharField(allow_blank=True, required=False, default="")
+    nota = serializers.CharField(max_length=500, allow_blank=True, required=False, default="")
 
 
 class FirmaSerializer(serializers.Serializer):

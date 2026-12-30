@@ -9,6 +9,8 @@ import datetime
 from django.db.models import Exists, Q
 from django.utils import timezone
 
+from configuracion.busqueda import en_alguno
+
 from .historia import cambios_a
 from .models import Solicitud
 
@@ -56,14 +58,12 @@ def condicion(p):
     numero = (p.get("numero") or "").strip()
     if numero:
         c &= Q(numero__busca=numero)
-    q = (p.get("q") or "").strip()
-    if q:
-        c &= (
-            Q(numero__busca=q)
-            | Q(proyecto__nombre__busca=q)
-            | Q(cliente__nombre__busca=q)
-            | Q(proyecto__cliente__nombre__busca=q)
-            | Q(solicitante__first_name__busca=q)
-            | Q(solicitante__last_name__busca=q)
-        )
-    return c
+    return c & en_alguno(
+        p.get("q"),
+        "numero",
+        "proyecto__nombre",
+        "cliente__nombre",
+        "proyecto__cliente__nombre",
+        "solicitante__first_name",
+        "solicitante__last_name",
+    )

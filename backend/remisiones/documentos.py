@@ -25,7 +25,6 @@ from reportlab.lib.units import mm
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
-    Image,
     KeepTogether,
     PageTemplate,
     Paragraph,
@@ -55,6 +54,8 @@ from .services.pdf import (
     _fecha,
     _fmt_cantidad,
     _qr,
+    imagen_firma,
+    que_quepa,
 )
 
 R = Remision.Estado
@@ -189,7 +190,7 @@ def _caja(texto, fg, bg, ancho):
             ]
         )
     )
-    return t
+    return que_quepa(t, ancho)
 
 
 def generar_pdf(rem, version=None, oficial=False, request=None):
@@ -340,7 +341,7 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         )
     )
     story += [
-        tabla,
+        que_quepa(tabla, ancho),
         Spacer(1, 2 * mm),
         P("E: enviado · R: recibido · P: pendiente después de esta remisión · D: devolución", "peq"),
         Spacer(1, 4 * mm),
@@ -353,13 +354,24 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
         conductor = rem.conductor
         if rem.despachada_por_id:
             entregado = rem.despachada_por.get_full_name() or rem.despachada_por.username
-    pie = [
-        [P("Observaciones", "etq"), P("Entregado por", "etq"), P("Conductor", "etq")],
-        [P("; ".join(observaciones) or "—"), P(entregado, "valor"), P(conductor, "valor")],
-    ]
-    tp = Table(pie, colWidths=[ancho * 0.5, ancho * 0.25, ancho * 0.25])
+    # AUD-130: una observación o novedad por renglón, a lo ancho. Si son muchas siguen en la hoja siguiente
+    if observaciones:
+        primera, *resto = [P(o) for o in observaciones]
+        story += [KeepTogether([P("Observaciones", "etq"), primera]), *resto, Spacer(1, 3 * mm)]
+        pie = [
+            [P("Entregado por", "etq"), P("Conductor", "etq")],
+            [P(entregado, "valor"), P(conductor, "valor")],
+        ]
+        columnas = [ancho * 0.5, ancho * 0.5]
+    else:
+        pie = [
+            [P("Observaciones", "etq"), P("Entregado por", "etq"), P("Conductor", "etq")],
+            [P("—"), P(entregado, "valor"), P(conductor, "valor")],
+        ]
+        columnas = [ancho * 0.5, ancho * 0.25, ancho * 0.25]
+    tp = Table(pie, colWidths=columnas)
     tp.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
-    story += [tp, Spacer(1, 4 * mm)]
+    story += [KeepTogether([tp]), Spacer(1, 4 * mm)]  # los títulos no se separan de sus nombres
 
     if not oficial and rem.estado == R.PENDIENTE_ENTREGA:
         story += [
@@ -392,16 +404,9 @@ def generar_pdf(rem, version=None, oficial=False, request=None):
             Paragraph(f"<b>{_escape(aviso_otra_version(rec, mostrada))}</b>", ST["peq"]),
         ]
     elif rec is not None:
-        img = P("(imagen de la firma no disponible)", "peq")  # recepciones viejas sin archivo al migrar (#156)
-        try:
-            if rec.imagen_firma is not None:
-                png = bytes(rec.imagen_firma.png)
-                img = Image(BytesIO(png), width=55 * mm, height=18 * mm, kind="proportional", hAlign="LEFT")
-        except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
-            pass
         recepcion = [
             P("Recibido por", "etq"),
-            img,
+            imagen_firma(rec.imagen_firma, 55 * mm, 18 * mm),
             Paragraph(
                 f"<b>{_escape(rec.firmante)}</b> · {_escape(_fecha(rec.firmada_en_dispositivo or rec.recibida_en))}"
                 + (" · <b>con novedades</b>" if rec.con_novedades else " · sin novedades")

@@ -17,7 +17,6 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.platypus import (
     BaseDocTemplate,
     Frame,
-    Image,
     KeepTogether,
     PageTemplate,
     Paragraph,
@@ -45,6 +44,8 @@ from remisiones.services.pdf import (
     _estilo,
     _fecha,
     _fmt_cantidad,
+    imagen_firma,
+    que_quepa,
 )
 
 from .models import Solicitud
@@ -235,18 +236,7 @@ def _aviso(texto, fg, bg, ancho):
             ]
         )
     )
-    return t
-
-
-def _imagen_firma(aut):
-    # La imagen está en la base (#156); falta solo en firmas viejas cuyo archivo no estaba al migrarlas
-    try:
-        if aut.imagen_firma is not None:
-            png = bytes(aut.imagen_firma.png)
-            return Image(BytesIO(png), width=60 * mm, height=20 * mm, kind="proportional", hAlign="LEFT")
-    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
-        pass
-    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+    return que_quepa(t, ancho)
 
 
 def generar_pdf(sol, ver_firmas):
@@ -336,7 +326,7 @@ def generar_pdf(sol, ver_firmas):
             ]
         )
     )
-    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), tabla, Spacer(1, 2 * mm)]
+    story += [P("Elementos solicitados", "etq"), Spacer(1, 1.5 * mm), que_quepa(tabla, ancho), Spacer(1, 2 * mm)]
     story += [P(f"Total de ítems: {len(elementos)}", "peq"), Spacer(1, 3 * mm)]
 
     actividades = v["actividades"]
@@ -398,7 +388,7 @@ def generar_pdf(sol, ver_firmas):
                 ST["peq"],
             )
             # Imagen sobre la línea; debajo, quién firmó
-            celda = Table([[_imagen_firma(a)], [pie]], colWidths=[ancho * 0.44])
+            celda = Table([[imagen_firma(a.imagen_firma, 60 * mm, 20 * mm)], [pie]], colWidths=[ancho * 0.44])
             celda.setStyle(
                 TableStyle(
                     [
