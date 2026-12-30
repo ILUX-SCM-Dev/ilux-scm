@@ -9,6 +9,7 @@ from pathlib import Path
 import pandas as pd
 from django.db import transaction
 
+from config.entrada import sin_invisibles
 from configuracion.models import unidades
 
 from .models import Grupo, Material
@@ -105,7 +106,7 @@ def leer_archivo(origen, nombre=None):
         )
     df = df[list(cols)].rename(columns=cols)
     for c in df.columns:
-        df[c] = df[c].fillna("").astype(str).str.strip()
+        df[c] = df[c].fillna("").astype(str).map(sin_invisibles).str.strip()
     # Filas totalmente en blanco (las deja Excel al borrar contenido): se ignoran. El índice conserva la fila real
     df = df[(df != "").any(axis=1)]
     df["unidad"] = df["unidad"].str.upper()

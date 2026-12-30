@@ -102,6 +102,33 @@ class FiltrosDespachosTests(Recibida, APITestCase):
         self.assertEqual(len(cuatro), len(una))
         self.assertEqual({len(x["numero_texto"]) for x in filas}, {6})  # el formato sigue saliendo de la configuración
 
+    def test_lo_que_espera_por_almacen_sube_al_generar_y_baja_al_despachar_o_anular(self):
+        # AUD-134: la Bandeja cuenta con `count` y abre el Historial con el mismo filtro
+        c = self.como(self.alm)
+
+        def espera(estado):
+            r = c.get(f"/api/despachos/?generadas=1&estado={estado}").json()
+            self.assertEqual(r["count"], len(r["results"]))
+            return r["count"]
+
+        def accion(d, cual, **datos):
+            r = c.post(f"/api/despachos/{d['id']}/{cual}/", {"version": d["version"], **datos}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            return r.json()
+
+        self.assertEqual(espera("GENERADA"), 0)
+        lleva = [{"material": self.cable.id, "cantidad": "1"}]
+        una, otra = (self.remision(self.autorizada(), lleva, es_ultima=True) for _ in range(2))
+        self.assertEqual(espera("GENERADA"), 2)
+        una = accion(una, "despachar", conductor="Luis")
+        self.assertEqual(espera("GENERADA"), 1)
+        accion(otra, "anular", motivo="Se repitió")
+        self.assertEqual(espera("GENERADA"), 0)
+        una = accion(una, "no-entregada", motivo="La obra estaba cerrada")
+        self.assertEqual(espera("PENDIENTE_ENTREGA"), 1)
+        accion(una, "despachar", conductor="Luis")
+        self.assertEqual(espera("PENDIENTE_ENTREGA"), 0)
+
     def test_el_permiso_y_lo_que_ya_se_pedia_no_cambian(self):
         s, d = self.despachada()
         propias = self.como(self.op).get("/api/despachos/?generadas=1").json()["results"]

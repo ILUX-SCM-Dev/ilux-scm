@@ -15,7 +15,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from configuracion.models import Empresa
-from reportes.excel_seguro import agregar_fila
+from reportes.excel_seguro import agregar_fila, texto_excel
 
 FUENTE = "Calibri"
 TINTA = "1C1B1B"
@@ -102,7 +102,7 @@ def _hoja(wb, titulo, nombre_tabla, encabezados, filas, anchos=None, formatos=No
     ws.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     ws.print_title_rows = "1:1"
     ws.page_margins.left = ws.page_margins.right = 0.4
-    ws.oddFooter.left.text = f"{empresa.nombre} · Sistema de Control de Materiales"
+    ws.oddFooter.left.text = texto_excel(f"{empresa.nombre} · Sistema de Control de Materiales")
     ws.oddFooter.right.text = "Página &P de &N"
     for lado in (ws.oddFooter.left, ws.oddFooter.right):
         lado.size = 8
@@ -163,7 +163,7 @@ def excel_herramientas(items):
 
 
 def _bytes(wb):
-    wb.properties.creator = Empresa.actual().nombre
+    wb.properties.creator = texto_excel(Empresa.actual().nombre)
     wb.properties.title = "Sistema de Control de Materiales (SCM)"
     buf = BytesIO()
     wb.save(buf)
