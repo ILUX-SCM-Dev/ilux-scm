@@ -41,7 +41,8 @@ Ten **dos administradores**. Si solo hay uno y pierde la clave, hay que pedir ay
 
 Aquí están el nombre, el NIT, el logo, el color, los códigos de los formatos y las opciones del flujo. Toca **Guardar configuración** al terminar.
 
-- **El logo** sale en la app y en todos los documentos nuevos. Los ya emitidos no cambian.
+- **El logo** sale en la app y en todos los documentos nuevos. Los ya emitidos no cambian. **Quitar logo** pregunta antes.
+- **Si otra persona guarda mientras escribes,** lo tuyo no se pierde: la pantalla dice qué cambió. Revisa y vuelve a tocar **Guardar configuración**.
 - **Fijar el próximo número de remisión:** se usa una vez, para seguir la numeración del papel. **Solo va hacia adelante y no se puede devolver.** Revisa el número antes de tocar **Fijar**.
 - **Exportar todos los datos** descarga un Excel con toda la información: solicitudes, remisiones, catálogo, proyectos, usuarios y la bitácora con lo que cambió. No trae firmas, contraseñas ni borradores, que son privados de quien los escribe. No reemplaza los respaldos.
 
@@ -64,7 +65,7 @@ El código identifica cada elemento: si ya existe, se actualiza. Importar **nunc
 ## Proyectos, clientes y unidades
 
 - Crea primero el cliente y después el proyecto. Al terminar una obra, **archívala**.
-- En **Unidades**, marca **¿Admite decimales?** solo si se puede pedir una fracción (metros, kilos). Un tablero no se pide por mitades.
+- En **Unidades**, marca **¿Admite decimales?** solo si se puede pedir una fracción (metros, kilos). Un tablero no se pide por mitades. La app pregunta antes de cambiar los decimales o de desactivar una unidad. No deja desactivar una que usen ítems activos.
 
 ## Bitácora y reportes
 
