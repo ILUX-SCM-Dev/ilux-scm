@@ -50,7 +50,7 @@ Cada acción hecha sin señal se guarda así:
 ```
 
 Reglas:
-1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si el fallo es pasajero (sin red, 5xx, 401, 408, 429 o 409 `en_proceso`), se reintenta con el mismo UUID y esperas crecientes (5 s, 15 s, 30 s, 1 min, 2 min, 5 min); las siguientes esperan. Un 409 se clasifica por su `codigo`, no por el número (AUD-01). La API siempre contesta JSON: un `200` con otra cosa es la página de un wifi que pide entrar y vale como no tener red (AUD-143).
+1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si el fallo es pasajero (sin red, 5xx, 401, 408, 429 o 409 `en_proceso`), se reintenta con el mismo UUID y esperas crecientes (5 s, 15 s, 30 s, 1 min, 2 min, 5 min); las siguientes esperan. Un 409 se clasifica por su `codigo`, no por el número (AUD-01).
 2. El servidor guarda la respuesta de cada `Idempotency-Key` (`AccionSincronizada`); si la misma acción llega dos veces, no se repite. La acción y su respuesta se guardan **en la misma transacción** (también la recepción, AUD-63): si el celular reenvía mientras la primera se procesa, recibe `en_proceso` y reintenta solo.
 3. Si el servidor la **rechaza** por una regla (400, 403, 404, 409 `estado` o `version`, 422), la acción queda "rechazada" con el mensaje, no bloquea las demás y la pantalla muestra una lista "No se pudo sincronizar" con qué hacer.
 4. Cada acción tiene dueño (`usuarioId`). Solo se envían, se muestran, se cuentan y se descartan las de la cuenta con sesión: si otro inicia sesión en el mismo celular, ve solo cuántas acciones de otra cuenta esperan, sin detalle (AUD-02).
@@ -82,6 +82,7 @@ Reglas:
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |
 | El proyecto se archivó mientras estaba sin señal | Una solicitud ya creada se acepta; una nueva con ese proyecto se rechaza con "el proyecto fue archivado, elige otro". |
+| Un wifi contesta con su propia página, por ejemplo una que pide aceptar términos | La API siempre contesta JSON: un `200` con otra cosa vale como no tener señal. Lo de la cola se queda y sale después con el mismo UUID (AUD-143, #356). |
 | Hora del celular equivocada | Se guarda `firmada_en_dispositivo` como dato informativo; la hora oficial es la de llegada al servidor (`recibida_en`). |
 
 ## Pruebas mínimas del #25
