@@ -73,6 +73,12 @@ export default function Proyectos() {
     .filter((c) => !c.archivado)
     .map((c) => ({ valor: c.id, etiqueta: c.nombre, detalle: c.nit ? `NIT ${c.nit}` : undefined }))
 
+  // El error de «Nuevo proyecto» habla de lo que había: al corregir un campo o hacer otra cosa bien, se quita (#338)
+  function escribir(parcial) {
+    setNuevo((n) => ({ ...n, ...parcial }))
+    setError('')
+  }
+
   async function refrescar() {
     await Promise.all([cargarClientes(), cargarProyectos()])
     cargarMaestros() // la copia del celular para elegir proyecto sin señal
@@ -82,6 +88,7 @@ export default function Proyectos() {
     try {
       await promesa
       await refrescar()
+      setError('')
       avisar(mensaje)
       return true
     } catch (err) {
@@ -128,6 +135,7 @@ export default function Proyectos() {
       )
     }
     await refrescar()
+    setError('')
     avisar('Cambios guardados.')
   }
 
@@ -201,14 +209,10 @@ export default function Proyectos() {
         <h2>Nuevo proyecto</h2>
         <div className="grid2">
           <Campo etiqueta="Nombre del proyecto" requerido>
-            {(a) => (
-              <input {...a} value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} />
-            )}
+            {(a) => <input {...a} value={nuevo.nombre} onChange={(e) => escribir({ nombre: e.target.value })} />}
           </Campo>
           <Campo etiqueta="Número del proyecto" ayuda="Opcional. No se repite entre proyectos.">
-            {(a) => (
-              <input {...a} value={nuevo.codigo} onChange={(e) => setNuevo({ ...nuevo, codigo: e.target.value })} />
-            )}
+            {(a) => <input {...a} value={nuevo.codigo} onChange={(e) => escribir({ codigo: e.target.value })} />}
           </Campo>
           <ListaBusqueda
             etiqueta="Cliente"
@@ -216,7 +220,7 @@ export default function Proyectos() {
             minLetras={1}
             opciones={opcionesCliente}
             valor={nuevo.cliente}
-            onCambio={(v) => setNuevo({ ...nuevo, cliente: v })}
+            onCambio={(v) => escribir({ cliente: v })}
             ayuda={opcionesCliente.length ? undefined : 'Primero crea el cliente abajo.'}
           />
         </div>

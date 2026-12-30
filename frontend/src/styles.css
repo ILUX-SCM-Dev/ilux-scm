@@ -3023,7 +3023,8 @@ fieldset.grupo-solicitud {
 
 /* En estas pantallas nada baja de 16 px: ni los encabezados de las tablas ni el estado (AUD-122) */
 .letra-16 :is(.tabla th, .tabla td, .estado, .pill),
-.letra-16 .tabla td::before {
+.letra-16 .tabla td::before,
+.letra-16 code {
   font-size: 1rem;
 }
 .letra-16 .estado {

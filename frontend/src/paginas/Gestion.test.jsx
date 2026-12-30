@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { readFileSync } from 'fs'
 import { describe, expect, it, vi } from 'vitest'
 
 // AUD-03: archivar en masa desde el importador se confirma con el número exacto de la vista previa
@@ -42,4 +43,12 @@ describe('importador: archivar en masa', () => {
     expect([enviado.get('confirmar_archivar'), enviado.get('vista_previa')]).toEqual(['2', null])
     expect(await screen.findByText(/2 archivados/)).toBeInTheDocument()
   })
+})
+
+it('#338: en Catálogo nada baja de 16 px, ni las columnas del importador ni las de la tabla', async () => {
+  render(<Gestion />, { wrapper: MemoryRouter })
+  for (const e of [screen.getByText('codigo'), screen.getByRole('region', { name: 'Catálogo de ítems' })])
+    expect(e.closest('.letra-16')).not.toBeNull()
+  // vitest no aplica el CSS: se mira que la regla incluya esos nombres
+  expect(readFileSync('src/styles.css', 'utf8')).toMatch(/\.letra-16 code \{\s*font-size: 1rem/)
 })
