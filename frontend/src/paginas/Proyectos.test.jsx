@@ -82,6 +82,43 @@ describe('Proyectos y clientes', () => {
   })
 })
 
+describe('El error de «Nuevo proyecto» se quita solo (#338)', () => {
+  beforeEach(() => vi.clearAllMocks())
+  const texto = 'Ya hay un proyecto con ese número.'
+  const fallar = async () => {
+    api.post.mockRejectedValueOnce(new Error(texto))
+    render(<Proyectos />)
+    await screen.findByText('Obra norte') // la lista de proyectos llega después que la de clientes
+    await userEvent.type(screen.getByLabelText(/Nombre del proyecto/), 'Obra sur')
+    await userEvent.type(screen.getByLabelText(/Número del proyecto/), 'P-1')
+    await userEvent.type(screen.getAllByRole('combobox', { name: /Cliente/ })[0], 'dos')
+    await userEvent.click(await screen.findByRole('option', { name: /Cliente Dos/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Crear proyecto/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(texto)
+  }
+
+  it('al corregir un campo, sin perder lo demás', async () => {
+    await fallar()
+    await userEvent.type(screen.getByLabelText(/Número del proyecto/), '0')
+    expect(screen.queryByText(texto)).toBeNull()
+    expect(screen.getByLabelText(/Nombre del proyecto/)).toHaveValue('Obra sur')
+  })
+
+  it('al completar otra acción', async () => {
+    await fallar()
+    await userEvent.click(screen.getAllByRole('button', { name: /^Archivar/ })[0])
+    await waitFor(() => expect(screen.queryByText(texto)).toBeNull())
+  })
+
+  it('si la otra acción falla, el error sigue', async () => {
+    await fallar()
+    api.patch.mockRejectedValueOnce(new Error('No se pudo.'))
+    await userEvent.click(screen.getAllByRole('button', { name: /^Archivar/ })[0])
+    await waitFor(() => expect(avisar).toHaveBeenCalledWith('No se pudo.', 'error'))
+    expect(screen.getByText(texto)).toBeInTheDocument()
+  })
+})
+
 describe('Editar debajo de la fila (AUD-123)', () => {
   const sur = { ...proyectos[0], id: 8, nombre: 'Obra sur', codigo: '', version: 1 }
   let listaProyectos

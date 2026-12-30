@@ -240,7 +240,7 @@ function Catalogo() {
   }
 
   return (
-    <>
+    <div className="stack letra-16">
       <section className="card stack-sm">
         <h2>Importar catálogo (Excel o CSV)</h2>
         <p className="ayuda">
@@ -397,6 +397,6 @@ function Catalogo() {
           </button>
         )}
       </section>
-    </>
+    </div>
   )
 }
