@@ -7,10 +7,18 @@ dominio propio. Cada conexión entra a los grupos de su usuario, sus perfiles y 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
+from cuentas.permisos import perfil_de
+
 from .eventos import GRUPO_TODOS, grupo_perfil, grupo_sesion, grupo_usuario
 
 SIN_SESION = 4401
 CERRADA_POR_EL_SERVIDOR = 4403
+
+
+def perfiles_de_avisos(user):
+    """Los de sus grupos y el de `perfil_de`: un superusuario sin grupo cuenta como Administrador, igual que en los
+    permisos. Antes no recibía ningún aviso en vivo aunque la cabecera decía «en vivo» (AUD-139)."""
+    return sorted({*user.groups.values_list("name", flat=True), perfil_de(user)} - {None})
 
 
 class AvisosConsumer(AsyncJsonWebsocketConsumer):
@@ -19,7 +27,7 @@ class AvisosConsumer(AsyncJsonWebsocketConsumer):
         if user is None or not user.is_authenticated:
             await self.close(code=SIN_SESION)
             return
-        perfiles = await database_sync_to_async(lambda: list(user.groups.values_list("name", flat=True)))()
+        perfiles = await database_sync_to_async(perfiles_de_avisos)(user)
         self.grupos = [GRUPO_TODOS, grupo_usuario(user.pk)] + [grupo_perfil(p) for p in perfiles]
         sesion = getattr(self.scope.get("session"), "session_key", None)
         self.sesion = sesion

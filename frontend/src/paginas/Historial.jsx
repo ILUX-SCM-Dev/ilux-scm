@@ -7,6 +7,7 @@ import { useArchivados } from '../componentes/useArchivados.js'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
+import { paginaSiguiente, useALaVista } from '../vivo/paginas.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
 import Estado from '../componentes/Estado.jsx'
 import Tabla from '../componentes/Tabla.jsx'
@@ -50,7 +51,7 @@ const VACIO = {
 }
 
 export default function Historial() {
-  const { maestros } = useApp()
+  const { maestros, avisar } = useApp()
   const archivados = useArchivados()
   const [f, setF] = useFiltrosUrl(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
@@ -59,6 +60,7 @@ export default function Historial() {
   const [error, setError] = useState('')
   const [receptores, setReceptores] = useState([])
   const consulta = useConsultaVigente()
+  const vista = useALaVista(datos.results)
 
   // Quiénes han recibido (#171): la misma lista del reporte consolidado, con el mismo permiso que este historial
   useEffect(() => {
@@ -78,35 +80,42 @@ export default function Historial() {
     return p.toString()
   }, [f])
 
-  const cargar = useCallback(async () => {
-    const turno = consulta.nueva()
-    setCargando(true)
-    setError('')
-    try {
-      const r = await api.get('/despachos/?' + parametros())
-      if (consulta.vigente(turno)) setDatos(r.results ? r : { results: r, count: r.length, next: null })
-    } catch (e) {
-      if (consulta.vigente(turno)) setError(e.message)
-    } finally {
-      if (consulta.vigente(turno)) setCargando(false)
-    }
-  }, [parametros, consulta])
+  // `enVivo`: llegó un aviso; se vuelve a pedir todo lo que ya estaba a la vista (AUD-139)
+  const cargar = useCallback(
+    async (enVivo = false) => {
+      const turno = consulta.nueva()
+      setCargando(true)
+      setError('')
+      try {
+        const ruta = '/despachos/?' + parametros()
+        const r = await (enVivo ? vista.refrescar(ruta) : api.get(ruta))
+        if (consulta.vigente(turno)) setDatos(r.results ? r : { results: r, count: r.length, next: null })
+      } catch (e) {
+        if (consulta.vigente(turno)) setError(e.message)
+      } finally {
+        if (consulta.vigente(turno)) setCargando(false)
+      }
+    },
+    [parametros, consulta, vista],
+  )
 
   useEffect(() => {
-    const t = setTimeout(cargar, 250)
+    const t = setTimeout(() => cargar(), 250)
     return () => clearTimeout(t)
   }, [cargar])
-  useAviso(['remision.'], () => cargar(), CADA_LISTA)
+  // A la líder, la directora y el administrador les llega `solicitud.cambio` cuando almacén genera o despacha (AUD-139)
+  useAviso(['remision.', 'solicitud.cambio'], () => cargar(true), CADA_LISTA)
 
   async function mas() {
     if (!datos.next) return
-    const turno = consulta.nueva()
-    const r = await api.get('/despachos/' + new URL(datos.next).search)
-    if (!consulta.vigente(turno)) return
-    setDatos((d) => {
-      const ya = new Set(d.results.map((x) => x.id))
-      return { ...r, results: [...d.results, ...r.results.filter((x) => !ya.has(x.id))] }
-    })
+    const turno = consulta.actual()
+    vista.pideMas()
+    try {
+      const r = await paginaSiguiente(datos.next)
+      if (consulta.vigente(turno)) setDatos((d) => vista.sumar(d, r))
+    } catch (e) {
+      if (consulta.vigente(turno)) avisar(`No se pudieron traer más. ${e.message}`, 'error')
+    }
   }
 
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
