@@ -55,9 +55,9 @@ Cuando almacén genera una remisión de tu pedido, aparece arriba, al abrir la s
 
 ### Si te la devuelven
 
-Abre la solicitud, lee el motivo en rojo, toca **Corregir y reenviar**, arregla y vuelve a enviarla. Conserva el mismo número.
+Abre la solicitud y lee el recuadro **Qué te pidieron corregir**. Toca **Corregir y reenviar**: el recuadro sigue arriba mientras arreglas. Después vuelve a enviarla. Conserva el mismo número.
 
-<img src="img/ope_devuelta.png" width="260" alt="Solicitud devuelta, con lo que sigue y el botón Corregir y reenviar">
+<img src="img/ope_devuelta.png" width="260" alt="Solicitud devuelta, con el recuadro Qué te pidieron corregir y el botón Corregir y reenviar">
 
 Puedes cancelar una solicitud mientras nadie la haya firmado: **Cancelar solicitud**, con el motivo.
 

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -58,7 +58,9 @@ describe('Detalle de solicitud (#32)', () => {
     api.get.mockResolvedValue(sol())
     montar()
     expect(await screen.findByRole('heading', { name: 'Solicitud SOL-2030-0001' })).toBeInTheDocument()
-    expect(screen.getByText(/Laura la devolvió .*Falta el tablero/)).toBeInTheDocument()
+    const motivo = screen.getByRole('region', { name: 'Qué te pidieron corregir' })
+    expect(within(motivo).getByText('Falta el tablero')).toBeInTheDocument()
+    expect(motivo).toHaveTextContent(/Laura la devolvió el .*2030/)
     expect(screen.getByText('Cotización')).toBeInTheDocument()
     expect(screen.getByText('1.234.567')).toHaveClass('campo-destacado')
     expect(screen.getByText('12,5')).toBeInTheDocument()
@@ -94,5 +96,69 @@ describe('Detalle de solicitud (#32)', () => {
     await screen.findByText('Devuelta para corrección')
     window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'solicitud.cambio', id: 'u1' } }))
     expect(await screen.findByText('En revisión')).toBeInTheDocument()
+  })
+})
+
+describe('El motivo de la devolución (AUD-122)', () => {
+  beforeEach(async () => {
+    await borrarTodo()
+    vi.clearAllMocks()
+    app.user = { id: 5 }
+  })
+  const caja = (name = 'Qué te pidieron corregir') => screen.findByRole('region', { name })
+  const antes = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('va entre «Te toca a ti» y «Acciones», y no se repite fuera del Historial', async () => {
+    api.get.mockResolvedValue(sol())
+    montar()
+    const motivo = await caja()
+    expect(antes(screen.getByText('Te toca a ti:'), motivo)).toBe(true)
+    expect(antes(motivo, screen.getByRole('heading', { name: 'Acciones' }))).toBe(true)
+    const veces = screen.getAllByText(/Falta el tablero/)
+    expect(veces).toHaveLength(2)
+    expect(motivo).toContainElement(veces[0])
+    expect(veces[1].closest('.historial')).not.toBeNull()
+  })
+
+  it('si la devolvieron varias veces, dice lo último que pidieron y conserva los renglones', async () => {
+    const otra = {
+      por_nombre: 'Marta',
+      comentario: 'Cambia la fecha\ny quita el taladro',
+      fecha: '2030-01-05T15:00:00Z',
+    }
+    api.get.mockResolvedValue(sol({ devoluciones: [...sol().devoluciones, otra] }))
+    montar()
+    const motivo = await caja()
+    expect(motivo.querySelector('.motivo-texto').textContent).toBe(otra.comentario)
+    expect(motivo).toHaveTextContent('Marta la devolvió')
+    expect(motivo).not.toHaveTextContent('Falta el tablero')
+  })
+
+  it('la líder y los demás lo ven con otro título', async () => {
+    app.user = { id: 9 }
+    api.get.mockResolvedValue(sol({ acciones: [] }))
+    montar()
+    expect(await caja('Qué se pidió corregir')).toHaveTextContent('Falta el tablero')
+    expect(screen.queryByText('Qué te pidieron corregir')).toBeNull()
+  })
+
+  it('sin señal sale de la copia del celular', async () => {
+    await guardarDato('solicitud_5_u1', sol())
+    api.get.mockRejectedValue(new ApiError('Sin conexión', 0))
+    montar()
+    expect(await caja()).toHaveTextContent('Falta el tablero')
+  })
+
+  it('desaparece al volver a enviarla y no sale en otros estados', async () => {
+    api.get.mockResolvedValueOnce(sol())
+    montar()
+    await caja()
+    for (const estado of ['EN_REVISION', 'EN_ELABORACION', 'PENDIENTE_AUTORIZACION', 'AUTORIZADA', 'CANCELADA']) {
+      api.get.mockResolvedValueOnce(sol({ estado, estado_nombre: `Ahora ${estado}` }))
+      window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'solicitud.cambio', id: 'u1' } }))
+      await screen.findByText(`Ahora ${estado}`)
+      expect(screen.queryByRole('region', { name: /corregir/ })).toBeNull()
+      expect(screen.getByText(/Falta el tablero/).closest('.historial')).not.toBeNull()
+    }
   })
 })
