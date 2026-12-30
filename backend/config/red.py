@@ -43,3 +43,12 @@ class LimiteUsuario(_PorIp, throttling.UserRateThrottle):
 
 class LimitePorVista(_PorIp, throttling.ScopedRateThrottle):
     pass
+
+
+class LimitePublico(LimiteAnonimo):
+    """Nombre, logo y token CSRF (AUD-91): los pide toda la app al abrir, con sesión o sin ella, y se cuentan aparte.
+
+    Con el límite sin sesión, una oficina entera detrás de una sola IP se quedaba sin logo y sin poder entrar.
+    """
+
+    scope = "publica"

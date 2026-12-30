@@ -9,6 +9,8 @@ from reportlab.pdfgen.canvas import Canvas
 from rest_framework.test import APIClient, APITestCase
 
 from catalogo.models import Material
+from cuentas.permisos import OPERATIVO
+from cuentas.pruebas import usuario
 
 from . import documentos
 from .documentos import remision_de_token, token_qr, vista
@@ -134,7 +136,10 @@ class DocumentosTests(Ayudas, APITestCase):
 
     def test_permisos_y_preparacion(self):
         s, g = self.generada()
-        self.assertEqual(self.como(self.op).get(f"/api/despachos/{g['id']}/pdf/").status_code, 403)
+        # Quien hizo la solicitud ve su PDF; otro operativo, no (AUD-106)
+        self.assertEqual(self.como(self.op).get(f"/api/despachos/{g['id']}/pdf/").status_code, 200)
+        otro = usuario("op9", OPERATIVO)
+        self.assertEqual(self.como(otro).get(f"/api/despachos/{g['id']}/pdf/").status_code, 404)
         p = self.abrir(s)
         self.assertEqual(self.como(self.alm).get(f"/api/despachos/{p['id']}/pdf/").status_code, 404)
         self.assertEqual(self.como(self.alm).get(f"/api/despachos/{g['id']}/pdf/?version=9").status_code, 404)

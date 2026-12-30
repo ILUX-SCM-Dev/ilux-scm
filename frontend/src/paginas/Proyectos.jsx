@@ -4,6 +4,16 @@ import { useApp } from '../contexto.jsx'
 import { useAviso } from '../vivo/useAviso.js'
 import Icono from '../componentes/Icono.jsx'
 import { Campo, ListaBusqueda } from '../componentes/campos/index.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS_CLIENTES = [
+  ['Cliente', 'nombre'],
+  ['NIT', 'corto'],
+  ['Proyectos activos', 'corto'],
+  ['Acciones', 'acciones'],
+]
+
+const COLUMNAS_PROYECTOS = [['Proyecto', 'nombre'], ['Número', 'corto'], ['Cliente'], ['Acciones', 'acciones']]
 
 // Proyectos y clientes (#65, D21): la líder y el administrador los crean, editan y archivan aquí.
 // Nada con historial se borra: se archiva y deja de salir en las listas. La API vuelve a revisarlo todo.
@@ -229,54 +239,40 @@ export default function Proyectos() {
             Ver archivados
           </label>
         </div>
-        <div className="tabla-scroll" role="region" aria-label="Proyectos" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Proyecto</th>
-                <th>Número</th>
-                <th>Cliente</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {proyectos.map((p) => (
-                <tr key={p.id} className={p.archivado ? 'fila-inactiva' : undefined}>
-                  <td>
-                    {p.nombre}
-                    {p.archivado && <span className="pill pill-gray"> Archivado</span>}
-                  </td>
-                  <td>{p.codigo || '—'}</td>
-                  <td>{p.cliente_nombre}</td>
-                  <td>
-                    <div className="fila-izq">
-                      <button
-                        type="button"
-                        className="btn btn-sec"
-                        onClick={() => setEditando({ tipo: 'proyecto', ...p })}
-                      >
-                        Editar
-                      </button>
-                      <button type="button" className="btn btn-sec" onClick={() => archivar('proyecto', p)}>
-                        {p.archivado ? 'Reactivar' : 'Archivar'}
-                      </button>
-                      <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar('proyecto', p)}>
-                        Eliminar
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {!proyectos.length && (
-                <tr>
-                  <td colSpan={4} className="muted">
-                    {verArchivados ? 'No hay proyectos archivados.' : 'No hay proyectos que coincidan.'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Proyectos" columnas={COLUMNAS_PROYECTOS}>
+          {proyectos.map((p) => (
+            <tr key={p.id} className={p.archivado ? 'fila-inactiva' : undefined}>
+              <td>
+                {p.nombre}
+                {p.archivado && <span className="pill pill-gray"> Archivado</span>}
+              </td>
+              <td>
+                <span className="sin-corte">{p.codigo || '—'}</span>
+              </td>
+              <td>{p.cliente_nombre}</td>
+              <td>
+                <div className="fila-izq">
+                  <button type="button" className="btn btn-sec" onClick={() => setEditando({ tipo: 'proyecto', ...p })}>
+                    Editar
+                  </button>
+                  <button type="button" className="btn btn-sec" onClick={() => archivar('proyecto', p)}>
+                    {p.archivado ? 'Reactivar' : 'Archivar'}
+                  </button>
+                  <button type="button" className="btn btn-sec txt-bad" onClick={() => eliminar('proyecto', p)}>
+                    Eliminar
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+          {!proyectos.length && (
+            <tr>
+              <td colSpan={4} className="muted">
+                {verArchivados ? 'No hay proyectos archivados.' : 'No hay proyectos que coincidan.'}
+              </td>
+            </tr>
+          )}
+        </Tabla>
       </section>
 
       <form className="card stack" onSubmit={crearCliente}>
@@ -302,61 +298,45 @@ export default function Proyectos() {
             <Icono n="mas" size={18} /> Crear cliente
           </button>
         </div>
-        <div className="tabla-scroll" role="region" aria-label="Clientes" tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Cliente</th>
-                <th>NIT</th>
-                <th>Proyectos activos</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clientes.map((c) => (
-                <tr key={c.id} className={c.archivado ? 'fila-inactiva' : undefined}>
-                  <td>
-                    {c.nombre}
-                    {c.archivado && <span className="pill pill-gray"> Archivado</span>}
-                  </td>
-                  <td>{c.nit || '—'}</td>
-                  <td>{c.proyectos_activos}</td>
-                  <td>
-                    <div className="fila-izq">
-                      <button
-                        type="button"
-                        className="btn btn-sec"
-                        onClick={() => setEditando({ tipo: 'cliente', ...c })}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sec"
-                        onClick={() => archivar('cliente', c)}
-                        disabled={!c.archivado && c.proyectos_activos > 0}
-                        title={
-                          !c.archivado && c.proyectos_activos > 0 ? 'Archiva primero sus proyectos activos' : undefined
-                        }
-                      >
-                        {c.archivado ? 'Reactivar' : 'Archivar'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sec txt-bad"
-                        onClick={() => eliminar('cliente', c)}
-                        disabled={c.proyectos_activos > 0}
-                        title={c.proyectos_activos > 0 ? 'Tiene proyectos: no se puede eliminar' : undefined}
-                      >
-                        Eliminar
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Clientes" columnas={COLUMNAS_CLIENTES}>
+          {clientes.map((c) => (
+            <tr key={c.id} className={c.archivado ? 'fila-inactiva' : undefined}>
+              <td>
+                {c.nombre}
+                {c.archivado && <span className="pill pill-gray"> Archivado</span>}
+              </td>
+              <td>{c.nit || '—'}</td>
+              <td>{c.proyectos_activos}</td>
+              <td>
+                <div className="fila-izq">
+                  <button type="button" className="btn btn-sec" onClick={() => setEditando({ tipo: 'cliente', ...c })}>
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sec"
+                    onClick={() => archivar('cliente', c)}
+                    disabled={!c.archivado && c.proyectos_activos > 0}
+                    title={
+                      !c.archivado && c.proyectos_activos > 0 ? 'Archiva primero sus proyectos activos' : undefined
+                    }
+                  >
+                    {c.archivado ? 'Reactivar' : 'Archivar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sec txt-bad"
+                    onClick={() => eliminar('cliente', c)}
+                    disabled={c.proyectos_activos > 0}
+                    title={c.proyectos_activos > 0 ? 'Tiene proyectos: no se puede eliminar' : undefined}
+                  >
+                    Eliminar
+                  </button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       </form>
     </div>
   )

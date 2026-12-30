@@ -3,8 +3,19 @@ import { CampoDecimal, CampoEntero, ListaBusqueda } from '../componentes/campos/
 import Icono from '../componentes/Icono.jsx'
 import Scanner from '../componentes/Scanner.jsx'
 import { formatearDecimal } from '../formato.js'
+import { nombrador, unidadEnTexto } from '../nombres.js'
 import { etiquetaUnidad, TIPOS } from '../util.js'
 import { opcionesMaterial } from './formulario.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['#', 'oculto'],
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'unidad'],
+  ['Cantidad', 'cantidad'],
+  ['Acciones', 'acciones'],
+]
 
 // Lo máximo que guarda la base (12 dígitos, 2 decimales)
 const CANTIDAD_MAXIMA = 9999999999.99
@@ -48,9 +59,14 @@ export default function Elementos({
     if (!cantidad || cantidad <= 0) return setError('Escribe una cantidad mayor que cero.')
     if (cantidad > CANTIDAD_MAXIMA) return setError('La cantidad es demasiado grande.')
     if (!material.admite_decimales && !Number.isInteger(cantidad))
-      return setError(`La unidad ${etiquetaUnidad(material.unidad)} no admite decimales.`)
+      return setError(
+        `Escribe un número entero, sin decimales: este elemento se cuenta en ${unidadEnTexto(material.unidad, 2)}.`,
+      )
     const repetido = form.elementos.findIndex((e, i) => e.material === material.id && i !== editando)
-    if (repetido >= 0) return setError(`${material.codigo} ya está en la lista (fila ${repetido + 1}): edítala.`)
+    if (repetido >= 0)
+      return setError(
+        `«${material.nombre}» ya está en la lista, en la fila ${repetido + 1}. Toca «Editar» en esa fila.`,
+      )
     const fila = {
       material: material.id,
       codigo: material.codigo,
@@ -96,6 +112,7 @@ export default function Elementos({
     setError('')
   }
 
+  const nombre = nombrador(form.elementos)
   const CampoCantidad = material && !material.admite_decimales ? CampoEntero : CampoDecimal
 
   return (
@@ -162,60 +179,46 @@ export default function Elementos({
       {camara && <Scanner onCodigo={codigoLeido} onCerrar={() => setCamara(false)} />}
 
       {form.elementos.length > 0 ? (
-        <div className="tabla-scroll" role="region" aria-label={nombreTabla} tabIndex={0}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Código</th>
-                <th>Elemento</th>
-                <th>Unidad</th>
-                <th className="num">Cantidad</th>
-                <th>Acciones</th>
+        <Tabla etiqueta={nombreTabla} columnas={COLUMNAS}>
+          {form.elementos.map((e, i) => {
+            // Se archivó en el catálogo desde que se agregó: el servidor no la dejará enviar así
+            const archivado = catalogo.length > 0 && !porId.has(e.material)
+            const tipo = porId.get(e.material)?.tipo
+            return (
+              <tr key={`${e.material}-${i}`} className={editando === i ? 'fila-activa' : undefined}>
+                <td>{i + 1}</td>
+                <td>{e.codigo}</td>
+                <td>
+                  {e.nombre}
+                  {tipo && tipo !== 'MATERIAL' && <span className="pill pill-gray"> {TIPOS[tipo]}</span>}
+                  {archivado && <span className="pill pill-bad"> Ya no está en el catálogo</span>}
+                </td>
+                <td>{etiquetaUnidad(e.unidad)}</td>
+                <td>{formatearDecimal(e.cantidad)}</td>
+                <td>
+                  <div className="fila-izq">
+                    <button
+                      type="button"
+                      className="btn btn-sec"
+                      aria-label={`Editar ${nombre(e)}`}
+                      onClick={() => editar(i)}
+                    >
+                      Editar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sec txt-bad"
+                      aria-label={`Eliminar ${nombre(e)}`}
+                      onClick={() => eliminar(i)}
+                    >
+                      Eliminar
+                    </button>
+                  </div>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {form.elementos.map((e, i) => {
-                // Se archivó en el catálogo desde que se agregó: el servidor no la dejará enviar así
-                const archivado = catalogo.length > 0 && !porId.has(e.material)
-                const tipo = porId.get(e.material)?.tipo
-                return (
-                  <tr key={`${e.material}-${i}`} className={editando === i ? 'fila-activa' : undefined}>
-                    <td>{i + 1}</td>
-                    <td>{e.codigo}</td>
-                    <td>
-                      {e.nombre}
-                      {tipo && tipo !== 'MATERIAL' && <span className="pill pill-gray"> {TIPOS[tipo]}</span>}
-                      {archivado && <span className="pill pill-bad"> Ya no está en el catálogo</span>}
-                    </td>
-                    <td>{etiquetaUnidad(e.unidad)}</td>
-                    <td className="num">{formatearDecimal(e.cantidad)}</td>
-                    <td>
-                      <div className="fila-izq">
-                        <button
-                          type="button"
-                          className="btn btn-sec"
-                          aria-label={`Editar ${e.codigo}`}
-                          onClick={() => editar(i)}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sec txt-bad"
-                          aria-label={`Eliminar ${e.codigo}`}
-                          onClick={() => eliminar(i)}
-                        >
-                          Eliminar
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+            )
+          })}
+        </Tabla>
       ) : (
         <p className="muted">{vacio}</p>
       )}

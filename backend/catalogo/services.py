@@ -193,9 +193,10 @@ def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False
     filas = analisis.pop("_filas")
     if vista_previa:
         return analisis
-    if analisis["resumen"]["errores"]:
+    if errores := analisis["resumen"]["errores"]:
         raise ErrorImportacion(
-            f"El archivo tiene {analisis['resumen']['errores']} fila(s) con error. Revisa la vista previa y corrígelas."
+            f"El archivo tiene {errores} {'fila' if errores == 1 else 'filas'} con error. "
+            "Revisa la vista previa y corrige el archivo."
         )
     a_archivar = analisis["resumen"]["a_archivar"]
     if desactivar_faltantes and a_archivar and confirmar_archivar is not NO_EXIGIR:
@@ -205,8 +206,8 @@ def importar(origen, nombre=None, desactivar_faltantes=False, vista_previa=False
             confirmado = None
         if confirmado != a_archivar:
             raise ErrorImportacion(
-                f"Se archivarían {a_archivar} elemento(s) que no están en el archivo. Revisa la vista previa y "
-                "confirma ese número para aplicar.",
+                f"Se archivarían {a_archivar} {'elemento' if a_archivar == 1 else 'elementos'} que no vienen en el "
+                "archivo. Revisa la vista previa y confirma ese número para aplicar.",
                 codigo="confirmar_archivado",
             )
     existentes = {m.codigo: m for m in Material.objects.all()}

@@ -13,6 +13,18 @@ import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solic
 import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
+import QueSigue from '../componentes/QueSigue.jsx'
+import { sigueSolicitud } from '../queSigue.js'
+import Tabla from '../componentes/Tabla.jsx'
+
+const COLUMNAS = [
+  ['#', 'oculto'],
+  ['Código', 'corto'],
+  ['Elemento', 'nombre'],
+  ['Unidad', 'unidad'],
+  ['Cantidad', 'cantidad'],
+]
 
 function Dato({ t, destacado, children }) {
   return (
@@ -129,9 +141,7 @@ export default function DetalleSolicitud() {
         <div>
           <h1>Solicitud {s.numero_mostrado}</h1>
           <p className="muted">
-            <span className={`pill ${['DEVUELTA', 'CANCELADA'].includes(s.estado) ? 'pill-bad' : 'pill-gray'}`}>
-              {s.estado_nombre}
-            </span>{' '}
+            <Estado estado={s.estado} nombre={s.estado_nombre} />{' '}
             {s.tipo_cotizacion && <span className="pill pill-amber">Cotización</span>} Creada {fmtFecha(s.creada_en)}
             {s.enviada_en ? ` · enviada ${fmtFecha(s.enviada_en)}` : ''}
           </p>
@@ -141,10 +151,10 @@ export default function DetalleSolicitud() {
           {s.numero && (
             <>
               <button type="button" className="btn btn-sec" onClick={() => bajar('pdf')} disabled={!online}>
-                PDF
+                <Icono n="pdf" size={18} /> PDF de la solicitud
               </button>
               <button type="button" className="btn btn-sec" onClick={() => bajar('excel')} disabled={!online}>
-                Excel
+                <Icono n="excel" size={18} /> Excel de la solicitud
               </button>
             </>
           )}
@@ -155,6 +165,9 @@ export default function DetalleSolicitud() {
           )}
         </div>
       </div>
+      <QueSigue sigue={sigueSolicitud(s, { id: user.id, almacen: puede('remision.preparar') })} />
+      {/* AUD-115: las remisiones van cerca del estado; al operativo le importa cuál puede recibir */}
+      <DespachosDeSolicitud s={s} onCambio={cargar} />
       <AccionesRevision
         s={s}
         onHecho={hecho}
@@ -162,7 +175,6 @@ export default function DetalleSolicitud() {
         editando={modificando}
         onModificar={() => setModificando(true)}
       />
-      <DespachosDeSolicitud s={s} onCambio={cargar} />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'DEVUELTA' && devolucion && (
@@ -195,37 +207,24 @@ export default function DetalleSolicitud() {
 
           <section className="card stack-sm" aria-labelledby="det-elementos">
             <h2 id="det-elementos">Elementos</h2>
-            <div className="tabla-scroll" role="region" aria-label="Elementos" tabIndex={0}>
-              <table className="tabla">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Código</th>
-                    <th>Elemento</th>
-                    <th>Unidad</th>
-                    <th className="num">Cantidad</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.elementos.map((e, i) => (
-                    <tr key={e.id ?? i}>
-                      <td>{i + 1}</td>
-                      <td>{e.codigo}</td>
-                      <td>{e.nombre}</td>
-                      <td>{etiquetaUnidad(e.unidad)}</td>
-                      <td className="num">{formatearDecimal(Number(e.cantidad))}</td>
-                    </tr>
-                  ))}
-                  {!s.elementos.length && (
-                    <tr>
-                      <td colSpan={5} className="muted">
-                        Sin elementos.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <Tabla etiqueta="Elementos" columnas={COLUMNAS}>
+              {s.elementos.map((e, i) => (
+                <tr key={e.id ?? i}>
+                  <td>{i + 1}</td>
+                  <td>{e.codigo}</td>
+                  <td>{e.nombre}</td>
+                  <td>{etiquetaUnidad(e.unidad)}</td>
+                  <td>{formatearDecimal(Number(e.cantidad))}</td>
+                </tr>
+              ))}
+              {!s.elementos.length && (
+                <tr>
+                  <td colSpan={5} className="muted">
+                    Sin elementos.
+                  </td>
+                </tr>
+              )}
+            </Tabla>
           </section>
 
           {(s.actividades.length > 0 || s.observaciones) && (

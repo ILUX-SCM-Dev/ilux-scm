@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import basicSsl from '@vitejs/plugin-basic-ssl'
+import { CACHE_LOGO } from './src/cacheLogo.js'
 
 // npm run dev        -> http://localhost:5173 (proxy a Django en :8000)
 // npm run dev:https  -> https://<ip-del-pc>:5173 (necesario para usar la cámara desde el celular)
@@ -30,6 +31,7 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         navigateFallbackDenylist: [/^\/api/, /^\/admin/, /^\/static/],
         globPatterns: ['**/*.{js,css,html,png,svg,woff2,webmanifest}'],
+        runtimeCaching: [CACHE_LOGO],
       },
     }),
     mode === 'https' ? basicSsl() : null,

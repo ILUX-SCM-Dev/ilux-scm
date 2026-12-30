@@ -8,6 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.red import LimitePublico
 from cuentas.permisos import Puede, PuedeEscribir
 
 from . import consecutivos, servicios
@@ -41,12 +42,20 @@ class UnidadSerializer(serializers.ModelSerializer):
 
 def datos_publicos(e):
     """Lo que ve cualquiera, incluso sin sesión (pantalla de inicio de sesión y verificación del QR)."""
-    return {"nombre": e.nombre, "color_principal": e.color_principal, "tiene_logo": e.tiene_logo, "version": e.version}
+    return {
+        "nombre": e.nombre,
+        "color_principal": e.color_principal,
+        "tiene_logo": e.tiene_logo,
+        "logo": e.huella_logo,
+        "falta_identidad": e.falta_identidad,
+        "version": e.version,
+    }
 
 
 class PublicaView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = [LimitePublico]
 
     def get(self, request):
         return Response(datos_publicos(Empresa.actual()))
@@ -79,11 +88,14 @@ class LogoView(APIView):
     def get_authenticators(self):
         return [] if self.request.method == "GET" else super().get_authenticators()
 
+    def get_throttles(self):
+        return [LimitePublico()] if self.request.method == "GET" else super().get_throttles()
+
     def get(self, request):
         e = Empresa.actual()
         if not e.logo:
             return HttpResponse(status=status.HTTP_404_NOT_FOUND)
-        etag = quote_etag(f"logo-{e.version}")
+        etag = quote_etag(f"logo-{e.huella_logo}")
         if request.headers.get("If-None-Match") == etag:
             return HttpResponse(status=status.HTTP_304_NOT_MODIFIED)
         resp = HttpResponse(bytes(e.logo), content_type=e.logo_tipo)

@@ -39,7 +39,7 @@ export default function Campana() {
         type="button"
         className="btn-salir"
         aria-expanded={abierta}
-        aria-label={n ? `Notificaciones: ${n} sin leer` : 'Notificaciones'}
+        aria-label={n ? `Avisos: ${n} sin leer` : 'Avisos'}
         onClick={() => setAbierta((a) => !a)}
       >
         <Icono n="campana" size={18} />
@@ -50,17 +50,17 @@ export default function Campana() {
         )}
       </button>
       {abierta && (
-        <div className="campana-panel" role="dialog" aria-label="Notificaciones">
+        <div className="campana-panel" role="dialog" aria-label="Avisos">
           <div className="fila-entre">
-            <strong>Notificaciones</strong>
+            <strong>Avisos</strong>
             {n > 0 && (
               <button type="button" className="btn btn-sec" onClick={() => marcarLeidas()}>
-                Marcar todas como leídas
+                Marcar todos como leídos
               </button>
             )}
           </div>
           {notificaciones.results.length === 0 ? (
-            <p className="muted">No tienes notificaciones.</p>
+            <p className="muted">No tienes avisos.</p>
           ) : (
             <ul className="campana-lista">
               {notificaciones.results.map((x) => (
@@ -68,7 +68,12 @@ export default function Campana() {
                   <button type="button" className={x.leida_en ? 'leida' : 'nueva'} onClick={() => abrir(x)}>
                     <span>
                       {x.texto}
-                      {x.numero ? ` · ${x.numero}` : ''}
+                      {x.numero && (
+                        <>
+                          {' · '}
+                          <span className="sin-corte">{x.numero}</span>
+                        </>
+                      )}
                     </span>
                     <small>{fmtFecha(x.creada)}</small>
                   </button>

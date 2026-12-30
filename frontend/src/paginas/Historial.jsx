@@ -6,6 +6,22 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { fmtFecha } from '../util.js'
 import { CADA_LISTA, useAviso } from '../vivo/useAviso.js'
+import Estado from '../componentes/Estado.jsx'
+import Tabla from '../componentes/Tabla.jsx'
+import { useFiltrosUrl } from '../useFiltrosUrl.js'
+import FiltrosPuestos from '../componentes/FiltrosPuestos.jsx'
+import { FECHAS_REMISION, puestos, vaciosDe } from '../componentes/filtrosPuestos.js'
+import { formatearEntero } from '../formato.js'
+
+const COLUMNAS = [
+  ['Número', 'numero'],
+  ['Solicitud'],
+  ['Proyecto'],
+  ['Generada'],
+  ['Conductor'],
+  ['Recibida'],
+  ['Estado', 'estado'],
+]
 
 // Historial de remisiones (#46): las remisiones nuevas (#40–#50), ya generadas. Cada fila abre su detalle, con el
 // PDF, el Excel, las versiones y la recepción. Reemplaza el historial de la remisión del prototipo
@@ -28,11 +44,12 @@ const VACIO = {
   hasta: '',
   recibida_desde: '',
   recibida_hasta: '',
+  ...vaciosDe(FECHAS_REMISION), // llegan con las cifras del tablero (D32)
 }
 
 export default function Historial() {
   const { maestros } = useApp()
-  const [f, setF] = useState(VACIO)
+  const [f, setF] = useFiltrosUrl(VACIO)
   const [datos, setDatos] = useState({ results: [], count: 0, next: null })
   const [cargando, setCargando] = useState(true)
   const [verFiltros, setVerFiltros] = useState(false)
@@ -175,7 +192,13 @@ export default function Historial() {
             <input type="date" value={f.recibida_hasta} onChange={set('recibida_hasta')} />
           </label>
         </div>
+        <FiltrosPuestos lista={puestos(f, FECHAS_REMISION)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>
+      {datos.count > 0 && (
+        <p className="muted">
+          {formatearEntero(datos.count)} {datos.count === 1 ? 'remisión' : 'remisiones'}
+        </p>
+      )}
       {error && (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />
@@ -190,48 +213,35 @@ export default function Historial() {
         </div>
       )}
       {datos.results.length > 0 && (
-        <div className="tabla-scroll" role="region" aria-label="Remisiones" tabIndex={0} aria-busy={cargando}>
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th>Número</th>
-                <th>Solicitud</th>
-                <th>Proyecto</th>
-                <th>Generada</th>
-                <th>Conductor</th>
-                <th>Recibida</th>
-                <th>Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {datos.results.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <Link to={`/despachos/${r.id}`}>{r.numero_texto}</Link>
-                  </td>
-                  <td>{r.solicitud_numero}</td>
-                  <td>{r.proyecto_nombre}</td>
-                  <td>{fmtFecha(r.generada_en)}</td>
-                  <td>{r.conductor || '—'}</td>
-                  <td>
-                    {r.recibida_por_nombre ? (
-                      <>
-                        {r.recibida_por_nombre}
-                        <br />
-                        <small className="muted">{fmtFecha(r.recibida_el)}</small>
-                      </>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td>
-                    <span className="pill pill-gray">{r.estado_nombre}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Tabla etiqueta="Remisiones" columnas={COLUMNAS} ocupada={cargando}>
+          {datos.results.map((r) => (
+            <tr key={r.id}>
+              <td>
+                <Link to={`/despachos/${r.id}`}>{r.numero_texto}</Link>
+              </td>
+              <td>
+                <span className="sin-corte">{r.solicitud_numero}</span>
+              </td>
+              <td>{r.proyecto_nombre}</td>
+              <td>{fmtFecha(r.generada_en)}</td>
+              <td>{r.conductor || '—'}</td>
+              <td>
+                {r.recibida_por_nombre ? (
+                  <>
+                    {r.recibida_por_nombre}
+                    <br />
+                    <small className="muted">{fmtFecha(r.recibida_el)}</small>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </td>
+              <td>
+                <Estado estado={r.estado} nombre={r.estado_nombre} />
+              </td>
+            </tr>
+          ))}
+        </Tabla>
       )}
       {datos.next && (
         <button className="btn btn-sec" onClick={mas}>

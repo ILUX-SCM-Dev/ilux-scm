@@ -6,8 +6,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const permisos = new Set(['remision.ver_todas', 'remision.preparar'])
 const app = { online: true, avisar: vi.fn(), puede: (p) => permisos.has(p) }
 vi.mock('../contexto.jsx', () => ({ useApp: () => app }))
-const { api } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn() } }))
-vi.mock('../api.js', async (orig) => ({ ...(await orig()), api }))
+const { api, descargar } = vi.hoisted(() => ({ api: { get: vi.fn(), post: vi.fn() }, descargar: vi.fn() }))
+vi.mock('../api.js', async (orig) => ({ ...(await orig()), api, descargar }))
 const { default: DespachosDeSolicitud } = await import('./DespachosDeSolicitud.jsx')
 
 // Lista de despachos y saldo, según la ruta
@@ -56,7 +56,7 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     ])
     montar(sol('EN_PROCESO_DESPACHO'))
     expect(await screen.findByRole('button', { name: /Seguir preparando/ })).toBeInTheDocument()
-    expect(screen.getByText(/En preparación · 2 elementos · Andrés/)).toBeInTheDocument()
+    expect(screen.getByRole('listitem')).toHaveTextContent(/Todavía no se puede recibir.*2 elementos · Andrés/)
   })
 
   it('la líder ve los despachos pero no prepara', async () => {
@@ -123,6 +123,32 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     permisos.add('remision.ver_todas')
   })
 
+  it('AUD-106: el operativo ve las remisiones de su solicitud, con conductor, estado y PDF, sin acciones', async () => {
+    permisos.clear()
+    permisos.add('remision.ver_propias')
+    descargar.mockResolvedValue()
+    rutas([
+      {
+        id: 'r1',
+        numero_texto: '5121',
+        estado: 'DESPACHADA',
+        estado_nombre: 'Despachada',
+        conductor: 'Luis',
+        total_elementos: 2,
+        creada_por_nombre: 'Andrés',
+        generada_en: '2030-01-03T10:00:00Z',
+      },
+    ])
+    montar(sol('EN_PROCESO_DESPACHO'))
+    expect(await screen.findByRole('link', { name: 'Remisión 5121' })).toHaveAttribute('href', '/despachos/r1')
+    expect(screen.getByRole('listitem')).toHaveTextContent(/Despachada ?Ya se puede recibir\..*la lleva Luis/) // AUD-115
+    await userEvent.click(screen.getByRole('button', { name: 'PDF de la remisión 5121' }))
+    expect(descargar).toHaveBeenCalledWith('/despachos/r1/pdf/')
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    permisos.clear()
+    permisos.add('remision.ver_todas')
+  })
+
   it('cerrar el despacho con algo pendiente pide motivo y manda la versión de la solicitud', async () => {
     const onCambio = vi.fn()
     rutas([], {
@@ -136,7 +162,8 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     montar(sol('EN_PROCESO_DESPACHO'), onCambio)
     await userEvent.click(await screen.findByRole('button', { name: 'Cerrar despacho' }))
     const d = screen.getByRole('dialog')
-    expect(within(d).getByText(/Queda sin enviar: 200 × 4/)).toBeInTheDocument()
+    expect(within(d).getByText('Queda sin enviar:')).toBeInTheDocument()
+    expect(within(d).getByRole('listitem')).toHaveTextContent('Tubo: 4 UND') // AUD-112: por su nombre
     await userEvent.click(within(d).getByRole('button', { name: 'Cerrar despacho' }))
     expect(within(d).getByRole('alert')).toHaveTextContent('escribe por qué')
     expect(api.post).not.toHaveBeenCalled()
@@ -178,7 +205,8 @@ describe('Despacho en el detalle de la solicitud (#40)', () => {
     // Despachar no sube la versión, pero llega el aviso de esa remisión
     rutas([{ ...r1, estado: 'DESPACHADA', estado_nombre: 'Despachada', conductor: 'Ana' }], saldo('30'))
     window.dispatchEvent(new CustomEvent('ilux:aviso', { detail: { tipo: 'remision.cambio', id: 'r1' } }))
-    expect(await screen.findByText(/Despachada · lleva Ana/)).toBeInTheDocument()
+    expect(await screen.findByText('Despachada')).toHaveClass('estado')
+    expect(screen.getByRole('listitem')).toHaveTextContent(/Ya se puede recibir\..*1 elemento · la lleva Ana/) // AUD-111
   })
 
   it('AUD-38: una respuesta vieja que llega tarde no pisa el saldo nuevo', async () => {

@@ -87,6 +87,17 @@ python manage.py runserver                # http://localhost:8000 (también sirv
 python manage.py importar_catalogo data/BASE_DE_DATOS_MATERIAL.xls
 ```
 
+**Nombre y logo de la empresa:** tampoco están en el repositorio. Para que la demo no salga como «Mi empresa» cada vez que se recrea la base, guarda en `backend/data/` estos dos archivos antes de `cargar_demo`:
+
+- `empresa.json`: los datos, con la forma de [`docs/operacion/ejemplos/empresa.json`](docs/operacion/ejemplos/empresa.json).
+- `logo.png`: el logo, de hasta 512 KB.
+
+`cargar_demo` los usa solo si la empresa no tiene nombre ni logo: nunca cambia lo que ya se configuró. Para ponerlos en cualquier otro momento:
+
+```bash
+python manage.py configurar_empresa data/empresa.json --logo data/logo.png --usuario admin
+```
+
 ### Front en modo desarrollo
 
 ```bash
@@ -135,7 +146,7 @@ GitHub lo aplica solo en la vista de *blame*.
 - Punto de entrada, alcance y estado actual: [`docs/PRD.md`](docs/PRD.md). Reglas para programar (personas o Claude Code): [`CLAUDE.md`](CLAUDE.md).
 - Flujo con ramas, PR y CI, revisión y definición de terminado: [`docs/flujo-de-trabajo.md`](docs/flujo-de-trabajo.md).
 - Qué hace la V1 y el roadmap: [`docs/requerimientos-v1.md`](docs/requerimientos-v1.md).
-- Decisiones D1–D31 y preguntas a ILUX (P1–P12): [`docs/decisiones.md`](docs/decisiones.md).
+- Decisiones D1–D33 y preguntas a ILUX (P1–P12): [`docs/decisiones.md`](docs/decisiones.md).
 - Diseño (modelo de datos, estados, permisos, API, eventos, sin conexión): [`docs/diseno/`](docs/diseno/README.md).
 - Arquitectura: [`docs/adr/`](docs/adr/README.md).
 - Diseño visual del front (marca, colores, accesibilidad): [`frontend/DISENO.md`](frontend/DISENO.md).

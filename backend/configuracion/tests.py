@@ -94,7 +94,15 @@ class EmpresaTests(Base):
 
     def test_datos_publicos_sin_sesion(self):
         d = APIClient().get("/api/configuracion/publica/").json()
-        self.assertEqual(set(d), {"nombre", "color_principal", "tiene_logo", "version"})
+        self.assertEqual(set(d), {"nombre", "color_principal", "tiene_logo", "logo", "falta_identidad", "version"})
+
+    def test_dice_que_falta_de_la_identidad(self):
+        falta = lambda: APIClient().get("/api/configuracion/publica/").json()["falta_identidad"]  # noqa: E731
+        self.assertEqual(falta(), ["nombre", "logo"])
+        self.admin.patch("/api/configuracion/", {"nombre": "Empresa Demo", "version": 0}, format="json")
+        self.assertEqual(falta(), ["logo"])
+        self.admin.put("/api/configuracion/logo/", {"logo": imagen()}, format="multipart")
+        self.assertEqual(falta(), [])
 
 
 class LogoTests(Base):
@@ -109,6 +117,18 @@ class LogoTests(Base):
         self.assertEqual(self.admin.delete("/api/configuracion/logo/").status_code, 200)
         self.assertFalse(Empresa.actual().tiene_logo)
         self.assertEqual(Registro.objects.filter(accion=Registro.Accion.CONFIGURAR).count(), 2)
+
+    def test_un_logo_distinto_con_la_misma_version_no_se_confunde_con_el_anterior(self):
+        """AUD-87: al recrear la base la versión vuelve a empezar y el navegador mostraba el logo viejo."""
+        vistos = []
+        for lado in (200, 300):
+            self.admin.put("/api/configuracion/logo/", {"logo": imagen(lado=lado)}, format="multipart")
+            Empresa.objects.update(version=1)
+            r = APIClient().get("/api/configuracion/logo/")
+            vistos.append((APIClient().get("/api/configuracion/publica/").json()["logo"], r["ETag"]))
+        self.assertNotEqual(vistos[0][0], vistos[1][0])
+        r = APIClient().get("/api/configuracion/logo/", HTTP_IF_NONE_MATCH=vistos[0][1])
+        self.assertEqual(r.status_code, 200)
 
     def test_rechaza_lo_que_no_es_imagen_o_es_muy_grande(self):
         falso = SimpleUploadedFile("logo.png", b"<svg onload=alert(1)>", content_type="image/png")
