@@ -5,3 +5,8 @@ class ConfiguracionConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
     name = "configuracion"
     verbose_name = "Configuración"
+
+    def ready(self):
+        from .busqueda import instalar
+
+        instalar()

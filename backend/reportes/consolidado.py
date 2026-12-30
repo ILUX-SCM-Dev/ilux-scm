@@ -95,7 +95,7 @@ def solicitudes(usuario, f):
     # (AUD-55). Con un .filter() por cada uno, el conductor podía ser de una remisión y el receptor de otra.
     de_la_remision = {}
     if f.get("conductor"):
-        de_la_remision["conductor__icontains"] = f["conductor"]
+        de_la_remision["conductor__busca"] = f["conductor"]
     if f.get("receptor"):
         de_la_remision["recepcion__receptor_id"] = f["receptor"]
     if de_la_remision:
@@ -132,7 +132,7 @@ def remisiones(f):
     if f.get("servicio"):
         qs = qs.filter(solicitud__numero_servicio=f["servicio"])
     if f.get("conductor"):
-        qs = qs.filter(conductor__icontains=f["conductor"])
+        qs = qs.filter(conductor__busca=f["conductor"])
     if f.get("receptor"):
         qs = qs.filter(recepcion__receptor_id=f["receptor"])
     estados = [e for e in f.get("estado", []) if e in ESTADOS_REMISION]

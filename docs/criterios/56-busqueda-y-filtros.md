@@ -7,6 +7,7 @@ Respuestas del equipo (23 dic):
 - Un filtro inválido responde 400.
 - Los filtros no van en la dirección de la página.
 - Consultar no queda en la bitácora.
+- Buscar da lo mismo con o sin tildes y con mayúsculas o minúsculas, con señal y sin señal: «estacion» encuentra «Estación» y al revés (AUD-121, #326).
 
 ## Parte 1 · Solicitudes (#170)
 
