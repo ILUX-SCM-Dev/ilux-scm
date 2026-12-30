@@ -4,13 +4,17 @@
 regla que `normalizar()` en `frontend/src/formato.js`, para que buscar con señal y sin señal dé lo mismo; los casos que
 revisan las dos están en `frontend/src/pruebas/busqueda.json`.
 
+Con varias palabras (AUD-136) se usa `en_alguno(texto, campos…)`: cada una tiene que estar en alguno de los campos, en
+cualquier orden, como hace `coincide()` en el celular. «Operativo Demo» encuentra a quien tiene el nombre en un campo y
+el apellido en otro.
+
 La cuenta la hace PostgreSQL al buscar: no pide extensión ni migración, y los datos guardados no cambian. Es solo para
 buscar: las reglas de duplicados siguen con `iexact`.
 """
 
 import unicodedata
 
-from django.db.models import CharField, TextField, Transform
+from django.db.models import CharField, Q, TextField, Transform
 from django.db.models.lookups import Contains
 
 MARCAS = "\u0300-\u036f"  # las tildes, la virgulilla de la ñ y la diéresis, ya separadas de su letra (NFD)
@@ -38,6 +42,19 @@ class Busca(Contains):
 
     def __init__(self, lhs, rhs):
         super().__init__(SinTildes(lhs), normalizar(rhs))
+
+
+def en_alguno(texto, *campos, ademas=None):
+    """Q: todas las palabras de `texto` aparecen, cada una en alguno de los `campos`. Sin texto, no filtra.
+
+    `ademas(palabra)` devuelve otro Q que también vale para esa palabra, o None (por ejemplo, el número exacto)."""
+    todas = Q()
+    for palabra in dict.fromkeys((texto or "").split()):
+        una = (ademas and ademas(palabra)) or Q()
+        for campo in campos:
+            una |= Q(**{f"{campo}__busca": palabra})
+        todas &= una
+    return todas
 
 
 def instalar():

@@ -9,6 +9,7 @@ from io import BytesIO
 from pathlib import Path
 
 from django.utils import timezone
+from PIL import Image as Imagen
 from reportlab.graphics import renderPDF  # noqa: F401  (necesario para el widget QR)
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
@@ -20,6 +21,7 @@ from reportlab.lib.units import mm
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, Paragraph
 
 ASSETS = Path(__file__).resolve().parent / "assets"
 
@@ -112,11 +114,26 @@ def _formato(empresa, documento="remision"):
     return " · ".join(partes)
 
 
+def imagen_firma(guardada, ancho, alto):
+    """La firma para el documento, o un texto si no está o está dañada (AUD-130). ReportLab abre la imagen después, al
+    armar el PDF, cuando ya no hay quien ataje el error: por eso se abre completa aquí."""
+    try:
+        if guardada is not None:
+            png = bytes(guardada.png)
+            Imagen.open(BytesIO(png)).load()
+            return Image(BytesIO(png), width=ancho, height=alto, kind="proportional", hAlign="LEFT")
+    except Exception:  # noqa: BLE001  (una imagen dañada no impide el documento)
+        pass
+    # También las firmas viejas cuyo archivo no estaba al pasarlas a la base (#156)
+    return Paragraph("(imagen de la firma no disponible)", ST["peq"])
+
+
 def _logo(empresa):
     """ImageReader del logo configurado, o None."""
     if not empresa.logo:
         return None
     try:
+        Imagen.open(BytesIO(bytes(empresa.logo))).load()
         return ImageReader(BytesIO(bytes(empresa.logo)))
     except Exception:  # noqa: BLE001  (un logo dañado no debe impedir el PDF)
         return None

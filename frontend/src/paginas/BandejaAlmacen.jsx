@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api.js'
 import CamposFiltro from '../componentes/CamposFiltro.jsx'
+import EsperaPorTi from '../componentes/EsperaPorTi.jsx'
 import { FILTROS_VACIOS, hayFiltros, ponerFiltros } from '../componentes/filtrosSolicitudes.js'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
@@ -97,6 +98,7 @@ export default function BandejaAlmacen() {
         <h1>Bandeja de almacén</h1>
         <p className="muted">Solicitudes autorizadas, la que se necesita antes primero. Las nuevas llegan solas.</p>
       </div>
+      <EsperaPorTi />
       <section className="card filtros">
         <label className="filtro-buscar">
           Buscar

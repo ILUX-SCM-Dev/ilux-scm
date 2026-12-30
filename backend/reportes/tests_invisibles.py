@@ -109,5 +109,5 @@ class EntradaTests(Base, APITestCase):
         f.name = "cat.csv"
         r = self.como(self.lider).post("/api/catalogo/importar/", {"archivo": f}, format="multipart")
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(Material.objects.get(codigo="777").nombre, "Cinta roja")
-        self.assertEqual(Material.objects.get(codigo="778").nombre, "Tubo\nazul")
+        self.assertEqual(Material.objects.get(codigo="777").nombre, "CINTA ROJA")  # en mayúscula desde AUD-137
+        self.assertEqual(Material.objects.get(codigo="778").nombre, "TUBO\nAZUL")

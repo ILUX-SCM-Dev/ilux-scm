@@ -141,7 +141,7 @@ export default function PanelSolicitudes() {
               <option value="0">Sin cotización</option>
             </select>
           </label>
-          <CamposFiltro f={f} cambiar={setF} />
+          <CamposFiltro f={f} cambiar={setF} conArchivados />
         </div>
         <FiltrosPuestos lista={puestos(f, FECHAS_SOLICITUD)} onQuitar={(q) => setF({ ...f, ...q })} />
       </section>
