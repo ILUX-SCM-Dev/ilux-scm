@@ -19,7 +19,7 @@ from cuentas.permisos import PERFILES
 from proyectos.models import Cliente, Proyecto
 from recepcion.models import RecepcionElemento
 from remisiones.models import ElementoRemision, Remision
-from reportes.excel_seguro import agregar_fila
+from reportes.excel_seguro import agregar_fila, texto_excel
 
 
 def _f(valor):
@@ -45,7 +45,7 @@ def exportar_todo():
     e = Empresa.actual()
     wb = Workbook()
     wb.remove(wb.active)
-    wb.properties.creator = e.nombre
+    wb.properties.creator = texto_excel(e.nombre)
 
     _hoja(
         wb,
