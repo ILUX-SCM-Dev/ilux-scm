@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { descargar } from '../api.js'
 import HistorialCambios from '../componentes/HistorialCambios.jsx'
 import Icono from '../componentes/Icono.jsx'
+import MotivoDevolucion from '../componentes/MotivoDevolucion.jsx'
 import DespachosDeSolicitud from '../despacho/DespachosDeSolicitud.jsx'
 import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
@@ -133,10 +134,9 @@ export default function DetalleSolicitud() {
   if (!s) return <p className="muted">Cargando…</p>
 
   const editable = s.acciones?.includes('editar') && s.solicitante === user.id
-  const devolucion = s.devoluciones?.at(-1)
   const tipos = TIPOS_SOLICITUD.filter(([k]) => s[k]).map(([, t]) => t)
   return (
-    <div className="stack">
+    <div className="stack letra-16">
       <div className="cab-pagina fila-entre">
         <div>
           <h1>Solicitud {s.numero_mostrado}</h1>
@@ -166,6 +166,7 @@ export default function DetalleSolicitud() {
         </div>
       </div>
       <QueSigue sigue={sigueSolicitud(s, { id: user.id, almacen: puede('remision.preparar') })} />
+      {s.estado === 'DEVUELTA' && <MotivoDevolucion devoluciones={s.devoluciones} propia={s.solicitante === user.id} />}
       {/* AUD-115: las remisiones van cerca del estado; al operativo le importa cuál puede recibir */}
       <DespachosDeSolicitud s={s} onCambio={cargar} />
       <AccionesRevision
@@ -177,12 +178,6 @@ export default function DetalleSolicitud() {
       />
       {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
-      {s.estado === 'DEVUELTA' && devolucion && (
-        <p className="msg-error" role="status">
-          <Icono n="alerta" size={18} />
-          {devolucion.por_nombre} la devolvió el {fmtFecha(devolucion.fecha)}: «{devolucion.comentario}»
-        </p>
-      )}
       {s.estado === 'CANCELADA' && s.motivo_cancelacion && (
         <p className="msg-error" role="status">
           Cancelada: «{s.motivo_cancelacion}»

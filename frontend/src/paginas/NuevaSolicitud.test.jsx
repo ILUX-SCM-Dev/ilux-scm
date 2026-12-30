@@ -142,7 +142,13 @@ describe('Nueva solicitud: guardar y enviar (#31)', () => {
       devoluciones: [{ por_nombre: 'Laura', comentario: 'Falta el tablero', fecha: '2030-01-02T15:00:00Z' }],
     })
     montar()
-    expect(await screen.findByText(/Laura la devolvió .*Falta el tablero/)).toBeInTheDocument()
+    // La misma caja del detalle, arriba del formulario (AUD-122)
+    const motivo = await screen.findByRole('region', { name: 'Qué te pidieron corregir' })
+    expect(motivo).toHaveTextContent('Falta el tablero')
+    expect(motivo).toHaveTextContent('Laura la devolvió')
+    expect(motivo.compareDocumentPosition(screen.getByLabelText('Observaciones'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     expect(screen.getByRole('heading', { name: 'Solicitud SOL-2030-0002' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Reenviar a revisión' })).toBeInTheDocument()
   })

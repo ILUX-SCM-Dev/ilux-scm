@@ -1,6 +1,9 @@
 from rest_framework import serializers
+from rest_framework.validators import UniqueValidator
 
 from .models import Cliente, Proyecto
+
+CLIENTE_REPETIDO = "Ya existe un cliente con ese nombre."
 
 
 class ClienteSerializer(serializers.ModelSerializer):
@@ -10,6 +13,8 @@ class ClienteSerializer(serializers.ModelSerializer):
         model = Cliente
         fields = ["id", "nombre", "nit", "archivado", "proyectos_activos", "version"]
         read_only_fields = ["version"]
+        # El mismo mensaje de `validate_nombre`: el de Django dice «un/a cliente con este/a nombre» (AUD-124)
+        extra_kwargs = {"nombre": {"validators": [UniqueValidator(Cliente.objects.all(), message=CLIENTE_REPETIDO)]}}
 
     def get_proyectos_activos(self, obj):
         n = getattr(obj, "n_activos", None)
@@ -21,7 +26,7 @@ class ClienteSerializer(serializers.ModelSerializer):
         if self.instance:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise serializers.ValidationError("Ya existe un cliente con ese nombre.")
+            raise serializers.ValidationError(CLIENTE_REPETIDO)
         return v
 
     def validate_nit(self, v):

@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { numeroPorCorregir } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
+import MotivoDevolucion from '../componentes/MotivoDevolucion.jsx'
 import { useApp } from '../contexto.jsx'
 import { accionEnviar, accionGuardar } from '../solicitudes/acciones.js'
 import Elementos from '../solicitudes/Elementos.jsx'
 import InfoGeneral from '../solicitudes/InfoGeneral.jsx'
 import InfoOperativa from '../solicitudes/InfoOperativa.jsx'
 import { borrarEnCurso, faltantes, guardarEnCurso, leerEnCurso, solicitudVacia } from '../solicitudes/formulario.js'
-import { fmtFecha } from '../util.js'
 
 // Solicitud en elaboración o devuelta (§6): información general (#28), elementos (#29), información operativa
 // (#30), guardar borrador y enviar a la líder (#31). Funciona sin señal: lo escrito vive en el celular y lo que se
@@ -137,9 +137,8 @@ export default function NuevaSolicitud() {
 
   if (!form) return <p className="muted">Cargando…</p>
   const devuelta = form.estado === 'DEVUELTA'
-  const ultimaDevolucion = form.devoluciones.at(-1)
   return (
-    <div className="stack" ref={pantalla}>
+    <div className="stack letra-16" ref={pantalla}>
       <div className="cab-pagina">
         <h1>{form.version == null ? 'Nueva solicitud' : `Solicitud ${form.numero || 'Provisional'}`}</h1>
         <p className="muted">
@@ -148,13 +147,7 @@ export default function NuevaSolicitud() {
           {form.sinGuardar ? ' · Cambios sin guardar (se conservan en este celular)' : ''}
         </p>
       </div>
-      {devuelta && ultimaDevolucion && (
-        <p className="msg-error" role="status">
-          <Icono n="alerta" size={18} />
-          {ultimaDevolucion.por_nombre} la devolvió el {fmtFecha(ultimaDevolucion.fecha)}: «
-          {ultimaDevolucion.comentario}»
-        </p>
-      )}
+      {devuelta && <MotivoDevolucion devoluciones={form.devoluciones} propia />}
       <InfoGeneral
         form={form}
         cambiar={cambiar}
