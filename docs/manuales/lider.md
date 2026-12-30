@@ -18,7 +18,7 @@ Abre una y elige:
 
 | Botón | Para qué |
 |---|---|
-| **Modificar** | Corriges tú misma cantidades, elementos o datos. Queda registrado el valor anterior y el nuevo |
+| **Modificar** | Corriges tú misma cantidades, elementos o datos. Queda registrado el valor anterior y el nuevo. Si sales sin guardar, al volver tus cambios siguen ahí |
 | **Devolver para corrección** | La corrige quien la pidió. Escribe qué falta: lo va a leer tal cual |
 | **Aprobar** | Sigue adelante, con tu firma o sin ella |
 | **Cancelar solicitud** | No va. Pide un motivo, y el número no se vuelve a usar |

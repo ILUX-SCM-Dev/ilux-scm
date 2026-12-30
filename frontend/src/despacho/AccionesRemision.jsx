@@ -1,11 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, descargar } from '../api.js'
 import Campo from '../componentes/campos/Campo.jsx'
+import AvisoAMedias from '../componentes/AvisoAMedias.jsx'
 import Dialogo from '../componentes/Dialogo.jsx'
 import Icono from '../componentes/Icono.jsx'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal } from '../formato.js'
 import { cantidadConUnidad, nombrador } from '../nombres.js'
+import { useAMedias } from '../sinconexion/useAMedias.js'
 import Elementos from '../solicitudes/Elementos.jsx'
 import { fmtFecha } from '../util.js'
 import { useBase } from '../vivo/useBase.js'
@@ -19,8 +21,21 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
   const avisarError = (m) => avisar(m, 'error')
   const [abierto, setAbierto] = useState(null) // 'modificar' | 'anular' | 'no_entregada'
   const a = d.acciones
-  const cerrar = () => setAbierto(null)
+  // AUD-129: lo cambiado para la versión nueva queda en el celular; al volver se abre donde iba
+  const copia = useAMedias(`modificar_${d.id}`)
+  const [vez, setVez] = useState(0)
+  const seModifica = a.includes('modificar')
+  useEffect(() => {
+    if (!copia?.valor) return
+    if (seModifica) setAbierto('modificar')
+    else copia.borrar() // la anularon o ya se recibió: no sirve
+  }, [copia, seModifica])
+  const cerrar = () => {
+    if (abierto === 'modificar') copia?.borrar()
+    setAbierto(null)
+  }
   const listo = (r) => {
+    copia?.borrar()
     setAbierto(null)
     onHecho(r)
   }
@@ -63,7 +78,19 @@ export default function AccionesRemision({ d, catalogo, online, onHecho, onVerAc
       )}
       {!online && a.length > 0 && <p className="ayuda">Sin conexión: estas acciones necesitan señal.</p>}
       {abierto === 'modificar' && (
-        <Modificar d={d} catalogo={catalogo} onCerrar={cerrar} onHecho={listo} onVerActual={onVerActual} />
+        <Modificar
+          key={vez}
+          d={d}
+          copia={copia}
+          catalogo={catalogo}
+          onCerrar={cerrar}
+          onHecho={listo}
+          onVerActual={onVerActual}
+          onEmpezar={() => {
+            copia.borrar()
+            setVez((n) => n + 1)
+          }}
+        />
       )}
       {abierto === 'anular' && (
         <DialogoMotivo
@@ -188,7 +215,7 @@ export function BotonSoporte({ rec, online, onError }) {
   )
 }
 
-function AvisoCambio({ base, d, onVerActual }) {
+function AvisoCambio({ base, d, onVerActual, boton = 'Ver la versión actual' }) {
   return (
     <div className="msg-error stack-sm" role="alert">
       <p>
@@ -196,7 +223,7 @@ function AvisoCambio({ base, d, onVerActual }) {
         La remisión cambió mientras tenías esto abierto (versión {base.version} → {d.version}).
       </p>
       <button type="button" className="btn btn-sec" onClick={onVerActual}>
-        Ver la versión actual
+        {boton}
       </button>
     </div>
   )
@@ -211,19 +238,27 @@ function Motivo({ valor, onCambio, error }) {
 }
 
 // Editor de la versión nueva: parte de lo vigente; el motivo es obligatorio y nada cambia hasta confirmar
-function Modificar({ d, catalogo, onCerrar, onHecho, onVerActual }) {
+function Modificar({ d, copia, catalogo, onCerrar, onHecho, onVerActual, onEmpezar }) {
   const { avisar } = useApp()
-  const { base, cambio } = useBase(d)
+  const [retomado, setRetomado] = useState(copia?.valor)
+  const { base, cambio } = useBase(d, retomado?.d)
   const decimales = new Map(catalogo.map((m) => [m.id, m.admite_decimales]))
-  const [filas, setFilas] = useState(() =>
-    aFilas(base.elementos).map((f) => ({ ...f, admite_decimales: decimales.get(f.material) ?? true })),
+  const [filas, setFilas] = useState(
+    () =>
+      retomado?.filas ??
+      aFilas(base.elementos).map((f) => ({ ...f, admite_decimales: decimales.get(f.material) ?? true })),
   )
-  const [motivo, setMotivo] = useState('')
+  const [motivo, setMotivo] = useState(retomado?.motivo ?? '')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
   const elementos = useRef(null)
   const [aMedias, setAMedias] = useState('') // un elemento sin agregar o una fila a medio cambiar (AUD-127)
   const sinCambios = iguales(filas, aFilas(base.elementos))
+  useEffect(() => {
+    if (!copia) return
+    if (sinCambios && !motivo.trim()) copia.borrar()
+    else copia.guardar({ d: base, filas, motivo })
+  }, [copia, base, filas, motivo, sinCambios])
   async function guardar() {
     if (elementos.current?.revisar()) return setError('')
     if (!motivo.trim()) return setError('Escribe el motivo: queda en la bitácora y en la remisión.')
@@ -248,7 +283,18 @@ function Modificar({ d, catalogo, onCerrar, onHecho, onVerActual }) {
         La versión {base.version_vigente} se conserva tal cual. El número de la remisión no cambia. Para quitar todo,
         anula la remisión.
       </p>
-      {cambio && !enviando && <AvisoCambio base={base} d={d} onVerActual={onVerActual} />}
+      {cambio && !enviando && (
+        <AvisoCambio
+          base={base}
+          d={d}
+          boton="Ver la versión actual (descarta mis cambios)"
+          onVerActual={() => {
+            onEmpezar()
+            onVerActual()
+          }}
+        />
+      )}
+      {retomado && !cambio && !enviando && <AvisoAMedias onSeguir={() => setRetomado(null)} onEmpezar={onEmpezar} />}
       <Elementos
         form={{ elementos: filas }}
         cambiar={(c) => setFilas(c.elementos)}

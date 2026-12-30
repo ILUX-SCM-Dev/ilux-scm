@@ -10,6 +10,7 @@ import { useApp } from '../contexto.jsx'
 import { formatearDecimal, formatearEntero } from '../formato.js'
 import { guardarDetalle, obtenerDetalle } from '../solicitudes/detalle.js'
 import { marcaSesion } from '../sinconexion/almacen.js'
+import { useAMedias } from '../sinconexion/useAMedias.js'
 import { desdeApi, guardarEnCurso, leerEnCurso, TIPOS_SOLICITUD } from '../solicitudes/formulario.js'
 import { AccionesRevision, EditarRevision, ImagenFirma } from '../solicitudes/Revision.jsx'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
@@ -51,6 +52,7 @@ export default function DetalleSolicitud() {
   const [deCopia, setDeCopia] = useState(false)
   const [error, setError] = useState('')
   const [modificando, setModificando] = useState(false)
+  const copia = useAMedias(`revisar_${id}`) // AUD-129: lo que se estaba modificando en la revisión
   const consulta = useConsultaVigente()
   const actual = useRef(null) // la versión que se está mostrando
 
@@ -82,6 +84,18 @@ export default function DetalleSolicitud() {
   // Cambió de estado en otro lado (la líder la devolvió, se autorizó…): se vuelve a pedir (#66)
   useAviso(['solicitud.'], (m) => (m.tipo === 'reconexion' || m.id === id) && cargar())
 
+  // Quedaron cambios sin guardar: se abre donde iba. Si ya no se puede modificar, no sirven. Una copia sin señal no
+  // dice qué se puede hacer ahora: se espera a la del servidor
+  useEffect(() => {
+    if (!copia?.valor || !s || deCopia || s.id !== id) return
+    if (s.estado === 'EN_REVISION' && s.acciones?.includes('editar')) setModificando(true)
+    else copia.borrar()
+  }, [copia, s, deCopia, id])
+  const cerrarModificar = () => {
+    copia?.borrar()
+    setModificando(false)
+  }
+
   // Respuesta de una acción de revisión: la solicitud nueva, o null si la persona eligió ver la versión actual
   // AUD-33: la marca se toma al abrir la pantalla; si se cerró sesión mientras se confirmaba, no se escribe
   const marcaAlAbrir = useRef(null)
@@ -91,7 +105,7 @@ export default function DetalleSolicitud() {
       .catch(() => {})
   }, [])
   async function hecho(r) {
-    setModificando(false)
+    cerrarModificar()
     if (r) {
       mostrar(r, false)
       if (marcaAlAbrir.current) guardarDetalle(user.id, r, marcaAlAbrir.current).catch(() => {})
@@ -176,7 +190,7 @@ export default function DetalleSolicitud() {
         editando={modificando}
         onModificar={() => setModificando(true)}
       />
-      {modificando && <EditarRevision s={s} onHecho={hecho} onCancelar={() => setModificando(false)} />}
+      {modificando && <EditarRevision s={s} copia={copia} onHecho={hecho} onCancelar={cerrarModificar} />}
       {deCopia && <p className="ayuda">Sin señal: es la última copia guardada en este celular.</p>}
       {s.estado === 'CANCELADA' && s.motivo_cancelacion && (
         <p className="msg-error" role="status">
