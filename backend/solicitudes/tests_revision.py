@@ -154,6 +154,25 @@ class CancelarYDocumentosTests(Base):
         )
         self.assertEqual(c.get(f"/api/solicitudes/{s['id']}/").json()["estado"], "EN_REVISION")
 
+    def test_los_textos_tienen_el_mismo_limite_que_la_pantalla(self):
+        """AUD-130: sin límite, un texto enorme tumbaba el PDF de la solicitud."""
+        s = self.enviada()
+        c = self.como(self.lider)
+        for ruta, campo, maximo in (
+            ("cancelar", "motivo", 2000),
+            ("devolver", "comentario", 2000),
+            ("aprobacion-cliente", "nota", 500),
+        ):
+            datos = {campo: "x" * (maximo + 1), "version": s["version"]}
+            r = c.post(f"/api/solicitudes/{s['id']}/{ruta}/", datos, format="json")
+            self.assertEqual(r.status_code, 400, ruta)
+            self.assertIn(campo, r.json()["errores"], ruta)
+        self.assertEqual(c.get(f"/api/solicitudes/{s['id']}/").json()["estado"], "EN_REVISION")
+        r = c.post(
+            f"/api/solicitudes/{s['id']}/devolver/", {"comentario": "x" * 2000, "version": s["version"]}, format="json"
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
     # ------------------------------------------------------------ #37
 
     def test_pdf_y_excel_para_quien_ve_la_solicitud(self):
