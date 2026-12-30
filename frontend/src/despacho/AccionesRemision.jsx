@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { api, descargar } from '../api.js'
 import Campo from '../componentes/campos/Campo.jsx'
 import Dialogo from '../componentes/Dialogo.jsx'
@@ -221,8 +221,11 @@ function Modificar({ d, catalogo, onCerrar, onHecho, onVerActual }) {
   const [motivo, setMotivo] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const elementos = useRef(null)
+  const [aMedias, setAMedias] = useState('') // un elemento sin agregar o una fila a medio cambiar (AUD-127)
   const sinCambios = iguales(filas, aFilas(base.elementos))
   async function guardar() {
+    if (elementos.current?.revisar()) return setError('')
     if (!motivo.trim()) return setError('Escribe el motivo: queda en la bitácora y en la remisión.')
     setEnviando(true)
     try {
@@ -253,6 +256,8 @@ function Modificar({ d, catalogo, onCerrar, onHecho, onVerActual }) {
         titulo="Lo que llevará la versión nueva"
         nombreTabla="Elementos de la versión nueva"
         vacio="Una versión no puede quedar vacía: si ya no va nada, anula la remisión."
+        control={elementos}
+        onAMedias={setAMedias}
       />
       <Motivo valor={motivo} onCambio={(v) => (setMotivo(v), setError(''))} error={error} />
       <div className="fila-botones">
@@ -263,12 +268,20 @@ function Modificar({ d, catalogo, onCerrar, onHecho, onVerActual }) {
           type="button"
           className="btn btn-pri"
           onClick={guardar}
-          disabled={enviando || (cambio && !enviando) || sinCambios || filas.length === 0}
+          disabled={enviando || cambio || (!aMedias && (sinCambios || filas.length === 0))}
         >
           {enviando ? 'Guardando…' : 'Guardar versión nueva'}
         </button>
       </div>
-      {sinCambios && <p className="ayuda">Cambia algo para crear la versión nueva.</p>}
+      {/* Un botón apagado siempre dice por qué */}
+      {!enviando && !cambio && (aMedias || sinCambios || filas.length === 0) && (
+        <p className="ayuda">
+          {aMedias ||
+            (sinCambios
+              ? 'Para guardar una versión nueva, cambia, agrega o quita un elemento de la lista.'
+              : 'La lista quedó vacía. Agrega al menos un elemento o, si ya no va nada, anula la remisión.')}
+        </p>
+      )}
     </section>
   )
 }

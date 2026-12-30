@@ -21,6 +21,7 @@ export default function NuevaSolicitud() {
   const [error, setError] = useState('')
   const cargada = useRef(false)
   const pantalla = useRef(null)
+  const elementos = useRef(null) // para saber si quedó un elemento a medias (AUD-127)
   const enCurso = useRef(false) // un guardado o envío en marcha (evita el doble clic)
 
   // Retoma lo que estaba llenando en este celular (si cerró la app o se fue la señal)
@@ -58,6 +59,7 @@ export default function NuevaSolicitud() {
     if (enCurso.current) return
     const malo = numeroPorCorregir(pantalla.current)
     if (malo) return setError(malo)
+    if (elementos.current?.revisar()) return setError('')
     enCurso.current = true
     setOcupado(true)
     setError('')
@@ -83,6 +85,7 @@ export default function NuevaSolicitud() {
     if (enCurso.current) return // doble clic o doble toque: una sola vez
     const malo = numeroPorCorregir(pantalla.current)
     if (malo) return setError(malo)
+    if (elementos.current?.revisar()) return setError('')
     const falta = faltantes(form)
     if (falta.length) return setError(`Para enviar falta ${falta.join(', ')}.`)
     enCurso.current = true
@@ -155,7 +158,7 @@ export default function NuevaSolicitud() {
         solicitante={user.nombre || user.username}
         online={online}
       />
-      <Elementos form={form} cambiar={cambiar} catalogo={maestros.catalogo || []} />
+      <Elementos form={form} cambiar={cambiar} catalogo={maestros.catalogo || []} control={elementos} />
       <InfoOperativa form={form} cambiar={cambiar} />
       {error && (
         <p className="msg-error" role="alert">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { CampoDecimal, CampoEntero, ListaBusqueda } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
 import Scanner from '../componentes/Scanner.jsx'
@@ -23,6 +23,9 @@ const CANTIDAD_MAXIMA = 9999999999.99
 // §6.2 Elementos solicitados (#29, D17). Busca en la copia local del catálogo (sirve sin señal) y arma la lista
 // Código · Elemento · Unidad · Cantidad. Decimales solo en las unidades que los admiten (las define la empresa, #63).
 // Almacén lo usa también para preparar el despacho (#40): otro título y el escáner de códigos para agregar.
+// AUD-127: lo que se eligió y no se agregó (o la fila que se está cambiando) vive aquí. Antes de enviar, guardar o
+// generar, la pantalla llama `control.current.revisar()`: si hay algo a medias lo dice, lleva el cursor y devuelve true.
+// `onAMedias` recibe ese mismo texto ('' si no hay nada), para la pantalla que necesite explicar un botón.
 export default function Elementos({
   form,
   cambiar,
@@ -31,6 +34,8 @@ export default function Elementos({
   nombreTabla = 'Elementos de la solicitud',
   vacio = 'Todavía no hay elementos. Para enviar la solicitud hace falta al menos uno.',
   escaner = false,
+  control,
+  onAMedias,
 }) {
   const [camara, setCamara] = useState(false)
   const [elegido, setElegido] = useState(null) // material del catálogo
@@ -43,15 +48,50 @@ export default function Elementos({
   const opciones = opcionesMaterial(catalogo)
   const material = elegido && porId.get(elegido)
 
+  const fila = editando === null ? null : form.elementos[editando]
+  const tocado = fila
+    ? fila.material !== elegido || Number(fila.cantidad) !== cantidad || !cantidadValida
+    : elegido !== null || cantidad !== null || !cantidadValida
+  let aMedias = ''
+  if (tocado && fila) aMedias = `Estás cambiando «${fila.nombre}» y falta guardarlo.`
+  else if (tocado && elegido !== null)
+    aMedias = `Elegiste «${material?.nombre ?? 'un elemento'}» y no lo has agregado a la lista.`
+  else if (tocado) aMedias = 'Escribiste una cantidad y falta elegir el elemento.'
+  const queHacer = fila
+    ? 'Toca «Cambiar en la lista» o, si lo quieres dejar como estaba, «Cancelar».'
+    : elegido !== null
+      ? 'Toca «Agregar» o, si no lo necesitas, «Quitarlo».'
+      : 'Búscalo o, si no lo necesitas, toca «Quitarlo».'
+  const [avisado, setAvisado] = useState(false)
+  const renglon = useRef(null)
+  useImperativeHandle(control, () => ({
+    revisar() {
+      if (!aMedias) return false
+      setError('')
+      setAvisado(true)
+      const donde = elegido === null ? '[role="combobox"]' : '.campo-numero'
+      const campo = renglon.current?.querySelector(donde)
+      campo?.focus({ preventScroll: true })
+      // Arriba: debajo quedan a la vista el mensaje y sus botones, sin que los tape la barra del celular
+      campo?.closest('.campo')?.scrollIntoView?.({ block: 'start' })
+      return true
+    },
+  }))
+  useEffect(() => {
+    onAMedias?.(aMedias)
+  }, [aMedias]) // eslint-disable-line react-hooks/exhaustive-deps
+
   function limpiar() {
     setElegido(null)
     setCantidad(null)
     setCantidadValida(true)
     setEditando(null)
     setError('')
+    setAvisado(false)
   }
 
   function agregar() {
+    setAvisado(false)
     if (!material) return setError('Elige un elemento de la lista.')
     // Auditoría 2: con un texto no válido (por ejemplo "1,234") el campo guarda el último número válido; no se
     // agrega ese valor viejo sin avisar
@@ -94,6 +134,7 @@ export default function Elementos({
     setElegido(e.material)
     setCantidad(e.cantidad)
     setError('')
+    setAvisado(false)
   }
 
   function eliminar(i) {
@@ -111,6 +152,7 @@ export default function Elementos({
     setCantidad(null)
     setCantidadValida(true)
     setError('')
+    setAvisado(false)
   }
 
   const nombre = nombrador(form.elementos)
@@ -125,7 +167,7 @@ export default function Elementos({
           No hay catálogo en este celular. Ábrelo una vez con señal para descargarlo.
         </p>
       )}
-      <div className="grid-elemento">
+      <div className="grid-elemento" ref={renglon}>
         <ListaBusqueda
           etiqueta={editando === null ? 'Buscar elemento' : `Editar fila ${editando + 1}`}
           opciones={opciones}
@@ -161,9 +203,15 @@ export default function Elementos({
           {error}
         </p>
       )}
+      {avisado && aMedias && !error && (
+        <p className="msg-error" role="alert">
+          <Icono n="alerta" size={18} />
+          {aMedias} {queHacer}
+        </p>
+      )}
       <div className="fila-izq">
         <button type="button" className="btn btn-pri" onClick={agregar} disabled={!material}>
-          <Icono n="mas" size={18} /> {editando === null ? 'Agregar' : 'Guardar cambio'}
+          <Icono n="mas" size={18} /> {editando === null ? 'Agregar' : 'Cambiar en la lista'}
         </button>
         {escaner && (
           <button type="button" className="btn btn-sec" onClick={() => setCamara((c) => !c)}>
@@ -173,6 +221,11 @@ export default function Elementos({
         {editando !== null && (
           <button type="button" className="btn btn-sec" onClick={limpiar}>
             Cancelar
+          </button>
+        )}
+        {avisado && tocado && editando === null && (
+          <button type="button" className="btn btn-sec" onClick={limpiar}>
+            Quitarlo
           </button>
         )}
       </div>
