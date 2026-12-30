@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../contexto.jsx'
-import { CAIDAS, entidadDe } from '../sinconexion/cola.js'
+import { CAIDAS, entidadDe, estaAtascada } from '../sinconexion/cola.js'
 import { fmtFecha } from '../util.js'
 import Icono from '../componentes/Icono.jsx'
 import { plural } from '../formato.js'
@@ -62,10 +62,19 @@ export default function Pendientes() {
                     ? 'Rechazada por el servidor'
                     : c.estado === 'bloqueada'
                       ? 'Detenida: depende de una acción rechazada'
-                      : c.intentos
-                        ? `Pendiente · ${plural(c.intentos, 'intento', 'intentos')}`
-                        : 'Pendiente'}
+                      : estaAtascada(c)
+                        ? `No se ha podido enviar · ${plural(c.intentos, 'intento', 'intentos')}`
+                        : c.intentos
+                          ? `Pendiente · ${plural(c.intentos, 'intento', 'intentos')}`
+                          : 'Pendiente'}
                 </small>
+                {estaAtascada(c) && (
+                  <p className="msg-error" role="status">
+                    <Icono n="alerta" size={16} />
+                    El servidor no ha podido guardar este envío. No se pierde: está en este celular y se sigue
+                    intentando solo. Avísale al administrador y muéstrale esta pantalla. No lo descartes.
+                  </p>
+                )}
                 {c.error && (
                   <p className={CAIDAS.includes(c.estado) ? 'msg-error' : 'ayuda'}>
                     <Icono n="alerta" size={16} />

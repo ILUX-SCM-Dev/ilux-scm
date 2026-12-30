@@ -85,6 +85,8 @@ Cuando no hay señal sale una franja amarilla que dice **Sin conexión**. Puedes
 
 Lo que haces queda en **Pendientes de enviar** y **se envía solo cuando vuelve la señal**, en orden. Si firmaste una remisión y dejas la pantalla abierta, cambia sola a **Recibida y firmada**. Si no se pudo guardar, te dice por qué.
 
+Si en Pendientes un envío dice **No se ha podido enviar**, no se pierde: la app lo sigue intentando y los demás salen. Avísale al administrador y no lo descartes.
+
 <img src="img/ope_provisional.png" width="260" alt="Solicitud creada sin señal, marcada como Provisional"> <img src="img/ope_pendientes.png" width="260" alt="Pantalla Pendientes de enviar con dos acciones esperando">
 
 ### Qué significa «Provisional»
