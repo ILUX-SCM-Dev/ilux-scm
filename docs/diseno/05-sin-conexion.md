@@ -86,6 +86,7 @@ Reglas:
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |
 | El proyecto se archivó mientras estaba sin señal | Una solicitud ya creada se acepta; una nueva con ese proyecto se rechaza con "el proyecto fue archivado, elige otro". |
+| Un wifi contesta con su propia página, por ejemplo una que pide aceptar términos | La API siempre contesta JSON: un `200` con otra cosa vale como no tener señal. Lo de la cola se queda y sale después con el mismo UUID (AUD-143, #356). |
 | Hora del celular equivocada | Se guarda `firmada_en_dispositivo` como dato informativo; la hora oficial es la de llegada al servidor (`recibida_en`). |
 
 ## Pruebas mínimas del #25
