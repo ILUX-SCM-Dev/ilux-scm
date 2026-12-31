@@ -26,6 +26,7 @@ from notificaciones.eventos import cerrar_conexiones
 
 from .models import Ficha, ficha_de
 from .permisos import ADMIN, LIDER, PERFILES, exigir, perfil_de
+from .seguridad import ControlIntentos
 from .validadores import explicar
 
 User = get_user_model()
@@ -215,6 +216,8 @@ def restablecer_clave(actor, u, request=None):
     f.debe_cambiar_clave = True
     f.save()
     cerrar_sesiones(u)
+    # Con la clave nueva entra ya, sin esperar los 15 minutos si se había bloqueado (AUD-131)
+    transaction.on_commit(lambda: ControlIntentos.limpiar(u.username))
     registrar(Registro.Accion.MODIFICAR, usuario=actor, objeto=u, detalle="Restableció la contraseña", request=request)
     return clave
 

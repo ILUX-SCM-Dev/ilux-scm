@@ -14,7 +14,7 @@ Para tenerla a la mano, abre el menú del navegador y elige **Agregar a la panta
 
 <img src="img/ingreso.png" width="260" alt="Pantalla de ingreso con los campos Usuario y Contraseña y el botón Mostrar">
 
-Si te equivocas 5 veces con la clave, tu usuario se bloquea 15 minutos. Si la olvidaste, pídele una nueva a la líder o al administrador.
+Si te equivocas 5 veces con la clave, tu usuario se bloquea 15 minutos. Si la olvidaste, pídele una nueva a la líder o al administrador: con ella entras de una vez, sin esperar. El usuario puedes escribirlo en mayúsculas o minúsculas; la clave, tal como es.
 
 ## Lo que ves al entrar
 
@@ -73,6 +73,7 @@ Puedes cancelar una solicitud mientras nadie la haya firmado: **Cancelar solicit
 
 - Cuenta antes de firmar. **Lo que firmas no se puede cambiar.**
 - Se puede firmar aunque haya novedades: quedan escritas.
+- ¿Te llamaron o se cerró la app antes de firmar? Vuelve a abrir la remisión: lo que marcaste y escribiste sigue ahí. Solo falta firmar.
 - Una remisión la recibe una sola persona. Si dos la firman, vale la primera que llegue al sistema, y a la otra le avisa.
 - Si la cámara no abre, la pantalla te dice por qué y qué hacer. Después toca **Intentar otra vez**. Si no se puede, pega el enlace del QR en el recuadro y toca **Abrir**.
 
