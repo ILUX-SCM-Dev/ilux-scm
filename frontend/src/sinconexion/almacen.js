@@ -30,6 +30,10 @@ export async function guardarDato(clave, valor) {
   await (await db()).put('datos', valor, clave)
 }
 
+export async function quitarDato(clave) {
+  await (await db()).delete('datos', clave)
+}
+
 // AUD-19: marca de la sesión local. Cambia cada vez que se borra la copia (cerrar sesión, cambiar de cuenta), en
 // IndexedDB y no en memoria, así que también la ve otra pestaña. Una descarga que empezó antes de borrar no puede
 // volver a escribir después.

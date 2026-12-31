@@ -23,6 +23,7 @@
 | `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32). Solo se descarga si la lista trae una versión más nueva que la copia | Al abrir el detalle o la lista con señal y después de cada acción de revisión |
 | `__sesion_local` | Marca de la sesión local; cambia al cerrar sesión o cambiar de cuenta (AUD-19) | Al borrar la copia |
 | `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
+| `a_medias_<usuario>_recibir_<remisión>` | Lo marcado y escrito al recibir una remisión que aún no se ha firmado, con la remisión que se veía (AUD-129). **La firma no se guarda** | Con cada cambio. Se borra al firmar o quedar en Pendientes, al abrirla si ya no se puede recibir y al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
 
@@ -77,7 +78,8 @@ Reglas:
 | La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
 | La remisión se modificó y la señal vuelve **antes de firmar** | La pantalla pasa a la versión nueva sin perder lo escrito (se compara por material). Dice qué cambió, vuelve a preguntar lo agregado y lo «Recibido» que cambió de cantidad, y pide firmar de nuevo (AUD-119, #317). |
 | La remisión se modificó **con señal**, mientras se recibe | Lo mismo que en la fila anterior. La pantalla se entera por el aviso `remision.cambio` y lo vuelve a revisar justo antes de enviar. Si esa revisión no responde en 5 segundos, se envía lo firmado y el servidor lo acepta como siempre (AUD-125, #333). |
-| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). |
+| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). Si además se recarga la página, se abre con la copia de lo que se estaba recibiendo (AUD-129). |
+| Se sale por el menú, se recarga o el celular cierra la app mientras se recibe | Al volver a abrir la remisión sigue lo marcado y lo escrito, y dice «Seguimos donde ibas. Falta firmar.». Si almacén la cambió, sale el aviso de versión nueva (AUD-129, #342). |
 | La unidad de un material cambió, o dejó de admitir decimales, mientras estaba sin señal | Se valida con la unidad de la versión que se firmó, no con el catálogo de hoy (AUD-50, #184). |
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |
