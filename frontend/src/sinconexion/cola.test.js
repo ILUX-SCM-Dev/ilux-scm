@@ -9,7 +9,7 @@ import {
   leerDato,
   migrarDesdeLocalStorage,
 } from './almacen.js'
-import { accionRemision, entidadDe, esTemporal, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
+import { accionRemision, entidadDe, estaAtascada, esTemporal, ESPERAS_SEG, procesar, sesionVigente } from './cola.js'
 
 class ApiError extends Error {
   constructor(status, msg = 'x', codigo = '') {
@@ -245,6 +245,73 @@ describe('dependencias entre acciones de una misma solicitud', () => {
     expect(mem.m.get('a2').estado).toBe('pendiente')
     await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora: 10 ** 9 })
     expect(ids).toEqual(['a1', 'a1', 'a2'])
+  })
+
+  describe('AUD-135: un envío que siempre falla con 500 no detiene a los demás', () => {
+    // El servidor falla siempre con lo de A; `vueltas` son los momentos en que se procesa la cola
+    async function correr(acciones, falla, vueltas) {
+      const mem = memoria(acciones)
+      const enviados = []
+      const enviar = vi.fn(async (x) => {
+        enviados.push(x.id)
+        const e = falla(x, enviados.filter((i) => i === x.id).length)
+        if (e) throw e
+      })
+      const rs = []
+      for (const ahora of vueltas) rs.push(await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora }))
+      return { mem, enviados, rs }
+    }
+    const cuatro = () => [
+      sol('solicitud.crear', 'A', 1),
+      sol('solicitud.crear', 'B', 2),
+      sol('solicitud.enviar', 'A', 3),
+      sol('solicitud.enviar', 'B', 4),
+    ]
+    const T = 10 ** 9
+    const malaA = (x) => x.id === 'a1' && new ApiError(500, 'Error del servidor')
+
+    it('al tercer 500 seguido salen los de otra solicitud, en orden; los de la misma esperan y nada va dos veces', async () => {
+      const { mem, enviados, rs } = await correr(cuatro(), malaA, [0, T, 2 * T])
+      expect(enviados).toEqual(['a1', 'a1', 'a1', 'a2', 'a4'])
+      expect(rs.map((r) => r.enviadas)).toEqual([0, 0, 2])
+      expect(rs.map((r) => r.detenida)).toEqual([true, true, false])
+      expect([...mem.m.keys()]).toEqual(['a1', 'a3'])
+      expect(mem.m.get('a3')).toMatchObject({ estado: 'pendiente', intentos: 0 })
+      expect(estaAtascada(mem.m.get('a1'))).toBe(true)
+    })
+
+    it('el atascado conserva sus esperas: antes de su hora no se reintenta, pero lo nuevo de otra solicitud sale', async () => {
+      const { mem, enviados } = await correr(cuatro(), malaA, [0, T, 2 * T])
+      expect(mem.m.get('a1')).toMatchObject({ intentos: 3, proximoIntento: 2 * T + ESPERAS_SEG[2] * 1000 })
+      enviados.length = 0
+      const enviar = vi.fn(async (x) => enviados.push(x.id))
+      const lista = [...mem.m.values(), sol('solicitud.crear', 'C', 5)]
+      await procesar(lista, { usuarioId: 7, enviar, ...mem, ahora: 2 * T + 1000 })
+      expect(enviados).toEqual(['a5'])
+      // Cuando el servidor por fin lo recibe, salen él y los de su solicitud, en orden
+      await procesar([...mem.m.values()], { usuarioId: 7, enviar, ...mem, ahora: 3 * T })
+      expect(enviados).toEqual(['a5', 'a1', 'a3'])
+      expect(mem.m.size).toBe(0)
+    })
+
+    it.each([0, 401, 408, 429, 503])('con %s la cola se detiene completa, aunque se repita', async (estado) => {
+      const { enviados, rs } = await correr(cuatro(), () => new ApiError(estado), [0, T, 2 * T, 3 * T, 4 * T])
+      expect(new Set(enviados)).toEqual(new Set(['a1']))
+      expect(rs.every((r) => r.detenida)).toBe(true)
+    })
+
+    it('tienen que ser seguidos: un corte de señal en medio vuelve a contar desde cero', async () => {
+      const falla = (x, n) => x.id === 'a1' && new ApiError(n === 3 ? 0 : 500)
+      const { enviados } = await correr(cuatro(), falla, [0, T, 2 * T, 3 * T, 4 * T])
+      expect(new Set(enviados)).toEqual(new Set(['a1']))
+    })
+
+    it('sin señal, con uno ya atascado, los demás tampoco se intentan uno por uno', async () => {
+      const lista = cuatro()
+      lista[0] = { ...lista[0], intentos: 3, fallos500: 3 }
+      const { enviados } = await correr(lista, () => new ApiError(0), [0])
+      expect(enviados).toEqual(['a1'])
+    })
   })
 
   it('compatibilidad: acciones guardadas antes de AUD-08 (sin entidad) se agrupan por la solicitud', () => {
