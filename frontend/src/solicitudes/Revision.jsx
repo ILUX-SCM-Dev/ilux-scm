@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, blobUrl } from '../api.js'
+import AvisoAMedias from '../componentes/AvisoAMedias.jsx'
 import Dialogo from '../componentes/Dialogo.jsx'
 import { numeroPorCorregir } from '../componentes/campos/index.js'
 import Icono from '../componentes/Icono.jsx'
@@ -438,13 +439,17 @@ export function AccionesRevision({ s, onHecho, onModificar, onRecargar, editando
 
 // ---------------------------------------------------------------- modificar (#34)
 
-export function EditarRevision({ s, onHecho, onCancelar }) {
+// `copia` (AUD-129): lo cambiado y sin guardar queda en el celular, con la solicitud sobre la que se cambió. Al volver se
+// sigue sobre esa: si otra persona la cambió, salen el aviso y la comparación de siempre
+export function EditarRevision({ s, copia, onHecho, onCancelar }) {
   const { maestros, online, avisar } = useApp()
   const catalogo = maestros.catalogo || []
   // Lo que se vio al empezar a editar: su versión es la que se manda (AUD-15) y sirve para saber qué cambió cada uno
-  const [base, setBase] = useState(s)
-  const [form, setForm] = useState(() => desdeApi(s, catalogo))
-  const [actividades, setActividades] = useState(() => (s.actividades || []).join('\n'))
+  const [retomado, setRetomado] = useState(copia?.valor)
+  const [base, setBase] = useState(retomado?.base ?? s)
+  const [form, setForm] = useState(() => retomado?.form ?? desdeApi(s, catalogo))
+  const [actividades, setActividades] = useState(() => retomado?.actividades ?? (s.actividades || []).join('\n'))
+  const [vez, setVez] = useState(0) // al empezar de nuevo, los campos también empiezan de cero
   const [choque, setChoque] = useState(null) // { actual, otros }
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState('')
@@ -465,6 +470,21 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
     return Object.fromEntries(CAMPOS_REVISION.map((k) => [k, todo[k]]))
   }
   const datosApi = (x) => datosDe(desdeApi(x, catalogo), (x.actividades || []).join('\n'))
+
+  useEffect(() => {
+    if (!copia) return
+    if (camposCambiados(datosApi(base), datosDe(form, actividades)).length) copia.guardar({ base, form, actividades })
+    else copia.borrar()
+  }, [copia, base, form, actividades]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function empezarDeNuevo() {
+    setRetomado(null)
+    setBase(s)
+    setForm(desdeApi(s, catalogo))
+    setActividades((s.actividades || []).join('\n'))
+    setError('')
+    setVez((n) => n + 1)
+  }
 
   async function guardar() {
     const malo = numeroPorCorregir(pantalla.current)
@@ -515,7 +535,8 @@ export function EditarRevision({ s, onHecho, onCancelar }) {
   }
 
   return (
-    <div className="stack" ref={pantalla}>
+    <div className="stack" ref={pantalla} key={vez}>
+      {retomado && !choque && <AvisoAMedias onSeguir={() => setRetomado(null)} onEmpezar={empezarDeNuevo} />}
       {cambioEnVivo && (
         <p className="msg-error" role="alert">
           <Icono n="alerta" size={18} />

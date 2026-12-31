@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api.js'
+import { borrarAlSalir, borrarTodo, guardarDato, leerDato } from '../sinconexion/almacen.js'
 import { setUnidades } from '../util.js'
 import { idDeToken, tokenDe } from './qr.js'
 
@@ -65,9 +66,11 @@ const pantalla = () => (
 )
 const montar = () => render(pantalla())
 
-beforeEach(() => {
+beforeEach(async () => {
+  await borrarTodo() // lo marcado queda en el celular (AUD-129): cada prueba empieza sin copia
   vi.clearAllMocks()
   app.online = true
+  app.user = { id: 7 }
   app.maestros = { remisiones: [] }
   app.cola = []
   firma.vacia = false
@@ -472,6 +475,134 @@ describe('Recibir una remisión (#48–#50)', () => {
       expect(api.get).toHaveBeenCalledTimes(1)
       expect(screen.queryByText(/Almacén cambió/)).toBeNull()
       expect(screen.getByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+    })
+  })
+
+  describe('AUD-129: lo marcado sigue ahí al volver', () => {
+    const SIGUE = 'Seguimos donde ibas. Falta firmar.'
+    const marcar = async () => {
+      const cable = await screen.findByRole('group', { name: '¿Cómo llegó Cable?' })
+      await userEvent.click(within(cable).getByLabelText('Recibido'))
+      const tubo = screen.getByRole('group', { name: '¿Cómo llegó Tubo?' })
+      await userEvent.click(within(tubo).getByLabelText('Con novedad'))
+      await userEvent.type(screen.getByLabelText(/¿Cuánto llegó\? Tubo/), '1')
+      await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), 'Uno llegó roto')
+    }
+    const sigueLoEscrito = async () => {
+      expect(await screen.findByLabelText(/¿Qué pasó\? Tubo/)).toHaveValue('Uno llegó roto')
+      expect(screen.getByLabelText(/¿Cuánto llegó\? Tubo/)).toHaveValue('1')
+    }
+    const enElCelular = () => leerDato('a_medias_7_recibir_u-1')
+
+    it.each([true, false])('salir de la pantalla y volver, con señal: %s', async (online) => {
+      app.online = online
+      app.maestros = { remisiones: [rem()] }
+      api.get.mockResolvedValue(rem())
+      const { unmount } = montar()
+      await marcar()
+      expect(screen.queryByText(SIGUE)).toBeNull()
+      unmount()
+      montar()
+      await sigueLoEscrito()
+      expect(screen.getByText(SIGUE)).toBeInTheDocument()
+      const cable = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+      expect(within(cable).getByLabelText('Recibido')).toBeChecked()
+      expect(JSON.stringify(await enElCelular())).not.toContain('FIRMA') // la firma no se guarda
+    })
+
+    it('recargar sin señal: la remisión sale de la copia aunque el paquete no la tenga', async () => {
+      api.get.mockResolvedValue(rem())
+      const { unmount } = montar()
+      await marcar()
+      unmount()
+      app.online = false
+      montar()
+      await sigueLoEscrito()
+    })
+
+    it('recargar sin señal y sin nada marcado: la busca en el paquete guardado, no dice que falta', async () => {
+      await guardarDato('paquete', { remisiones: [rem()] })
+      app.online = false
+      montar()
+      expect(await screen.findByRole('button', { name: 'Todo llegó bien' })).toBeInTheDocument()
+    })
+
+    it('si almacén la cambió mientras tanto, sale el aviso de siempre con lo escrito', async () => {
+      api.get.mockResolvedValue(rem())
+      const { unmount } = montar()
+      await marcar()
+      unmount()
+      const elementos = rem().elementos.map((e) => ({ ...e, id: e.id + 10, cantidad: '4' }))
+      api.get.mockResolvedValue(rem({ version: 3, elementos }))
+      const { unmount: otraVez } = montar()
+      await sigueLoEscrito()
+      expect(screen.getByRole('heading', { name: 'Almacén cambió esta remisión' })).toBeInTheDocument()
+      expect(screen.queryByText(SIGUE)).toBeNull()
+      const cable = screen.getByRole('group', { name: '¿Cómo llegó Cable?' })
+      expect(within(cable).getByLabelText('Recibido')).not.toBeChecked() // «Recibido» era con la otra cantidad
+      otraVez()
+      montar() // y si vuelve a salir, el aviso no se pierde
+      expect(await screen.findByRole('heading', { name: 'Almacén cambió esta remisión' })).toBeInTheDocument()
+    })
+
+    it('otra persona en el mismo celular no ve lo que marcó la primera', async () => {
+      api.get.mockResolvedValue(rem())
+      const { unmount } = montar()
+      await marcar()
+      unmount()
+      app.user = { id: 8 }
+      montar()
+      await screen.findByRole('group', { name: '¿Cómo llegó Tubo?' })
+      expect(screen.queryByLabelText(/¿Qué pasó\? Tubo/)).toBeNull()
+      expect(screen.queryByText(SIGUE)).toBeNull()
+    })
+
+    it.each([[{ datos: rem({ recepcion: { receptor: 7, receptor_nombre: 'Ana' } }) }], [{ encolada: true }]])(
+      'no queda nada después de firmar (%#)',
+      async (respuesta) => {
+        api.get.mockResolvedValue(rem())
+        app.ejecutarAccion.mockResolvedValue(respuesta)
+        montar()
+        await marcar()
+        expect(await enElCelular()).not.toBeNull()
+        await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+        await screen.findByText(/Recibida y firmada|quedó en Pendientes/)
+        expect(await enElCelular()).toBeNull()
+      },
+    )
+
+    it('tampoco si ya no se puede recibir, ni al cerrar sesión con la pantalla abierta', async () => {
+      api.get.mockResolvedValue(rem())
+      const { unmount } = montar()
+      await marcar()
+      unmount()
+      api.get.mockResolvedValue(rem({ no_recibible: 'Esta remisión fue anulada: no se recibe.' }))
+      const { unmount: cerrar } = montar()
+      await screen.findByText(/fue anulada/)
+      await waitFor(async () => expect(await enElCelular()).toBeNull())
+      cerrar()
+      api.get.mockResolvedValue(rem())
+      montar()
+      await marcar()
+      await borrarAlSalir(7)
+      await userEvent.type(screen.getByLabelText(/¿Qué pasó\? Tubo/), ' y otro torcido')
+      expect(await enElCelular()).toBeNull()
+    })
+
+    it('si el celular no deja guardar, se recibe como siempre', async () => {
+      const falla = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+        throw new Error('sin espacio')
+      })
+      try {
+        api.get.mockResolvedValue(rem())
+        app.ejecutarAccion.mockResolvedValue({ encolada: true })
+        montar()
+        await marcar()
+        await userEvent.click(screen.getByRole('button', { name: 'Firmar y recibir' }))
+        expect(await screen.findByText(/quedó en Pendientes/)).toBeInTheDocument()
+      } finally {
+        falla.mockRestore()
+      }
     })
   })
 

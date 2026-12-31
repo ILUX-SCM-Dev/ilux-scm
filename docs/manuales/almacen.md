@@ -21,7 +21,7 @@ Arriba, **Lo que espera por ti** tiene dos cifras. Toca una para ver esas remisi
 
 1. Abre la solicitud y toca **Preparar despacho**.
 2. Revisa **Lo que se va a enviar**. Viene con lo que falta por enviar. Puedes cambiar cantidades, quitar o agregar elementos, también con **Escanear código**. **La solicitud original no cambia.**
-3. Si cambiaste algo, toca **Guardar cambios**.
+3. Si cambiaste algo, toca **Guardar cambios**. Si te toca salir antes, al volver tus cambios siguen ahí: elige **Seguir con mis cambios** o **Empezar de nuevo**.
 
    ![Preparación del despacho: arriba lo que se pidió, abajo lo que se va a enviar](img/alm_preparar.png)
 
@@ -47,7 +47,7 @@ Desde ese momento la puede recibir cualquier operativo que escanee el QR. Si se 
 Ya generada no se edita: se crea una **versión nueva** con el mismo número.
 
 1. En la remisión, toca **Modificar (versión nueva)**.
-2. Cambia los elementos, escribe el motivo y toca **Guardar versión nueva**.
+2. Cambia los elementos, escribe el motivo y toca **Guardar versión nueva**. Si sales antes, al volver sigue lo que ibas cambiando.
 3. Imprime el PDF nuevo y reemplaza el que lleva el conductor.
 
 La versión anterior y su firma se conservan. Quien pidió recibe el aviso.
