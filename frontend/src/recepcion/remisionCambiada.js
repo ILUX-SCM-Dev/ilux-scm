@@ -8,6 +8,19 @@ export const VACIA = { resultado: '', recibido: '', novedad: '' }
 const loEscrito = (f = VACIA) =>
   [f.recibido.trim() && `llegó ${f.recibido.trim()}`, f.novedad.trim()].filter(Boolean).join(' · ')
 
+export const vacias = (rem) => Object.fromEntries(rem.elementos.map((e) => [e.material, VACIA]))
+export const hayAlgo = (filas) => Object.values(filas).some((f) => f.resultado || f.recibido || f.novedad)
+
+// AUD-129: lo que quedó guardado en el celular ({ rem, filas, cambio }), puesto en la remisión que se acaba de abrir.
+// Si almacén la cambió mientras tanto, pasa a la versión nueva con el mismo aviso de siempre
+export function retomar(guardada, rem) {
+  if (!guardada) return { filas: vacias(rem), cambio: null, retomada: false }
+  if (guardada.rem.version === rem.version)
+    return { filas: { ...vacias(rem), ...guardada.filas }, cambio: guardada.cambio, retomada: true }
+  const { filas, ...cambio } = pasarALaNueva(guardada.rem, rem, guardada.filas)
+  return { filas, cambio: { ...cambio, habiaFirma: false }, retomada: true }
+}
+
 // Devuelve las respuestas para la versión nueva, qué decir en cada elemento que cambió y los que ya no vienen
 export function pasarALaNueva(antes, ahora, filas) {
   const previos = new Map(antes.elementos.map((e) => [e.material, e]))

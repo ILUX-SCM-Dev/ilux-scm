@@ -4,7 +4,8 @@
 // Reglas (docs/diseno/05-sin-conexion.md):
 // 1. Se envía en orden y de a una. Si el fallo es pasajero (sin red, 5xx, 401, 408, 429, o 409 `en_proceso`: otra
 //    copia de la misma acción se está guardando), se para y se reintenta después con esperas crecientes y el MISMO
-//    UUID; las siguientes esperan su turno.
+//    UUID; las siguientes esperan su turno. Excepción (AUD-135): si el MISMO envío recibe 3 respuestas 500 seguidas,
+//    el problema es de ese envío y no del servidor: se sigue intentando, pero ya solo hace esperar a los de su entidad.
 // 2. Si el servidor la rechaza por una regla (400, 403, 404, 409 `estado`/`version`, 422), queda "rechazada" con el
 //    motivo y NO bloquea las demás. Un 409 se decide por su `codigo`, no por el número (AUD-01).
 // 3. Solo se envían las acciones del usuario con sesión.
@@ -14,6 +15,9 @@
 import { uuid } from '../util.js'
 
 export const ESPERAS_SEG = [5, 15, 30, 60, 120, 300]
+const FALLOS_500 = 3
+// ¿El servidor falla siempre con este envío? (AUD-135)
+export const estaAtascada = (a) => a.estado === 'pendiente' && (a.fallos500 || 0) >= FALLOS_500
 
 export function nuevaAccion({ tipo, ruta, metodo = 'POST', datos, resumen, usuarioId, creada, entidad }) {
   return {
@@ -80,6 +84,7 @@ export async function procesar(acciones, { usuarioId, enviar, guardar, quitar, a
   let bloqueadas = 0
   // Entidad -> acción que la cortó (rechazada antes, en esta vuelta o en una anterior)
   const cortadas = new Map()
+  const esperando = new Set() // entidades con un envío atascado: los suyos esperan y los demás siguen (AUD-135)
   const fin = (detenida) => ({ enviadas, rechazadas, bloqueadas, detenida })
   for (const a of acciones) {
     if (a.usuarioId !== usuarioId) continue
@@ -96,7 +101,12 @@ export async function procesar(acciones, { usuarioId, enviar, guardar, quitar, a
       bloqueadas += 1
       continue
     }
-    if (a.proximoIntento > ahora) return fin(true)
+    if (esperando.has(entidad)) continue
+    if (a.proximoIntento > ahora) {
+      if (!estaAtascada(a)) return fin(true)
+      esperando.add(entidad)
+      continue
+    }
     try {
       await enviar(a)
       await quitar(a.id)
@@ -110,8 +120,11 @@ export async function procesar(acciones, { usuarioId, enviar, guardar, quitar, a
         continue
       }
       const espera = ESPERAS_SEG[Math.min(a.intentos, ESPERAS_SEG.length - 1)] * 1000
-      await guardar({ ...a, intentos: a.intentos + 1, proximoIntento: ahora + espera, error: e.message })
-      return fin(true)
+      const fallos500 = e.status === 500 ? (a.fallos500 || 0) + 1 : 0
+      const sigue = { ...a, intentos: a.intentos + 1, proximoIntento: ahora + espera, error: e.message, fallos500 }
+      await guardar(sigue)
+      if (!estaAtascada(sigue)) return fin(true)
+      esperando.add(entidad)
     }
   }
   return fin(false)

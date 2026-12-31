@@ -23,6 +23,8 @@
 | `solicitud_<usuario>_<id>` | El detalle de una solicitud ya vista, y el de los borradores y devueltas al cargar "Mis solicitudes" (#32). Solo se descarga si la lista trae una versión más nueva que la copia | Al abrir el detalle o la lista con señal y después de cada acción de revisión |
 | `__sesion_local` | Marca de la sesión local; cambia al cerrar sesión o cambiar de cuenta (AUD-19) | Al borrar la copia |
 | `solicitud_en_curso_<usuario>` | La solicitud que se está llenando, con su UUID, antes de guardarla (#28) | Con cada cambio en el formulario; se borra al cerrar sesión |
+| `a_medias_<usuario>_recibir_<remisión>` | Lo marcado y escrito al recibir una remisión que aún no se ha firmado, con la remisión que se veía (AUD-129). **La firma no se guarda** | Con cada cambio. Se borra al firmar o quedar en Pendientes, al abrirla si ya no se puede recibir y al cerrar sesión |
+| `a_medias_<usuario>_preparar_<remisión>`, `…_modificar_<remisión>`, `…_revisar_<solicitud>` | Lo cambiado y sin guardar al preparar un despacho, al modificar una remisión o al modificar una solicitud en revisión, con el documento sobre el que se cambió (AUD-129). Guardar sigue pidiendo señal | Con cada cambio. Se borra al guardar, al descartar los cambios, al abrirlo si ya no se puede cambiar y al cerrar sesión |
 | `cola` | Acciones pendientes en orden (ver abajo) | Al hacer algo sin señal |
 | `sesion` | Usuario, perfil y hora de inicio de sesión | Al iniciar sesión |
 
@@ -50,7 +52,7 @@ Cada acción hecha sin señal se guarda así:
 ```
 
 Reglas:
-1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si el fallo es pasajero (sin red, 5xx, 401, 408, 429 o 409 `en_proceso`), se reintenta con el mismo UUID y esperas crecientes (5 s, 15 s, 30 s, 1 min, 2 min, 5 min); las siguientes esperan. Un 409 se clasifica por su `codigo`, no por el número (AUD-01).
+1. Se envía **en orden** y de a una cuando vuelve la señal (evento `online`, al abrir la app y cada 30 s mientras haya pendientes). Si el fallo es pasajero (sin red, 5xx, 401, 408, 429 o 409 `en_proceso`), se reintenta con el mismo UUID y esperas crecientes (5 s, 15 s, 30 s, 1 min, 2 min, 5 min); las siguientes esperan. **Excepción (AUD-135):** si el mismo envío recibe **3 respuestas 500 seguidas**, deja de detener la cola: salen los de otras solicitudes y remisiones, los de la misma esperan, y él se sigue intentando con las mismas esperas. Pendientes dice que no se ha podido enviar y a quién avisar. Sin señal, y con 401, 408, 429 u otro 5xx, la cola se detiene completa. Un 409 se clasifica por su `codigo`, no por el número (AUD-01).
 2. El servidor guarda la respuesta de cada `Idempotency-Key` (`AccionSincronizada`); si la misma acción llega dos veces, no se repite. La acción y su respuesta se guardan **en la misma transacción** (también la recepción, AUD-63): si el celular reenvía mientras la primera se procesa, recibe `en_proceso` y reintenta solo.
 3. Si el servidor la **rechaza** por una regla (400, 403, 404, 409 `estado` o `version`, 422), la acción queda "rechazada" con el mensaje, no bloquea las demás y la pantalla muestra una lista "No se pudo sincronizar" con qué hacer.
 4. Cada acción tiene dueño (`usuarioId`). Solo se envían, se muestran, se cuentan y se descartan las de la cuenta con sesión: si otro inicia sesión en el mismo celular, ve solo cuántas acciones de otra cuenta esperan, sin detalle (AUD-02).
@@ -77,7 +79,9 @@ Reglas:
 | La remisión se modificó (versión nueva) mientras estaba sin señal | Se acepta la recepción sobre la versión que escaneó (`version_recibida`), queda marcada "recibida sobre la versión N, vigente M" y se avisa a almacén para revisar con el receptor (D7). |
 | La remisión se modificó y la señal vuelve **antes de firmar** | La pantalla pasa a la versión nueva sin perder lo escrito (se compara por material). Dice qué cambió, vuelve a preguntar lo agregado y lo «Recibido» que cambió de cantidad, y pide firmar de nuevo (AUD-119, #317). |
 | La remisión se modificó **con señal**, mientras se recibe | Lo mismo que en la fila anterior. La pantalla se entera por el aviso `remision.cambio` y lo vuelve a revisar justo antes de enviar. Si esa revisión no responde en 5 segundos, se envía lo firmado y el servidor lo acepta como siempre (AUD-125, #333). |
-| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). |
+| Se va la señal con una remisión abierta que no está guardada en el celular | El formulario sigue abierto con lo escrito (#317). Si además se recarga la página, se abre con la copia de lo que se estaba recibiendo (AUD-129). |
+| Se sale por el menú, se recarga o el celular cierra la app mientras se recibe | Al volver a abrir la remisión sigue lo marcado y lo escrito, y dice «Seguimos donde ibas. Falta firmar.». Si almacén la cambió, sale el aviso de versión nueva (AUD-129, #342). |
+| Se sale mientras se prepara un despacho, se modifica una remisión o se modifica una solicitud en revisión | Al volver a abrirlo los cambios siguen puestos, con «Seguir con mis cambios» y «Empezar de nuevo». Si otra persona lo cambió, se conserva la versión que se veía y sale el aviso de siempre: no se guarda encima (AUD-129, #342). |
 | La unidad de un material cambió, o dejó de admitir decimales, mientras estaba sin señal | Se valida con la unidad de la versión que se firmó, no con el catálogo de hoy (AUD-50, #184). |
 | La remisión ya estaba Pendiente de entrega | Se acepta (Q4) y queda en la bitácora. |
 | Editó una solicitud devuelta sin señal y la líder la canceló | 409 `estado`; la acción queda rechazada con el motivo de la cancelación. |

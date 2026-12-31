@@ -27,7 +27,7 @@ from notificaciones.eventos import cerrar_sesion
 
 from . import gestion
 from .seguridad import ControlIntentos
-from .usuarios import datos_usuario
+from .usuarios import cuenta_de, datos_usuario
 
 
 @method_decorator(ensure_csrf_cookie, name="dispatch")
@@ -60,6 +60,18 @@ def _leer(Forma, request):
     return f.validated_data
 
 
+def _bloqueado(espera):
+    """Dice cuánto esperar y qué más se puede hacer (AUD-131). Con `wait` en el constructor, DRF le pega una segunda
+    frase en segundos; puesto después solo sale en la cabecera Retry-After."""
+    minutos = -(-espera // 60)
+    e = Throttled(
+        detail=f"Demasiados intentos. Espera {minutos} {'minuto' if minutos == 1 else 'minutos'} o pídele a la líder "
+        "de servicios una clave nueva."
+    )
+    e.wait = espera
+    return e
+
+
 @method_decorator(csrf_protect, name="dispatch")
 class LoginView(APIView):
     permission_classes = [AllowAny]
@@ -76,11 +88,8 @@ class LoginView(APIView):
         usuario = (datos.get("username") or "").strip()
         espera, ultimo_intento = ControlIntentos.apartar(usuario)
         if espera:
-            minutos = -(-espera // 60)
-            raise Throttled(
-                wait=espera, detail=f"Demasiados intentos fallidos. Intenta de nuevo en {minutos} minuto(s)."
-            )
-        user = authenticate(request, username=usuario, password=datos.get("password") or "")
+            raise _bloqueado(espera)
+        user = authenticate(request, username=cuenta_de(usuario), password=datos.get("password") or "")
         if user is None:  # clave mala, usuario inexistente o desactivado: el mismo mensaje
             # La bitácora guarda lo que se escribió: sirve para ver ataques a un usuario aunque no exista
             registrar(Registro.Accion.INICIO_FALLIDO, usuario_texto=usuario, request=request)

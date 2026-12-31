@@ -66,4 +66,16 @@ describe('Pendientes: cadenas detenidas', () => {
     app.cola = antes
     confirmar.mockRestore()
   })
+
+  it('AUD-135: un envío que el servidor no logra guardar dice que no se pierde y a quién avisar', () => {
+    const c = { id: 'b1', entidad: 'solicitud:T', resumen: 'Solicitud T', creada: '2030-01-01T10:00:00Z' }
+    app.cola = [
+      { ...c, estado: 'pendiente', intentos: 3, fallos500: 3, error: 'Error del servidor' },
+      { ...c, id: 'b2', entidad: 'solicitud:U', estado: 'pendiente', intentos: 3, fallos500: 0, error: 'Sin señal' },
+    ]
+    render(<Pendientes />, { wrapper: MemoryRouter })
+    expect(screen.getByText('No se ha podido enviar · 3 intentos')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(/No se pierde.*Avísale al administrador/)
+    expect(screen.getByText('Pendiente · 3 intentos')).toBeInTheDocument() // sin señal: como siempre
+  })
 })

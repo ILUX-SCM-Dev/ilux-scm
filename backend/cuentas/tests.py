@@ -198,6 +198,64 @@ class BloqueoTests(Base):
         self.assertEqual(self.login("x", "fantasma").status_code, 429)
 
 
+class MayusculasTests(Base):
+    """AUD-131: «Operativo» con la clave correcta decía «Usuario o contraseña incorrectos»."""
+
+    def test_el_usuario_no_distingue_mayusculas_ni_espacios_a_los_lados(self):
+        for escrito in ("Ana", "ANA", " ana ", "aNa"):
+            r = self.login(usuario=escrito, c=APIClient())
+            self.assertEqual((r.status_code, r.data["user"]["username"]), (200, "ana"), escrito)
+        self.assertEqual(self.login(CLAVE.lower(), "ana").status_code, 400)  # la contraseña sí las distingue
+
+    def test_una_cuenta_creada_con_mayusculas_sigue_entrando(self):
+        get_user_model().objects.create_user("JefeObra", password=CLAVE)
+        for escrito in ("JefeObra", "jefeobra", "Jefeobra"):
+            self.assertEqual(self.login(usuario=escrito, c=APIClient()).data["user"]["username"], "JefeObra")
+
+    def test_si_dos_solo_cambian_en_las_mayusculas_entra_el_que_se_escribio(self):
+        otra = get_user_model().objects.create_user("Ana", password="Otra-Clave-2026")
+        self.assertEqual(self.login().data["user"]["id"], self.user.id)
+        self.assertEqual(self.login("Otra-Clave-2026", "Ana", c=APIClient()).data["user"]["id"], otra.id)
+        self.assertEqual(self.login(usuario="ANA", c=APIClient()).data["user"]["id"], self.user.id)
+
+    def test_las_mayusculas_no_dan_mas_intentos_ni_revelan_quien_existe(self):
+        for i in range(MAX_INTENTOS):
+            self.assertEqual(
+                self.login("mala", ["ana", "Ana"][i % 2]).data["detail"],
+                self.login("mala", ["fantasma", "Fantasma"][i % 2]).data["detail"],
+            )
+        self.assertEqual(self.login(usuario="ANA").status_code, 429)
+
+
+class MensajeDelBloqueoTests(Base):
+    def test_dice_cuanto_esperar_y_a_quien_pedirle_ayuda_sin_segundos(self):
+        ahora = timezone.now()
+        with mock.patch("cuentas.seguridad.timezone.now", return_value=ahora):
+            for _ in range(MAX_INTENTOS):
+                self.login("mala")
+        for pasan, texto in ((0, "15 minutos"), (13 * 60, "2 minutos"), (14 * 60 + 5, "1 minuto")):
+            with mock.patch("cuentas.seguridad.timezone.now", return_value=ahora + timedelta(seconds=pasan)):
+                r = self.login()
+            esperado = f"Demasiados intentos. Espera {texto} o pídele a la líder de servicios una clave nueva."
+            self.assertEqual((r.status_code, r.data["detail"]), (429, esperado))
+            self.assertIn("Retry-After", r)
+
+    def test_con_la_clave_nueva_entra_sin_esperar(self):
+        from .permisos import LIDER
+        from .pruebas import usuario
+
+        otra = get_user_model().objects.create_user("luis", password=CLAVE)
+        for u in ("Ana", otra.username):
+            for _ in range(MAX_INTENTOS):
+                self.login("mala", u)
+        lider = APIClient()
+        lider.force_authenticate(usuario("lid", LIDER))
+        with self.captureOnCommitCallbacks(execute=True):
+            r = lider.post(f"/api/usuarios/{self.user.id}/restablecer-clave/")
+        self.assertEqual(self.login(r.json()["clave_temporal"]).status_code, 200)
+        self.assertEqual(self.login(usuario="luis").status_code, 429)  # solo se le quita a esa persona
+
+
 class DatosMalFormadosTests(Base):
     """AUD-69: con un usuario o una clave que no son texto respondía 500, incluso sin sesión."""
 

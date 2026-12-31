@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api.js'
 import { TextoSugerencias } from '../componentes/campos/index.js'
+import AvisoAMedias from '../componentes/AvisoAMedias.jsx'
 import Dialogo from '../componentes/Dialogo.jsx'
 import HistorialCambios from '../componentes/HistorialCambios.jsx'
 import Icono from '../componentes/Icono.jsx'
@@ -9,6 +10,7 @@ import { useConsultaVigente } from '../consultaVigente.js'
 import { useApp } from '../contexto.jsx'
 import { formatearDecimal } from '../formato.js'
 import Elementos from '../solicitudes/Elementos.jsx'
+import { useAMedias } from '../sinconexion/useAMedias.js'
 import { etiquetaUnidad, fmtDia, fmtFecha } from '../util.js'
 import { useAviso } from '../vivo/useAviso.js'
 import { useBase } from '../vivo/useBase.js'
@@ -63,6 +65,9 @@ export default function PrepararDespacho() {
   const hayAMedias = useRef(false)
   const [vez, setVez] = useState(0) // al descartar los cambios propios, la lista empieza de cero
   const dActual = useRef(null)
+  // AUD-129: lo cambiado y sin guardar queda en el celular, con la preparación sobre la que se cambió
+  const copia = useAMedias(`preparar_${id}`)
+  const [retomado, setRetomado] = useState(false)
   // AUD-39: cada cambio de la persona sube esta revisión. Una respuesta pedida con otra revisión llega tarde
   const revision = useRef(0)
   const editar = (nuevas) => {
@@ -88,6 +93,17 @@ export default function PrepararDespacho() {
         const r = await api.get(`/despachos/${id}/`)
         if (!consulta.vigente(turno)) return
         const ya = dActual.current
+        const mia = !ya && !forzar && r.acciones.includes('editar') ? copia.valor : null
+        if (mia) {
+          // Si otra persona la cambió mientras tanto, se sigue sobre la que se tenía y se avisa como siempre (AUD-15)
+          const otra = r.version > mia.d.version
+          mostrar(otra ? mia.d : r, false)
+          setFilas(mia.filas)
+          setRetomado(true)
+          setCambioAjeno(otra)
+          setError('')
+          return
+        }
         // Con cambios sin guardar no se le borra nada a la persona; si hay versión nueva, se avisa
         if (!forzar && ya && (sucio.current || hayAMedias.current || revision.current !== rev)) {
           if (r.version > ya.version) setCambioAjeno(true)
@@ -95,6 +111,7 @@ export default function PrepararDespacho() {
         }
         if (forzar) {
           dActual.current = null
+          setRetomado(false)
           setVez((n) => n + 1)
         }
         if (!mostrar(r)) return
@@ -107,20 +124,25 @@ export default function PrepararDespacho() {
         else if (e.status === 404) setCambioAjeno(true) // la descartaron mientras se editaba
       }
     },
-    [id, consulta, mostrar],
+    [id, consulta, mostrar, copia],
   )
 
   useEffect(() => {
-    cargar()
-  }, [cargar])
+    if (copia) cargar() // primero se mira si había cambios sin guardar
+  }, [cargar, copia])
 
   sucio.current = d !== null && !iguales(filas, aFilas(d.elementos))
+  useEffect(() => {
+    if (!d || !copia || d.id !== id) return
+    if (d.acciones.includes('editar') && sucio.current) copia.guardar({ d, filas })
+    else copia.borrar()
+  }, [d, filas, copia, id])
   hayAMedias.current = Boolean(aMedias)
 
   // Esta preparación cambió. El aviso no dice quién fue (D22) y puede ser el de lo que esta misma persona acaba de
   // guardar: se compara la versión antes de decir que fue otra (AUD-84)
   useAviso(['remision.'], (m) => {
-    if (m.tipo === 'reconexion' || String(m.id) === id) cargar()
+    if (copia && (m.tipo === 'reconexion' || String(m.id) === id)) cargar()
   })
 
   // Respuesta de una acción propia: vale más que cualquier consulta en curso (que se pidió antes)
@@ -140,6 +162,7 @@ export default function PrepararDespacho() {
       // AUD-39: si siguió editando mientras se guardaba, lo nuevo se queda (sobre la versión recién guardada)
       hecho(r, revision.current === rev)
       setCambioAjeno(false)
+      setRetomado(false)
       avisar('Preparación guardada', 'ok')
     } catch (e) {
       if (e.codigo === 'version' || e.codigo === 'estado') setConflicto(true)
@@ -152,6 +175,7 @@ export default function PrepararDespacho() {
   async function descartar(base) {
     try {
       const r = await api.post(`/despachos/${id}/descartar/`, { version: base.version })
+      await copia.borrar()
       avisar('Preparación descartada', 'ok')
       nav(`/solicitudes/${r.solicitud}`)
     } catch (e) {
@@ -233,6 +257,16 @@ export default function PrepararDespacho() {
           <Icono n="alerta" size={18} />
           {error}
         </p>
+      )}
+      {retomado && !conflicto && !cambioAjeno && (
+        <AvisoAMedias
+          onSeguir={() => setRetomado(false)}
+          onEmpezar={() => {
+            setRetomado(false)
+            setVez((n) => n + 1)
+            editar(aFilas(d.elementos))
+          }}
+        />
       )}
       {!online && <p className="ayuda">Sin conexión: preparar el despacho necesita señal.</p>}
 
