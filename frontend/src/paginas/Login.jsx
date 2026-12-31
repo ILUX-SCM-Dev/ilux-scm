@@ -19,7 +19,7 @@ export default function Login() {
     try {
       await login(u, p)
     } catch (err) {
-      setError(err.sinConexion ? 'No hay conexión con el servidor. Revisa la señal e intenta de nuevo.' : err.message)
+      setError(err.sinConexion ? 'No hay conexión. Revisa la señal e intenta de nuevo.' : err.message)
     } finally {
       setCargando(false)
     }
@@ -57,6 +57,9 @@ export default function Login() {
       <button className="btn btn-pri ancho" disabled={cargando || !u || !p}>
         {cargando ? 'Ingresando…' : 'Ingresar'}
       </button>
+      <p className="acceso-nota">
+        ¿Olvidaste tu contraseña? Pídele una clave nueva a la líder de servicios o al administrador.
+      </p>
       <p className="acceso-nota">¿Necesitas acceso? Solicítalo al administrador del sistema.</p>
     </PantallaAcceso>
   )

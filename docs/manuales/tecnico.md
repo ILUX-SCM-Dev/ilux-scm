@@ -76,7 +76,7 @@ Lo guardado en un celular perdido se borra al cerrar sesión, pero no a distanci
 | Entrar da error de CSRF | Falta el dominio con `https://` en `DJANGO_CSRF_TRUSTED_ORIGINS` | Agregarlo y desplegar |
 | Dice «En línea», pero no «en vivo» | El WebSocket no pasa, o Valkey está caído | Mirar `/api/salud/`. La app sigue funcionando; hay que recargar para ver lo de otros |
 | Todos reciben «Demasiados inicios de sesión» a la vez | La app ve una sola IP para todo el mundo | Revisar `SCM_CABECERA_IP` |
-| Un usuario no puede entrar y la clave está bien | Bloqueado por 5 intentos | Esperar 15 minutos. En la bitácora queda el intento, con su IP |
+| Un usuario no puede entrar y la clave está bien | Bloqueado por 5 intentos | Esperar 15 minutos o restablecerle la clave, que quita el bloqueo. En la bitácora queda el intento, con su IP |
 | Un PDF sale sin logo | El logo no se ha subido, o es de antes del cambio | Los PDF ya emitidos no cambian: es lo esperado |
 | Un QR bueno dice que no es de una remisión | Se cambió `DJANGO_SECRET_KEY`, o es de otro entorno | Descargar el PDF otra vez |
 | Una persona tiene cosas que «no se envían» | Está sin señal, o el servidor las rechazó | En su celular, **Pendientes** dice el motivo |
